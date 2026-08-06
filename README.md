@@ -1,6 +1,6 @@
 # FamilyLine
 
-Private family communication platform — consumer website, admin panel, and shared Firebase backend.
+Private family communication platform — consumer website, admin panel, iOS app, and shared Firebase backend.
 
 ## Structure
 
@@ -8,7 +8,8 @@ Private family communication platform — consumer website, admin panel, and sha
 familyline/
 ├── apps/
 │   ├── web/          # Consumer website (Next.js 14) — port 3000
-│   └── admin/        # Admin panel (Next.js 14) — port 3001
+│   ├── admin/        # Admin panel (Next.js 14) — port 3001
+│   └── mobile/       # Flutter iOS app (FamilyLine)
 ├── packages/
 │   └── shared/       # Firebase config, types, WebRTC hook
 ├── firestore.rules   # Firestore security rules
@@ -79,8 +80,9 @@ Wait until you see `✓ Ready` for both web and admin before opening the browser
 
 - **Monorepo**: Turborepo + npm workspaces
 - **Frontend**: Next.js 14 (App Router), Tailwind CSS, TypeScript
+- **Mobile**: Flutter (iOS), Riverpod, GoRouter, Firebase
 - **Backend**: Firebase v10 (Auth, Firestore, RTDB, Storage)
-- **Calling**: WebRTC via simple-peer with Firebase RTDB signaling
+- **Calling**: WebRTC via simple-peer / flutter_webrtc with Firebase RTDB signaling
 - **Admin UI**: shadcn/ui-style components + Recharts
 
 ## Documentation
@@ -88,3 +90,4 @@ Wait until you see `✓ Ready` for both web and admin before opening the browser
 - [CLAUDE.md](./CLAUDE.md) — Full architecture and Phase 2 roadmap
 - [apps/web/README.md](./apps/web/README.md) — Consumer website setup
 - [apps/admin/README.md](./apps/admin/README.md) — Admin panel setup
+- [apps/mobile/README.md](./apps/mobile/README.md) — Flutter iOS app setup
