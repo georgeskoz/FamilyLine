@@ -1,0 +1,184 @@
+import 'dart:io';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/constants.dart';
+import '../../core/theme.dart';
+import '../../models/moment_model.dart';
+import '../../providers/groups_provider.dart';
+import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
+import '../../services/storage_service.dart';
+
+class MomentsScreen extends ConsumerStatefulWidget {
+  const MomentsScreen({super.key});
+
+  @override
+  ConsumerState<MomentsScreen> createState() => _MomentsScreenState();
+}
+
+class _MomentsScreenState extends ConsumerState<MomentsScreen> {
+  bool _uploading = false;
+
+  Future<void> _pickAndUpload(ImageSource source, {required bool isVideo}) async {
+    final group = ref.read(selectedGroupProvider);
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (group == null || user == null) return;
+
+    final picker = ImagePicker();
+    XFile? picked;
+    if (isVideo) {
+      picked = await picker.pickVideo(
+        source: source,
+        maxDuration: const Duration(seconds: maxMomentDurationSeconds),
+      );
+    } else {
+      picked = await picker.pickImage(source: source);
+    }
+    if (picked == null) return;
+
+    setState(() => _uploading = true);
+    try {
+      final ext = isVideo ? 'mp4' : 'jpg';
+      final url = await ref.read(storageServiceProvider).uploadMomentMedia(
+            groupId: group.id,
+            uid: user.uid,
+            file: File(picked.path),
+            extension: ext,
+          );
+
+      final moment = MomentModel(
+        id: const Uuid().v4(),
+        groupId: group.id,
+        senderUid: user.uid,
+        senderName: user.displayName ?? 'Member',
+        type: isVideo ? MomentType.video : MomentType.photo,
+        url: url,
+        duration: isVideo ? maxMomentDurationSeconds : 0,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      await ref.read(firestoreServiceProvider).addMoment(moment);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final group = ref.watch(selectedGroupProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Digital Hearth')),
+      floatingActionButton: _uploading
+          ? const FloatingActionButton(
+              onPressed: null,
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+              ),
+            )
+          : FloatingActionButton(
+              onPressed: () => _showUploadOptions(context),
+              child: const Icon(Icons.add_a_photo),
+            ),
+      body: group == null
+          ? const Center(child: Text('Select a family group first.'))
+          : StreamBuilder<List<MomentModel>>(
+              stream: ref.read(firestoreServiceProvider).watchMoments(group.id),
+              builder: (context, snap) {
+                final moments = snap.data ?? [];
+                if (moments.isEmpty) {
+                  return const Center(child: Text('Share your first family moment!'));
+                }
+                return GridView.builder(
+                  padding: const EdgeInsets.all(12),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemCount: moments.length,
+                  itemBuilder: (_, i) {
+                    final m = moments[i];
+                    return Card(
+                      clipBehavior: Clip.hardEdge,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (m.type == MomentType.photo)
+                            CachedNetworkImage(imageUrl: m.url, fit: BoxFit.cover)
+                          else
+                            Container(
+                              color: AppColors.primary.withValues(alpha: 0.1),
+                              child: const Center(
+                                child: Icon(
+                                  Icons.play_circle_fill,
+                                  size: 48,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          Positioned(
+                            left: 8,
+                            bottom: 8,
+                            child: Text(
+                              m.senderName,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+    );
+  }
+
+  void _showUploadOptions(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt),
+              title: const Text('Record video (max 30s)'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndUpload(ImageSource.camera, isVideo: true);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Take photo'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndUpload(ImageSource.camera, isVideo: false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Choose from gallery'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndUpload(ImageSource.gallery, isVideo: true);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

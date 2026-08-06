@@ -1,0 +1,145 @@
+import { User, UserRole, UserStatus, FamilyGroup, FamilyMember, FamilyGroupRole, Moment, ConnectRequest, MinorJoinRequest } from '@familyline/shared';
+
+export function safeLower(value: string | undefined | null): string {
+  return (value ?? '').toLowerCase();
+}
+
+export function displayField(value: string | undefined | null, fallback = '—'): string {
+  const v = value?.trim();
+  return v && v.length > 0 ? v : fallback;
+}
+
+export function normalizeUser(uid: string, data: Record<string, unknown>): User {
+  const suspended = Boolean(data.suspended);
+  const status = (data.status as UserStatus | undefined) ?? (suspended ? 'suspended' : 'active');
+  return {
+    uid,
+    displayName: displayField(data.displayName as string | undefined, '—'),
+    email: displayField(data.email as string | undefined, '—'),
+    phone: displayField(data.phone as string | undefined, '—'),
+    photoURL: String(data.photoURL ?? ''),
+    role: (data.role as UserRole) ?? 'member',
+    createdAt: Number(data.createdAt ?? 0),
+    dateOfBirth: String(data.dateOfBirth ?? ''),
+    isMinor: Boolean(data.isMinor),
+    status,
+    suspended,
+  };
+}
+
+export function normalizeGroup(id: string, data: Record<string, unknown>): FamilyGroup {
+  return {
+    id,
+    name: displayField(data.name as string | undefined, 'Unnamed Group'),
+    adminUid: String(data.adminUid ?? ''),
+    memberUids: Array.isArray(data.memberUids) ? (data.memberUids as string[]) : [],
+    inviteCode: String(data.inviteCode ?? '—'),
+    createdAt: Number(data.createdAt ?? 0),
+    connectedGroupIds: Array.isArray(data.connectedGroupIds) ? (data.connectedGroupIds as string[]) : [],
+    archived: Boolean(data.archived),
+  };
+}
+
+export function normalizeFamilyMember(id: string, data: Record<string, unknown>): FamilyMember {
+  const role = data.role === 'admin' || data.role === 'member' ? (data.role as FamilyGroupRole) : undefined;
+  return {
+    id,
+    groupId: String(data.groupId ?? ''),
+    uid: String(data.uid ?? ''),
+    displayName: displayField(data.displayName as string | undefined, '—'),
+    relationship: (data.relationship as FamilyMember['relationship']) ?? 'cousin',
+    role,
+    relationshipPending: Boolean(data.relationshipPending),
+    photoURL: String(data.photoURL ?? ''),
+  };
+}
+
+export function normalizeMoment(id: string, data: Record<string, unknown>): Moment {
+  return {
+    id,
+    groupId: String(data.groupId ?? ''),
+    senderUid: String(data.senderUid ?? ''),
+    senderName: displayField(data.senderName as string | undefined, 'Unknown'),
+    type: (data.type as Moment['type']) ?? 'photo',
+    url: String(data.url ?? ''),
+    duration: Number(data.duration ?? 0),
+    createdAt: Number(data.createdAt ?? 0),
+    flagged: Boolean(data.flagged),
+    flagReason: String(data.flagReason ?? ''),
+    moderationStatus: data.moderationStatus as Moment['moderationStatus'],
+    thumbnailUrl: String(data.thumbnailUrl ?? data.url ?? ''),
+  };
+}
+
+export function normalizeConnectRequest(id: string, data: Record<string, unknown>): ConnectRequest {
+  return {
+    id,
+    fromGroupId: String(data.fromGroupId ?? ''),
+    fromGroupName: displayField(data.fromGroupName as string | undefined, '—'),
+    toGroupId: String(data.toGroupId ?? ''),
+    toGroupName: displayField(data.toGroupName as string | undefined, '—'),
+    targetInviteCode: String(data.targetInviteCode ?? '—'),
+    requestedByUid: String(data.requestedByUid ?? ''),
+    requestedByName: displayField(data.requestedByName as string | undefined, '—'),
+    status: (data.status as ConnectRequest['status']) ?? 'pending',
+    createdAt: Number(data.createdAt ?? 0),
+    reviewedByUid: String(data.reviewedByUid ?? ''),
+    reviewedAt: Number(data.reviewedAt ?? 0),
+  };
+}
+
+export function normalizeMinorRequest(id: string, data: Record<string, unknown>): MinorJoinRequest {
+  return {
+    id,
+    userUid: String(data.userUid ?? ''),
+    userName: displayField(data.userName as string | undefined, '—'),
+    userEmail: displayField(data.userEmail as string | undefined, '—'),
+    dateOfBirth: String(data.dateOfBirth ?? ''),
+    groupId: String(data.groupId ?? ''),
+    groupName: displayField(data.groupName as string | undefined, '—'),
+    relationship: (data.relationship as MinorJoinRequest['relationship']) ?? undefined,
+    requestedAt: Number(data.requestedAt ?? 0),
+    status: (data.status as MinorJoinRequest['status']) ?? 'pending',
+    reviewedByUid: String(data.reviewedByUid ?? ''),
+    reviewedAt: Number(data.reviewedAt ?? 0),
+    notes: String(data.notes ?? ''),
+  };
+}
+
+export function getInitials(name: string): string {
+  const parts = name.split(' ').filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+  return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+}
+
+export function calcAge(dateOfBirth: string): number | null {
+  if (!dateOfBirth) return null;
+  const dob = new Date(dateOfBirth);
+  if (Number.isNaN(dob.getTime())) return null;
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const m = today.getMonth() - dob.getMonth();
+  if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+  return age;
+}
+
+export function formatDate(ts: number): string {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  });
+}
+
+export function formatDateTime(ts: number): string {
+  if (!ts) return '—';
+  return new Date(ts).toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}

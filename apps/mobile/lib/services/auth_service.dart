@@ -1,0 +1,141 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+import '../models/user_model.dart';
+import 'firestore_service.dart';
+
+class AuthService {
+  AuthService(this._auth, this._firestore);
+
+  final FirebaseAuth _auth;
+  final FirestoreService _firestore;
+
+  Stream<User?> authStateChanges() => _auth.authStateChanges();
+
+  User? get currentUser => _auth.currentUser;
+
+  Future<UserModel?> getCurrentUserProfile() async {
+    final user = _auth.currentUser;
+    if (user == null) return null;
+    return _firestore.getUser(user.uid);
+  }
+
+  Future<UserModel> signInWithEmail(String email, String password) async {
+    final cred = await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final profile = await _firestore.getUser(cred.user!.uid);
+    if (profile == null) {
+      throw FirebaseAuthException(
+        code: 'profile-missing',
+        message: 'User profile not found.',
+      );
+    }
+    return profile;
+  }
+
+  Future<UserModel> signUpWithEmail({
+    required String email,
+    required String password,
+    required String displayName,
+    String phone = '',
+  }) async {
+    final cred = await _auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    await cred.user!.updateDisplayName(displayName.trim());
+    final user = UserModel(
+      uid: cred.user!.uid,
+      displayName: displayName.trim(),
+      phone: phone.trim(),
+      email: email.trim(),
+      photoURL: '',
+      role: UserRole.member,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await _firestore.createUser(user);
+    return user;
+  }
+
+  Future<void> startPhoneVerification(String phoneNumber) async {
+    await _auth.verifyPhoneNumber(
+      phoneNumber: phoneNumber,
+      verificationCompleted: (_) {},
+      verificationFailed: (_) {},
+      codeSent: (_, __) {},
+      codeAutoRetrievalTimeout: (_) {},
+    );
+  }
+
+  Future<UserCredential> verifyPhoneOtp({
+    required String verificationId,
+    required String smsCode,
+  }) {
+    final credential = PhoneAuthProvider.credential(
+      verificationId: verificationId,
+      smsCode: smsCode,
+    );
+    return _auth.signInWithCredential(credential);
+  }
+
+  Future<UserModel> signInWithGoogle() async {
+    final googleUser = await GoogleSignIn().signIn();
+    if (googleUser == null) {
+      throw FirebaseAuthException(
+        code: 'google-cancelled',
+        message: 'Google sign-in was cancelled.',
+      );
+    }
+    final googleAuth = await googleUser.authentication;
+    final credential = GoogleAuthProvider.credential(
+      accessToken: googleAuth.accessToken,
+      idToken: googleAuth.idToken,
+    );
+    final cred = await _auth.signInWithCredential(credential);
+    var profile = await _firestore.getUser(cred.user!.uid);
+    if (profile == null) {
+      profile = UserModel(
+        uid: cred.user!.uid,
+        displayName: cred.user!.displayName ?? 'Family Member',
+        phone: cred.user!.phoneNumber ?? '',
+        email: cred.user!.email ?? '',
+        photoURL: cred.user!.photoURL ?? '',
+        role: UserRole.member,
+        createdAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      await _firestore.createUser(profile);
+    }
+    return profile;
+  }
+
+  Future<void> signOut() async {
+    await GoogleSignIn().signOut();
+    await _auth.signOut();
+  }
+}
+
+final authServiceProvider = Provider<AuthService>((ref) {
+  return AuthService(
+    FirebaseAuth.instance,
+    ref.watch(firestoreServiceProvider),
+  );
+});
+
+final authStateProvider = StreamProvider<User?>((ref) {
+  return ref.watch(authServiceProvider).authStateChanges();
+});
+
+final currentUserProfileProvider = StreamProvider<UserModel?>((ref) {
+  final auth = ref.watch(authStateProvider);
+  return auth.when(
+    data: (user) {
+      if (user == null) return Stream.value(null);
+      return ref.watch(firestoreServiceProvider).watchUser(user.uid);
+    },
+    loading: () => Stream.value(null),
+    error: (_, __) => Stream.value(null),
+  );
+});

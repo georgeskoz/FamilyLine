@@ -1,0 +1,104 @@
+enum UserRole { member, admin, superAdmin }
+
+enum UserStatus { active, suspended }
+
+class UserModel {
+  const UserModel({
+    required this.uid,
+    required this.displayName,
+    required this.phone,
+    required this.email,
+    required this.photoURL,
+    required this.role,
+    required this.createdAt,
+    this.dateOfBirth,
+    this.isMinor,
+    this.status,
+    this.suspended,
+  });
+
+  final String uid;
+  final String displayName;
+  final String phone;
+  final String email;
+  final String photoURL;
+  final UserRole role;
+  final int createdAt;
+  final String? dateOfBirth;
+  final bool? isMinor;
+  final UserStatus? status;
+  final bool? suspended;
+
+  factory UserModel.fromFirestore(Map<String, dynamic> data, String id) {
+    return UserModel(
+      uid: id,
+      displayName: data['displayName'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      photoURL: data['photoURL'] as String? ?? '',
+      role: _parseUserRole(data['role'] as String?),
+      createdAt: (data['createdAt'] as num?)?.toInt() ?? 0,
+      dateOfBirth: data['dateOfBirth'] as String?,
+      isMinor: data['isMinor'] as bool?,
+      status: _parseUserStatus(data['status'] as String?),
+      suspended: data['suspended'] as bool?,
+    );
+  }
+
+  Map<String, dynamic> toFirestore() => {
+        'displayName': displayName,
+        'phone': phone,
+        'email': email,
+        'photoURL': photoURL,
+        'role': role.name == 'superAdmin' ? 'super_admin' : role.name,
+        'createdAt': createdAt,
+        if (dateOfBirth != null) 'dateOfBirth': dateOfBirth,
+        if (isMinor != null) 'isMinor': isMinor,
+        if (status != null)
+          'status': status!.name == 'active' ? 'active' : 'suspended',
+        if (suspended != null) 'suspended': suspended,
+      };
+
+  UserModel copyWith({
+    String? displayName,
+    String? phone,
+    String? email,
+    String? photoURL,
+  }) {
+    return UserModel(
+      uid: uid,
+      displayName: displayName ?? this.displayName,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      photoURL: photoURL ?? this.photoURL,
+      role: role,
+      createdAt: createdAt,
+      dateOfBirth: dateOfBirth,
+      isMinor: isMinor,
+      status: status,
+      suspended: suspended,
+    );
+  }
+
+  static UserRole _parseUserRole(String? value) {
+    switch (value) {
+      case 'admin':
+        return UserRole.admin;
+      case 'super_admin':
+        return UserRole.superAdmin;
+      default:
+        return UserRole.member;
+    }
+  }
+
+  static UserStatus? _parseUserStatus(String? value) {
+    switch (value) {
+      case 'active':
+        return UserStatus.active;
+      case 'suspended':
+        return UserStatus.suspended;
+      default:
+        return null;
+    }
+  }
+}

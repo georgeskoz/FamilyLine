@@ -1,0 +1,323 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../core/constants.dart';
+import '../models/call_session_model.dart';
+import '../models/family_member_model.dart';
+import '../providers/groups_provider.dart';
+import '../providers/members_provider.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
+import '../services/webrtc_service.dart';
+
+enum CallQueueMemberStatus {
+  waiting,
+  calling,
+  answered,
+  skipped,
+  noAnswer,
+}
+
+class CallQueueState {
+  const CallQueueState({
+    this.members = const [],
+    this.currentIndex = 0,
+    this.currentCallId,
+    this.queueSessionId,
+    this.statuses = const {},
+    this.isActive = false,
+    this.isComplete = false,
+    this.callType = CallType.voice,
+    this.ringSecondsLeft = familyCallRingTimeoutSeconds,
+    this.groupId = '',
+  });
+
+  final List<FamilyMemberModel> members;
+  final int currentIndex;
+  final String? currentCallId;
+  final String? queueSessionId;
+  final Map<String, CallQueueMemberStatus> statuses;
+  final bool isActive;
+  final bool isComplete;
+  final CallType callType;
+  final int ringSecondsLeft;
+  final String groupId;
+
+  FamilyMemberModel? get currentMember =>
+      currentIndex < members.length ? members[currentIndex] : null;
+
+  int get answeredCount =>
+      statuses.values.where((s) => s == CallQueueMemberStatus.answered).length;
+
+  int get skippedCount => statuses.values
+      .where((s) =>
+          s == CallQueueMemberStatus.skipped ||
+          s == CallQueueMemberStatus.noAnswer)
+      .length;
+
+  CallQueueState copyWith({
+    List<FamilyMemberModel>? members,
+    int? currentIndex,
+    String? currentCallId,
+    String? queueSessionId,
+    Map<String, CallQueueMemberStatus>? statuses,
+    bool? isActive,
+    bool? isComplete,
+    CallType? callType,
+    int? ringSecondsLeft,
+    String? groupId,
+  }) {
+    return CallQueueState(
+      members: members ?? this.members,
+      currentIndex: currentIndex ?? this.currentIndex,
+      currentCallId: currentCallId ?? this.currentCallId,
+      queueSessionId: queueSessionId ?? this.queueSessionId,
+      statuses: statuses ?? this.statuses,
+      isActive: isActive ?? this.isActive,
+      isComplete: isComplete ?? this.isComplete,
+      callType: callType ?? this.callType,
+      ringSecondsLeft: ringSecondsLeft ?? this.ringSecondsLeft,
+      groupId: groupId ?? this.groupId,
+    );
+  }
+}
+
+final callQueueProvider =
+    StateNotifierProvider<CallQueueNotifier, CallQueueState>((ref) {
+  return CallQueueNotifier(ref);
+});
+
+final incomingCallsProvider = StreamProvider<List<CallSessionModel>>((ref) {
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).watchIncomingCalls(uid);
+});
+
+final callHistoryProvider = StreamProvider<List<CallSessionModel>>((ref) {
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  if (uid == null) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).watchCallHistory(uid);
+});
+
+final activeCallProvider = StateProvider<CallSessionModel?>((ref) => null);
+
+class CallQueueNotifier extends StateNotifier<CallQueueState> {
+  CallQueueNotifier(this.ref) : super(const CallQueueState());
+
+  final Ref ref;
+  Timer? _ringTimer;
+  final _uuid = const Uuid();
+
+  List<FamilyMemberModel> _orderMembers(List<FamilyMemberModel> members) {
+    final group = ref.read(selectedGroupProvider);
+    final selfUid = ref.read(authStateProvider).valueOrNull?.uid;
+    if (group == null || selfUid == null) return members;
+
+    final others = members.where((m) => m.uid != selfUid).toList();
+    final ordered = <FamilyMemberModel>[];
+    final seen = <String>{};
+
+    for (final rel in relationshipOrder) {
+      final chunk = others.where((m) {
+        if (m.relationshipPending == true || seen.contains(m.uid)) return false;
+        final role = m.resolveRole(group.adminUid);
+        if (rel == Relationship.admin) return role == FamilyGroupRole.admin;
+        return m.relationship == rel && role != FamilyGroupRole.admin;
+      }).toList()
+        ..sort((a, b) => a.displayName.compareTo(b.displayName));
+      for (final m in chunk) {
+        ordered.add(m);
+        seen.add(m.uid);
+      }
+    }
+
+    for (final m in others) {
+      if (!seen.contains(m.uid)) ordered.add(m);
+    }
+
+    return ordered.take(maxFamilyCallQueueSize).toList();
+  }
+
+  Future<void> startFamilyCall(CallType type) async {
+    final group = ref.read(selectedGroupProvider);
+    final user = ref.read(authStateProvider).valueOrNull;
+    final members = ref.read(groupMembersProvider).valueOrNull ?? [];
+    if (group == null || user == null) return;
+
+    final ordered = _orderMembers(members);
+    if (ordered.isEmpty) return;
+
+    final queueSessionId = _uuid.v4();
+    final statuses = {
+      for (final m in ordered) m.uid: CallQueueMemberStatus.waiting,
+    };
+
+    state = CallQueueState(
+      members: ordered,
+      queueSessionId: queueSessionId,
+      statuses: statuses,
+      isActive: true,
+      callType: type,
+      groupId: group.id,
+    );
+
+    await _callMemberAt(0, user.uid, user.displayName ?? 'Caller');
+  }
+
+  Future<void> startDirectCall({
+    required FamilyMemberModel member,
+    required CallType type,
+  }) async {
+    final group = ref.read(selectedGroupProvider);
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (group == null || user == null) return;
+
+    final callId = _uuid.v4();
+    final session = CallSessionModel(
+      id: callId,
+      groupId: group.id,
+      callerUid: user.uid,
+      callerName: user.displayName ?? 'Caller',
+      receiverUid: member.uid,
+      receiverName: member.displayName,
+      receiverUids: [member.uid],
+      type: type,
+      status: CallSessionStatus.ringing,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+
+    await ref.read(firestoreServiceProvider).createCallSession(session);
+    ref.read(activeCallProvider.notifier).state = session;
+
+    await ref.read(webRtcServiceProvider).startCall(
+          callId: callId,
+          uid: user.uid,
+          callType: type,
+        );
+  }
+
+  Future<void> _callMemberAt(
+    int index,
+    String callerUid,
+    String callerName,
+  ) async {
+    if (index >= state.members.length) {
+      state = state.copyWith(isActive: false, isComplete: true);
+      return;
+    }
+
+    final member = state.members[index];
+    final callId = _uuid.v4();
+    final statuses = Map<String, CallQueueMemberStatus>.from(state.statuses);
+    statuses[member.uid] = CallQueueMemberStatus.calling;
+
+    state = state.copyWith(
+      currentIndex: index,
+      currentCallId: callId,
+      statuses: statuses,
+      ringSecondsLeft: familyCallRingTimeoutSeconds,
+    );
+
+    final session = CallSessionModel(
+      id: callId,
+      queueSessionId: state.queueSessionId,
+      groupId: state.groupId,
+      callerUid: callerUid,
+      callerName: callerName,
+      receiverUid: member.uid,
+      receiverName: member.displayName,
+      receiverUids: [member.uid],
+      type: state.callType,
+      status: CallSessionStatus.ringing,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+      sequentialFamilyCall: true,
+      queuePosition: index + 1,
+      queueSize: state.members.length,
+    );
+
+    await ref.read(firestoreServiceProvider).createCallSession(session);
+    ref.read(activeCallProvider.notifier).state = session;
+
+    await ref.read(webRtcServiceProvider).startCall(
+          callId: callId,
+          uid: callerUid,
+          callType: state.callType,
+        );
+
+    _startRingTimer(callId, member.uid);
+  }
+
+  void _startRingTimer(String callId, String memberUid) {
+    _ringTimer?.cancel();
+    _ringTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      final left = state.ringSecondsLeft - 1;
+      if (left <= 0) {
+        timer.cancel();
+        await skipCurrent(noAnswer: true);
+        return;
+      }
+      state = state.copyWith(ringSecondsLeft: left);
+    });
+  }
+
+  Future<void> skipCurrent({bool noAnswer = false}) async {
+    _ringTimer?.cancel();
+    final callId = state.currentCallId;
+    final member = state.currentMember;
+    if (callId != null) {
+      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
+        'status': noAnswer ? 'no_answer' : 'skipped',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+      await ref.read(webRtcServiceProvider).endCall(callId);
+    }
+
+    if (member != null) {
+      final statuses = Map<String, CallQueueMemberStatus>.from(state.statuses);
+      statuses[member.uid] = noAnswer
+          ? CallQueueMemberStatus.noAnswer
+          : CallQueueMemberStatus.skipped;
+      state = state.copyWith(statuses: statuses);
+    }
+
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (user == null) return;
+    await _callMemberAt(state.currentIndex + 1, user.uid, user.displayName ?? '');
+  }
+
+  Future<void> markAnswered() async {
+    _ringTimer?.cancel();
+    final member = state.currentMember;
+    if (member != null) {
+      final statuses = Map<String, CallQueueMemberStatus>.from(state.statuses);
+      statuses[member.uid] = CallQueueMemberStatus.answered;
+      state = state.copyWith(statuses: statuses);
+    }
+  }
+
+  Future<void> endEntireQueue() async {
+    _ringTimer?.cancel();
+    final callId = state.currentCallId;
+    if (callId != null) {
+      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
+        'status': 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+      await ref.read(webRtcServiceProvider).endCall(callId);
+    }
+    state = state.copyWith(isActive: false, isComplete: true);
+  }
+
+  void reset() {
+    _ringTimer?.cancel();
+    state = const CallQueueState();
+  }
+
+  @override
+  void dispose() {
+    _ringTimer?.cancel();
+    super.dispose();
+  }
+}

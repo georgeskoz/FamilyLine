@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'super_admin';
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && (request.auth.uid == userId || isSuperAdmin());
+      allow delete: if isSuperAdmin();
+    }
+
+    match /familyGroups/{groupId} {
+      allow read: if isSignedIn() && (
+        request.auth.uid == resource.data.adminUid ||
+        request.auth.uid in resource.data.memberUids ||
+        isSuperAdmin()
+      );
+      allow create: if isSignedIn() && request.resource.data.adminUid == request.auth.uid;
+      allow update: if isSignedIn() && (
+        request.auth.uid == resource.data.adminUid ||
+        request.auth.uid in resource.data.memberUids ||
+        isSuperAdmin()
+      );
+      allow delete: if isSignedIn() && (
+        request.auth.uid == resource.data.adminUid ||
+        isSuperAdmin()
+      );
+    }
+
+    match /familyMembers/{memberId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && (
+        resource.data.uid == request.auth.uid || isSuperAdmin()
+      );
+    }
+
+    match /moments/{momentId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (
+        resource.data.senderUid == request.auth.uid || isSuperAdmin()
+      );
+    }
+
+    match /callSessions/{callId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.callerUid == request.auth.uid;
+      allow update: if isSignedIn() && (
+        request.auth.uid in resource.data.receiverUids ||
+        resource.data.callerUid == request.auth.uid ||
+        isSuperAdmin()
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    match /connectRequests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
+      allow delete: if isSuperAdmin();
+    }
+
+    match /adminLogs/{logId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    match /appConfig/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /albums/{albumId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (
+        resource.data.createdByUid == request.auth.uid || isSuperAdmin()
+      );
+    }
+
+    match /media/{mediaId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (
+        resource.data.uploaderUid == request.auth.uid || isSuperAdmin()
+      );
+    }
+
+    match /inviteCodeIndex/{code} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSignedIn() && (
+        resource.data.adminUid == request.auth.uid || isSuperAdmin()
+      );
+    }
+
+    match /minorJoinRequests/{requestId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn() || isSuperAdmin();
+      allow delete: if isSuperAdmin();
+    }
+  }
+}

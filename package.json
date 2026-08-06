@@ -1,0 +1,32 @@
+{
+  "name": "familyline",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "predev": "node scripts/free-dev-ports.js",
+    "dev": "turbo dev",
+    "dev:web": "npm run predev && turbo dev --filter=@familyline/web --filter=@familyline/shared",
+    "dev:admin": "npm run predev && turbo dev --filter=@familyline/admin --filter=@familyline/shared",
+    "dev:check": "node scripts/check-dev.js",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,css}\""
+  },
+  "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.1",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2"
+  },
+  "packageManager": "npm@10.9.0",
+  "engines": {
+    "node": ">=18"
+  }
+}

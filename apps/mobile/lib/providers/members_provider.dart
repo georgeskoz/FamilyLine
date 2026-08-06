@@ -1,0 +1,68 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/constants.dart';
+import '../models/family_member_model.dart';
+import '../providers/groups_provider.dart';
+import '../services/auth_service.dart';
+import '../services/firestore_service.dart';
+
+final groupMembersProvider = StreamProvider<List<FamilyMemberModel>>((ref) {
+  final group = ref.watch(selectedGroupProvider);
+  if (group == null) return Stream.value([]);
+  return ref.watch(firestoreServiceProvider).watchMembers(group.id);
+});
+
+typedef GroupedMembers = Map<String, List<FamilyMemberModel>>;
+
+final groupedMembersProvider = Provider<GroupedMembers>((ref) {
+  final members = ref.watch(groupMembersProvider).valueOrNull ?? [];
+  final group = ref.watch(selectedGroupProvider);
+  if (group == null) return {};
+
+  final grouped = <String, List<FamilyMemberModel>>{};
+  final pending = <FamilyMemberModel>[];
+
+  for (final member in members) {
+    if (member.relationshipPending == true) {
+      pending.add(member);
+      continue;
+    }
+    final role = member.resolveRole(group.adminUid);
+    String key;
+    if (role == FamilyGroupRole.admin) {
+      key = relationshipLabels[Relationship.admin]!;
+    } else {
+      key = relationshipLabels[member.relationship] ?? 'Other';
+    }
+    grouped.putIfAbsent(key, () => []).add(member);
+  }
+
+  for (final key in grouped.keys) {
+    grouped[key]!.sort((a, b) => a.displayName.compareTo(b.displayName));
+  }
+
+  if (pending.isNotEmpty) {
+    grouped[pendingAssignmentLabel] = pending
+      ..sort((a, b) => a.displayName.compareTo(b.displayName));
+  }
+
+  final ordered = <String, List<FamilyMemberModel>>{};
+  for (final rel in relationshipOrder) {
+    final label = relationshipLabels[rel]!;
+    if (grouped.containsKey(label)) ordered[label] = grouped[label]!;
+  }
+  if (grouped.containsKey(pendingAssignmentLabel)) {
+    ordered[pendingAssignmentLabel] = grouped[pendingAssignmentLabel]!;
+  }
+  return ordered;
+});
+
+final currentMemberInGroupProvider = Provider<FamilyMemberModel?>((ref) {
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  final members = ref.watch(groupMembersProvider).valueOrNull ?? [];
+  if (uid == null) return null;
+  for (final m in members) {
+    if (m.uid == uid) return m;
+  }
+  return null;
+});

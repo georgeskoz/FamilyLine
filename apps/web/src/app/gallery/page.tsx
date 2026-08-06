@@ -1,0 +1,154 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { Images, Plus, FolderOpen } from 'lucide-react';
+import { collection, addDoc } from 'firebase/firestore';
+import { getDb, useFamilyGroups, useAlbums } from '@familyline/shared';
+import { AppShell } from '@/components/AppShell';
+import { AuthGuard } from '@/components/AuthGuard';
+import { useAuthContext } from '@/components/AuthProvider';
+
+export default function GalleryPage() {
+  const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
+  const authReady = !authLoading && !!firebaseUser;
+  const { groups } = useFamilyGroups(firebaseUser?.uid, authReady);
+  const [activeGroupId, setActiveGroupId] = useState('');
+  const { albums, loading, error } = useAlbums(activeGroupId || undefined);
+  const [showCreate, setShowCreate] = useState(false);
+  const [albumName, setAlbumName] = useState('');
+  const [creating, setCreating] = useState(false);
+
+  useEffect(() => {
+    if (groups.length > 0 && !activeGroupId) {
+      setActiveGroupId(groups[0].id);
+    }
+  }, [groups, activeGroupId]);
+
+  const handleCreateAlbum = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firebaseUser || !activeGroupId || !albumName.trim()) return;
+
+    setCreating(true);
+    try {
+      await addDoc(collection(getDb(), 'albums'), {
+        groupId: activeGroupId,
+        name: albumName.trim(),
+        description: '',
+        coverUrl: '',
+        createdByUid: firebaseUser.uid,
+        createdByName: userProfile?.displayName ?? 'You',
+        createdAt: Date.now(),
+        mediaCount: 0,
+      });
+      setAlbumName('');
+      setShowCreate(false);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <AuthGuard>
+      <AppShell title="Family Gallery">
+        {groups.length > 1 && (
+          <select
+            value={activeGroupId}
+            onChange={(e) => setActiveGroupId(e.target.value)}
+            className="input-field mb-6"
+          >
+            {groups.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <p className="text-sm text-navy/60">Photo and video albums for your family group.</p>
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="btn-primary flex shrink-0 items-center gap-2 px-4 py-2 text-sm"
+            disabled={!activeGroupId}
+          >
+            <Plus className="h-4 w-4" />
+            New Album
+          </button>
+        </div>
+
+        {showCreate && (
+          <form onSubmit={handleCreateAlbum} className="card mb-6 space-y-4">
+            <h2 className="text-lg font-semibold text-navy">Create Album</h2>
+            <input
+              type="text"
+              value={albumName}
+              onChange={(e) => setAlbumName(e.target.value)}
+              placeholder="Album name, e.g. Summer 2026"
+              className="input-field"
+              required
+              autoFocus
+            />
+            <div className="flex gap-3">
+              <button type="submit" className="btn-primary flex-1" disabled={creating}>
+                {creating ? 'Creating...' : 'Create'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary flex-1"
+                onClick={() => {
+                  setShowCreate(false);
+                  setAlbumName('');
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {loading ? (
+          <div className="flex justify-center py-12">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-navy" />
+          </div>
+        ) : error ? (
+          <div className="card py-8 text-center text-sm text-red-600">{error}</div>
+        ) : albums.length === 0 ? (
+          <div className="card py-10 text-center">
+            <Images className="mx-auto mb-3 h-12 w-12 text-navy/20" />
+            <p className="mb-4 text-navy/60">No albums yet. Create one to start sharing photos.</p>
+            <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
+              Create First Album
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4">
+            {albums.map((album) => (
+              <Link
+                key={album.id}
+                href={`/gallery/${album.id}`}
+                className="card overflow-hidden p-0 transition-shadow hover:shadow-md"
+              >
+                <div className="flex aspect-square items-center justify-center bg-warm-cream">
+                  {album.coverUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={album.coverUrl} alt="" className="h-full w-full object-cover" />
+                  ) : (
+                    <FolderOpen className="h-12 w-12 text-navy/20" />
+                  )}
+                </div>
+                <div className="p-4">
+                  <p className="truncate font-semibold text-navy">{album.name}</p>
+                  <p className="text-sm text-navy/50">
+                    {album.mediaCount ?? 0} item{(album.mediaCount ?? 0) === 1 ? '' : 's'}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </AppShell>
+    </AuthGuard>
+  );
+}
