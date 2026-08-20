@@ -16,25 +16,10 @@ workflows:
         - FamilyLine
       vars:
         BUNDLE_ID: com.ezeteching.familyline
-        XCODE_PROJECT: "apps/mobile/ios/Runner.xcodeproj"
-        XCODE_SCHEME: Runner
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ezeteching.familyline
     scripts:
-      - name: Set up keychain
-        script: keychain initialize
-      - name: Write private key to file
-        script: |
-          echo "$APP_STORE_CONNECT_PRIVATE_KEY" > /tmp/private_key.p8
-          chmod 600 /tmp/private_key.p8
-      - name: Create and fetch signing files
-        script: |
-          app-store-connect fetch-signing-files $BUNDLE_ID \
-            --type IOS_APP_STORE \
-            --private-key @file:/tmp/private_key.p8 \
-            --create
-      - name: Add certificates to keychain
-        script: keychain add-certificates
-      - name: Set up code signing
-        script: xcode-project use-profiles
       - name: Get Flutter packages
         script: |
           cd apps/mobile
@@ -50,4 +35,4 @@ workflows:
         api_key: $APP_STORE_CONNECT_PRIVATE_KEY
         key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
         issuer_id: $APP_STORE_CONNECT_ISSUER_ID
-        submit_to_testflight: true
+        submit
