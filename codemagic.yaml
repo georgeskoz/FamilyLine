@@ -12,35 +12,40 @@ workflows:
     environment:
       flutter: stable
       xcode: latest
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.familyline.app
-        team_id: NTAP759J93
       groups:
-        - app_store_credentials
-      vars:
-        APP_STORE_CONNECT_KEY_IDENTIFIER: $APP_STORE_CONNECT_KEY_IDENTIFIER
-        APP_STORE_CONNECT_API_KEY: $APP_STORE_CONNECT_API_KEY
-        APP_STORE_CONNECT_ISSUER_ID: $APP_STORE_CONNECT_ISSUER_ID
-        FIREBASE_CONFIG: $FIREBASE_CONFIG
+        - FamilyLine
     scripts:
-      - name: Decode GoogleService-Info.plist
-        script: |
-          if [ -n "$FIREBASE_CONFIG" ]; then
-            echo "$FIREBASE_CONFIG" | base64 --decode > ios/Runner/GoogleService-Info.plist
-          fi
       - name: Get Flutter packages
-        script: flutter pub get
-      - name: Install CocoaPods
         script: |
-          find . -name "Podfile" -execdir pod install \;
-      - name: Flutter build IPA
-        script: flutter build ipa --release
+          cd apps/mobile
+          flutter pub get
+      - name: Build iOS IPA
+        script: |
+          cd apps/mobile
+          flutter build ipa --release \
+            --export-options-plist=/Users/builder/export_options.plist
+      - name: Create export options
+        script: |
+          cat > /Users/builder/export_options.plist << EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store</string>
+            <key>teamID</key>
+            <string>NTAP759J93</string>
+          </dict>
+          </plist>
+          EOF
+    ios_signing:
+      distribution_type: app_store
+      bundle_identifier: com.familyline.app
     artifacts:
-      - build/ios/ipa/*.ipa
+      - apps/mobile/build/ios/ipa/*.ipa
     publishing:
       app_store_connect:
-        auth: integration
+        api_key: $APP_STORE_CONNECT_API_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: true
-        beta_groups:
-          - Internal Testers
