@@ -18,20 +18,14 @@ workflows:
         distribution_type: app_store
         bundle_identifier: com.ezeteching.familyline
     scripts:
-      - name: Create export options plist
+      - name: Set up code signing
         script: |
-          cat > /Users/builder/export_options.plist << EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store</string>
-            <key>teamID</key>
-            <string>NTAP759J93</string>
-          </dict>
-          </plist>
-          EOF
+          keychain initialize
+          app-store-connect fetch-signing-files com.ezeteching.familyline \
+            --type IOS_APP_STORE \
+            --create
+          keychain add-certificates
+          xcode-project use-profiles
       - name: Get Flutter packages
         script: |
           cd apps/mobile
@@ -39,8 +33,7 @@ workflows:
       - name: Build iOS IPA
         script: |
           cd apps/mobile
-          flutter build ipa --release \
-            --export-options-plist=/Users/builder/export_options.plist
+          flutter build ipa --release
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
     publishing:
