@@ -14,7 +14,7 @@ workflows:
       xcode: latest
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.familyline.app
+        bundle_identifier: com.ezeteching.familyline
         team_id: NTAP759J93
       groups:
         - app_store_credentials

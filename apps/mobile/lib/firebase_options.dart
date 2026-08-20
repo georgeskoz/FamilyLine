@@ -35,14 +35,14 @@ class DefaultFirebaseOptions {
   );
 
   /// Replace appId after running flutterfire configure with iOS app registered
-  /// in Firebase Console (com.familyline.app).
+  /// in Firebase Console (com.ezeteching.familyline).
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyBO85ZahIoSdQ-LteyyrIS5bYxJHDwZMYE',
     appId: '1:6541454931:ios:PLACEHOLDER_RUN_FLUTTERFIRE_CONFIGURE',
     messagingSenderId: '6541454931',
     projectId: 'familyline-51af8',
     storageBucket: 'familyline-51af8.firebasestorage.app',
-    iosBundleId: 'com.familyline.app',
+    iosBundleId: 'com.ezeteching.familyline',
     databaseURL: 'https://familyline-51af8-default-rtdb.firebaseio.com',
   );
 }

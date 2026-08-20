@@ -16,7 +16,7 @@ workflows:
         - FamilyLine
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.familyline.app
+        bundle_identifier: com.ezeteching.familyline
     scripts:
       - name: Create export options plist
         script: |
