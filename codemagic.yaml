@@ -14,17 +14,11 @@ workflows:
       xcode: latest
       groups:
         - FamilyLine
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.familyline.app
     scripts:
-      - name: Get Flutter packages
-        script: |
-          cd apps/mobile
-          flutter pub get
-      - name: Build iOS IPA
-        script: |
-          cd apps/mobile
-          flutter build ipa --release \
-            --export-options-plist=/Users/builder/export_options.plist
-      - name: Create export options
+      - name: Create export options plist
         script: |
           cat > /Users/builder/export_options.plist << EOF
           <?xml version="1.0" encoding="UTF-8"?>
@@ -38,9 +32,15 @@ workflows:
           </dict>
           </plist>
           EOF
-    ios_signing:
-      distribution_type: app_store
-      bundle_identifier: com.familyline.app
+      - name: Get Flutter packages
+        script: |
+          cd apps/mobile
+          flutter pub get
+      - name: Build iOS IPA
+        script: |
+          cd apps/mobile
+          flutter build ipa --release \
+            --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
     publishing:
