@@ -14,18 +14,22 @@ workflows:
       xcode: latest
       groups:
         - FamilyLine
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.ezeteching.familyline
+      vars:
+        BUNDLE_ID: com.ezeteching.familyline
+        XCODE_PROJECT: "apps/mobile/ios/Runner.xcodeproj"
+        XCODE_SCHEME: Runner
     scripts:
-      - name: Set up code signing
+      - name: Set up keychain
+        script: keychain initialize
+      - name: Fetch signing files
         script: |
-          keychain initialize
-          app-store-connect fetch-signing-files com.ezeteching.familyline \
+          app-store-connect fetch-signing-files $BUNDLE_ID \
             --type IOS_APP_STORE \
             --create
-          keychain add-certificates
-          xcode-project use-profiles
+      - name: Add certificates to keychain
+        script: keychain add-certificates
+      - name: Set up code signing
+        script: xcode-project use-profiles
       - name: Get Flutter packages
         script: |
           cd apps/mobile
