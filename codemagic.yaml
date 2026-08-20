@@ -23,11 +23,11 @@ workflows:
         script: keychain initialize
       - name: Fetch signing files
         script: |
+          export APP_STORE_CONNECT_ISSUER_ID=$APP_STORE_CONNECT_ISSUER_ID
+          export APP_STORE_CONNECT_KEY_IDENTIFIER=$APP_STORE_CONNECT_KEY_IDENTIFIER
+          export APP_STORE_CONNECT_PRIVATE_KEY=$APP_STORE_CONNECT_PRIVATE_KEY
           app-store-connect fetch-signing-files $BUNDLE_ID \
             --type IOS_APP_STORE \
-            --issuer-id=$APP_STORE_CONNECT_ISSUER_ID \
-            --key-id=$APP_STORE_CONNECT_KEY_IDENTIFIER \
-            --private-key=@env:APP_STORE_CONNECT_PRIVATE_KEY \
             --create
       - name: Add certificates to keychain
         script: keychain add-certificates
