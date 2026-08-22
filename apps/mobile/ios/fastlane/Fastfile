@@ -1,0 +1,28 @@
+default_platform(:ios)
+
+platform :ios do
+  desc "Create/download distribution certificate and provisioning profile via App Store Connect API"
+  lane :setup_signing do
+    api_key = app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_API_KEY_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_API_KEY_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY_KEY"],
+      is_key_content_base64: false
+    )
+
+    get_certificates(
+      api_key: api_key,
+      development: false,
+      keychain_path: ENV["KEYCHAIN_PATH"],
+      keychain_password: ENV["KEYCHAIN_PASSWORD"]
+    )
+
+    get_provisioning_profile(
+      api_key: api_key,
+      app_identifier: "com.ezeteching.familyline",
+      provisioning_name: "FamilyLine AppStore",
+      force: false,
+      skip_install: false
+    )
+  end
+end

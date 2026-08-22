@@ -14,26 +14,18 @@ workflows:
       xcode: latest
       groups:
         - FamilyLine
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.ezeteching.familyline
     scripts:
-      - name: Set up keychain
-        script: keychain initialize
-      - name: Add certificate to keychain
-        script: |
-          keychain add-certificates
       - name: Get Flutter packages
         script: |
           cd apps/mobile
           flutter pub get
-      - name: Set up code signing settings on Xcode project
-        script: |
-          xcode-project use-profiles \
-            --project apps/mobile/ios/Runner.xcodeproj \
-            --profile-name "FamilyLine AppStore"
       - name: Build iOS IPA
         script: |
           cd apps/mobile
-          flutter build ipa --release \
-            --export-options-plist=ios/ExportOptions.plist
+          flutter build ipa --release
     artifacts:
       - apps/mobile/build/ios/ipa/*.ipa
     publishing:
