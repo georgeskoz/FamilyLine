@@ -49,9 +49,16 @@ jobs:
         working-directory: apps/mobile
         run: flutter pub get
 
+      - name: Set iOS deployment target
+        run: |
+          cd apps/mobile/ios
+          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 14.0/IPHONEOS_DEPLOYMENT_TARGET = 16.0/g' Runner.xcodeproj/project.pbxproj || true
+
       - name: Install CocoaPods dependencies
-        working-directory: apps/mobile/ios
-        run: pod install
+        run: |
+          cd apps/mobile/ios
+          rm -f Podfile.lock
+          pod install --repo-update
 
       - name: Set up temporary keychain
         env:
