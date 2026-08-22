@@ -25,6 +25,7 @@ jobs:
         with:
           channel: stable
           cache: true
+          flutter-version-file: apps/mobile/pubspec.yaml
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@v1
@@ -46,8 +47,9 @@ jobs:
           fi
 
       - name: Install Flutter dependencies
-        working-directory: apps/mobile
-        run: flutter pub get
+        run: |
+          cd apps/mobile
+          flutter pub get
 
       - name: Set iOS deployment target
         run: |
