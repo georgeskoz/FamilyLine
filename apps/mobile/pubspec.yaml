@@ -39,5 +39,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
+  ios:
+    minimum-deployment-target: 16.0
+
   assets:
     - assets/images/
