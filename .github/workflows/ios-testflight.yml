@@ -23,7 +23,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.24.0'
           cache: true
 
       - name: Set up Ruby
@@ -44,6 +44,12 @@ jobs:
           else
             echo "FIREBASE_CONFIG secret not set; using committed GoogleService-Info.plist if present."
           fi
+
+      - name: Check pubspec.yaml contents
+        run: cat apps/mobile/pubspec.yaml
+
+      - name: Check Flutter version
+        run: flutter --version
 
       - name: Install Flutter dependencies
         run: |
