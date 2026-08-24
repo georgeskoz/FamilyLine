@@ -50,7 +50,7 @@ def connect_api_key
   UI.user_error!("APP_STORE_CONNECT_API_KEY_ID must be the 10-character Key ID from App Store Connect.") unless key_id.match?(/\A[A-Z0-9]{10}\z/)
   UI.user_error!("APP_STORE_CONNECT_API_KEY_ISSUER_ID must be the UUID Issuer ID from App Store Connect, not the Team ID.") unless issuer_id.match?(/\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z/)
 
-  key_path = ENV["APP_STORE_CONNECT_API_KEY_PATH"].to_s
+  key_path = ENV["AUTH_KEY_P8_PATH"].to_s
   if key_path.empty?
     key_path = File.join(Dir.tmpdir, "AuthKey_#{key_id}.p8")
   end

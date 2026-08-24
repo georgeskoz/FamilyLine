@@ -98,7 +98,7 @@ jobs:
           os.chmod(path, 0o600)
           print(f"wrote_normalized_key=true")
           PY
-          echo "APP_STORE_CONNECT_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
+          echo "AUTH_KEY_P8_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
       - name: Install Flutter dependencies
         run: |
@@ -154,4 +154,4 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$KEYCHAIN_PATH" || true
-          rm -f "$APP_STORE_CONNECT_API_KEY_PATH"
+          rm -f "$AUTH_KEY_P8_PATH"
