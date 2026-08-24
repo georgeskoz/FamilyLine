@@ -72,12 +72,7 @@ platform :ios do
   lane :setup_signing do
     api_key = connect_api_key
 
-    get_certificates(
-      api_key: api_key,
-      development: false,
-      keychain_path: ENV["KEYCHAIN_PATH"],
-      keychain_password: ENV["KEYCHAIN_PASSWORD"]
-    )
+    ensure_distribution_certificate(api_key)
 
     get_provisioning_profile(
       api_key: api_key,
@@ -115,6 +110,39 @@ platform :ios do
     end
 
     update_export_options(profile_name)
+  end
+
+  def ensure_distribution_certificate(api_key)
+    create_distribution_certificate(api_key)
+  rescue => error
+    raise error unless error.message.include?("maximum number of available Distribution certificates")
+
+    UI.important("Distribution certificate limit reached. Revoking App Store distribution certificates that have no private key on this runner.")
+    revoke_distribution_certificates
+    create_distribution_certificate(api_key)
+  end
+
+  def create_distribution_certificate(api_key)
+    get_certificates(
+      api_key: api_key,
+      development: false,
+      keychain_path: ENV["KEYCHAIN_PATH"],
+      keychain_password: ENV["KEYCHAIN_PASSWORD"]
+    )
+  end
+
+  def revoke_distribution_certificates
+    certs = Spaceship::ConnectAPI::Certificate.all
+    distribution = certs.select do |cert|
+      type = cert.certificate_type.to_s
+      type == "IOS_DISTRIBUTION" || type == "DISTRIBUTION"
+    end
+    UI.user_error!("No iOS distribution certificates found to revoke") if distribution.empty?
+
+    distribution.each do |cert|
+      UI.important("Revoking #{cert.certificate_type} #{cert.id}")
+      cert.delete!
+    end
   end
 
   def install_profile_for_xcode(profile_path)
