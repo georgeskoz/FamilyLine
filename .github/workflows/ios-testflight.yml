@@ -100,6 +100,9 @@ jobs:
           PY
           echo "AUTH_KEY_P8_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
+      - name: Disable Swift Package Manager
+        run: flutter config --no-enable-swift-package-manager
+
       - name: Install Flutter dependencies
         run: |
           cd apps/mobile
@@ -132,7 +135,7 @@ jobs:
 
       - name: Build IPA
         working-directory: apps/mobile
-        run: flutter build ipa --release --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
+        run: flutter build ipa --release --no-pub --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
 
       - name: Resolve IPA path
         id: ipa

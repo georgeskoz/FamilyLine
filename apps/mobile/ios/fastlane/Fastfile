@@ -1,4 +1,5 @@
 require "base64"
+require "fileutils"
 require "tmpdir"
 
 default_platform(:ios)
@@ -87,15 +88,84 @@ platform :ios do
       skip_install: false
     )
 
+    profile_path = Actions.lane_context[SharedValues::SIGH_PROFILE_PATH] || File.expand_path("FamilyLine_AppStore.mobileprovision")
+    profile_name = Actions.lane_context[SharedValues::SIGH_NAME] || PROFILE_NAME
+    UI.user_error!("Provisioning profile was not downloaded") unless File.exist?(profile_path)
+
+    install_profile_for_xcode(profile_path)
+
     update_code_signing_settings(
       use_automatic_signing: false,
       path: "Runner.xcodeproj",
       team_id: TEAM_ID,
       bundle_identifier: BUNDLE_ID,
-      profile_name: PROFILE_NAME,
+      profile_name: profile_name,
       code_sign_identity: "Apple Distribution",
       targets: ["Runner"]
     )
+
+    ["Release", "Profile"].each do |configuration|
+      update_project_provisioning(
+        xcodeproj: "Runner.xcodeproj",
+        profile: profile_path,
+        target_filter: "^Runner$",
+        build_configuration: configuration,
+        code_signing_identity: "Apple Distribution"
+      )
+    end
+
+    update_export_options(profile_name)
+  end
+
+  def install_profile_for_xcode(profile_path)
+    uuid = FastlaneCore::ProvisioningProfile.uuid(profile_path)
+    destinations = [
+      File.expand_path("~/Library/MobileDevice/Provisioning Profiles"),
+      File.expand_path("~/Library/Developer/Xcode/UserData/Provisioning Profiles")
+    ]
+    destinations.each do |dir|
+      FileUtils.mkdir_p(dir)
+      destination = File.join(dir, "#{uuid}.mobileprovision")
+      FileUtils.cp(profile_path, destination)
+      UI.message("Installed #{uuid} into #{dir}")
+    end
+  end
+
+  def update_export_options(profile_name)
+    plist = File.expand_path("../ExportOptions.plist", __dir__)
+    File.write(
+      plist,
+      <<~XML
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>method</key>
+          <string>app-store</string>
+          <key>teamID</key>
+          <string>#{TEAM_ID}</string>
+          <key>provisioningProfiles</key>
+          <dict>
+            <key>#{BUNDLE_ID}</key>
+            <string>#{profile_name}</string>
+          </dict>
+          <key>signingCertificate</key>
+          <string>Apple Distribution</string>
+          <key>signingStyle</key>
+          <string>manual</string>
+          <key>compileBitcode</key>
+          <false/>
+          <key>uploadBitcode</key>
+          <false/>
+          <key>stripSwiftSymbols</key>
+          <true/>
+          <key>uploadSymbols</key>
+          <true/>
+        </dict>
+        </plist>
+      XML
+    )
+    UI.message("ExportOptions.plist profile name: #{profile_name}")
   end
 
   desc "Upload an already-built IPA to TestFlight"
