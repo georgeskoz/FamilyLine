@@ -1,14 +1,75 @@
+require "base64"
+require "tmpdir"
+
 default_platform(:ios)
+
+TEAM_ID = "NTAP759J93"
+BUNDLE_ID = "com.ezeteching.familyline"
+PROFILE_NAME = "FamilyLine AppStore"
+
+def log_secret_shape
+  key_id = ENV.fetch("APP_STORE_CONNECT_API_KEY_KEY_ID", "").to_s.strip
+  issuer_id = ENV.fetch("APP_STORE_CONNECT_API_KEY_ISSUER_ID", "").to_s.strip
+  key = ENV.fetch("APP_STORE_CONNECT_API_KEY_KEY", "").to_s
+  UI.message("ASC key ID length: #{key_id.length}")
+  UI.message("ASC issuer looks like UUID: #{issuer_id.match?(/\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z/)}")
+  UI.message("ASC key length: #{key.length}")
+  UI.message("ASC key contains PEM header: #{key.include?("BEGIN")}")
+end
+
+def normalize_p8(raw)
+  text = raw.to_s.sub("\uFEFF", "").strip
+  if (text.start_with?('"') && text.end_with?('"')) || (text.start_with?("'") && text.end_with?("'"))
+    text = text[1..-2]
+  end
+  text = text.gsub("\r\n", "\n").gsub("\\n", "\n")
+
+  unless text.include?("BEGIN")
+    decoded = Base64.decode64(text.gsub(/\s+/, ""))
+    decoded_text = decoded.encode("UTF-8", invalid: :replace, undef: :replace)
+    text = decoded_text if decoded_text.include?("BEGIN")
+  end
+
+  match = text.match(/-----BEGIN ([A-Z ]+)-----([A-Za-z0-9+\/=[:space:]]+)-----END \1-----/)
+  UI.user_error!("APP_STORE_CONNECT_API_KEY_KEY must be the .p8 private key (PEM or base64-encoded PEM).") unless match
+
+  label = match[1]
+  body = match[2].gsub(/\s+/, "")
+  wrapped = body.scan(/.{1,64}/).join("\n")
+  "-----BEGIN #{label}-----\n#{wrapped}\n-----END #{label}-----\n"
+end
+
+def connect_api_key
+  log_secret_shape
+
+  key_id = ENV.fetch("APP_STORE_CONNECT_API_KEY_KEY_ID").to_s.strip
+  key_id = key_id.sub(/\AAuthKey_/i, "").sub(/\.p8\z/i, "").upcase
+  issuer_id = ENV.fetch("APP_STORE_CONNECT_API_KEY_ISSUER_ID").to_s.strip
+  key_content = normalize_p8(ENV.fetch("APP_STORE_CONNECT_API_KEY_KEY"))
+
+  UI.user_error!("APP_STORE_CONNECT_API_KEY_ID must be the 10-character Key ID from App Store Connect.") unless key_id.match?(/\A[A-Z0-9]{10}\z/)
+  UI.user_error!("APP_STORE_CONNECT_API_KEY_ISSUER_ID must be the UUID Issuer ID from App Store Connect, not the Team ID.") unless issuer_id.match?(/\A[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\z/)
+
+  key_path = ENV["APP_STORE_CONNECT_API_KEY_PATH"].to_s
+  if key_path.empty?
+    key_path = File.join(Dir.tmpdir, "AuthKey_#{key_id}.p8")
+  end
+  File.write(key_path, key_content)
+  File.chmod(0o600, key_path)
+
+  app_store_connect_api_key(
+    key_id: key_id,
+    issuer_id: issuer_id,
+    key_filepath: key_path,
+    duration: 1200,
+    in_house: false
+  )
+end
 
 platform :ios do
   desc "Create/download distribution certificate and provisioning profile via App Store Connect API"
   lane :setup_signing do
-    api_key = app_store_connect_api_key(
-      key_id: ENV["APP_STORE_CONNECT_API_KEY_KEY_ID"],
-      issuer_id: ENV["APP_STORE_CONNECT_API_KEY_ISSUER_ID"],
-      key_content: ENV["APP_STORE_CONNECT_API_KEY_KEY"],
-      is_key_content_base64: false
-    )
+    api_key = connect_api_key
 
     get_certificates(
       api_key: api_key,
@@ -19,10 +80,50 @@ platform :ios do
 
     get_provisioning_profile(
       api_key: api_key,
-      app_identifier: "com.ezeteching.familyline",
-      provisioning_name: "FamilyLine AppStore",
-      force: false,
+      app_identifier: BUNDLE_ID,
+      provisioning_name: PROFILE_NAME,
+      filename: "FamilyLine_AppStore.mobileprovision",
+      force: true,
       skip_install: false
+    )
+
+    update_code_signing_settings(
+      use_automatic_signing: false,
+      path: "Runner.xcodeproj",
+      team_id: TEAM_ID,
+      bundle_identifier: BUNDLE_ID,
+      profile_name: PROFILE_NAME,
+      code_sign_identity: "Apple Distribution",
+      targets: ["Runner"]
+    )
+  end
+
+  desc "Upload an already-built IPA to TestFlight"
+  lane :upload_ipa do
+    ipa_path = ENV.fetch("IPA_PATH")
+    UI.user_error!("IPA_PATH is missing") if ipa_path.to_s.empty?
+    UI.user_error!("IPA not found at #{ipa_path}") unless File.exist?(ipa_path)
+
+    api_key = connect_api_key
+
+    begin
+      produce(
+        api_key: api_key,
+        app_identifier: BUNDLE_ID,
+        app_name: "FamilyLine",
+        language: "en-US",
+        sku: "familyline",
+        skip_devcenter: true
+      )
+    rescue => error
+      UI.important("Skipping App Store Connect app creation: #{error.message}")
+    end
+
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: ipa_path,
+      skip_waiting_for_build_processing: true,
+      skip_submission: true
     )
   end
 end

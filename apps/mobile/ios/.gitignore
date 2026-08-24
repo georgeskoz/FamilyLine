@@ -1,3 +1,10 @@
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.p12
+*.p8
+report.xml
+
 **/dgph
 *.mode1v3
 *.mode2v3

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   build-and-upload:
@@ -12,6 +13,8 @@ jobs:
     timeout-minutes: 60
 
     env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
       APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
       APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
       APP_STORE_CONNECT_API_KEY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY }}
@@ -45,27 +48,67 @@ jobs:
             echo "FIREBASE_CONFIG secret not set; using committed GoogleService-Info.plist if present."
           fi
 
-      - name: Check pubspec.yaml contents
-        run: cat apps/mobile/pubspec.yaml
+      - name: Normalize App Store Connect API key
+        run: |
+          python3 - <<'PY'
+          import base64, os, re, sys, textwrap
 
-      - name: Check Flutter version
-        run: flutter --version
+          key_id = os.environ.get("APP_STORE_CONNECT_API_KEY_KEY_ID", "").strip()
+          issuer = os.environ.get("APP_STORE_CONNECT_API_KEY_ISSUER_ID", "").strip()
+          raw = os.environ.get("APP_STORE_CONNECT_API_KEY_KEY", "")
+
+          key_id = re.sub(r"^AuthKey_", "", key_id, flags=re.I)
+          key_id = re.sub(r"\.p8$", "", key_id, flags=re.I).strip().upper()
+
+          print(f"key_id_length={len(key_id)}")
+          print(f"issuer_is_uuid={bool(re.fullmatch(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', issuer))}")
+          print(f"key_length={len(raw)}")
+          print(f"key_has_pem_header={'BEGIN' in raw}")
+
+          if not re.fullmatch(r"[A-Z0-9]{10}", key_id):
+              sys.exit("APP_STORE_CONNECT_API_KEY_ID must be the 10-character Key ID from App Store Connect.")
+          if not re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", issuer):
+              sys.exit("APP_STORE_CONNECT_API_KEY_ISSUER_ID must be the UUID Issuer ID from App Store Connect, not the Team ID.")
+
+          text = raw.lstrip("\ufeff").strip()
+          if (text.startswith('"') and text.endswith('"')) or (text.startswith("'") and text.endswith("'")):
+              text = text[1:-1]
+          text = text.replace("\r\n", "\n").replace("\\n", "\n")
+          if "BEGIN" not in text:
+              try:
+                  decoded = base64.b64decode(re.sub(r"\s+", "", text), validate=False).decode("utf-8", "replace")
+                  if "BEGIN" in decoded:
+                      text = decoded
+              except Exception:
+                  pass
+
+          match = re.search(r"-----BEGIN ([A-Z ]+)-----([A-Za-z0-9+/=\s]+)-----END \1-----", text)
+          if not match:
+              sys.exit("APP_STORE_CONNECT_API_KEY_KEY must be the .p8 private key (PEM or base64-encoded PEM).")
+
+          body = re.sub(r"\s+", "", match.group(2))
+          pem = (
+              f"-----BEGIN {match.group(1)}-----\n"
+              + "\n".join(textwrap.wrap(body, 64))
+              + f"\n-----END {match.group(1)}-----\n"
+          )
+          path = os.path.join(os.environ["RUNNER_TEMP"], "AuthKey.p8")
+          with open(path, "w", encoding="utf-8", newline="\n") as handle:
+              handle.write(pem)
+          os.chmod(path, 0o600)
+          print(f"wrote_normalized_key=true")
+          PY
+          echo "APP_STORE_CONNECT_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
 
       - name: Install Flutter dependencies
         run: |
           cd apps/mobile
           flutter pub get
 
-      - name: Set iOS deployment target
-        run: |
-          cd apps/mobile/ios
-          sed -i '' 's/IPHONEOS_DEPLOYMENT_TARGET = 14.0/IPHONEOS_DEPLOYMENT_TARGET = 16.0/g' Runner.xcodeproj/project.pbxproj || true
-
       - name: Install CocoaPods dependencies
         run: |
           cd apps/mobile/ios
           rm -f Podfile.lock
-          export LANG=en_US.UTF-8
           pod repo update
           pod install
 
@@ -73,6 +116,7 @@ jobs:
         env:
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
+          KEYCHAIN_PASSWORD="${KEYCHAIN_PASSWORD:-fastlane}"
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
@@ -88,27 +132,26 @@ jobs:
 
       - name: Build IPA
         working-directory: apps/mobile
-        run: flutter build ipa --release --export-options-plist=ios/ExportOptions.plist
+        run: flutter build ipa --release --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
 
       - name: Resolve IPA path
         id: ipa
         working-directory: apps/mobile
         run: |
-          IPA_PATH=$(find build/ios/ipa -maxdepth 1 -name '*.ipa' | head -n 1)
+          IPA_PATH=$(find "$PWD/build/ios/ipa" -maxdepth 1 -name '*.ipa' | head -n 1)
           if [ -z "$IPA_PATH" ]; then
             echo "IPA not found under apps/mobile/build/ios/ipa"
             exit 1
           fi
-          echo "path=apps/mobile/${IPA_PATH}" >> "$GITHUB_OUTPUT"
+          echo "path=$IPA_PATH" >> "$GITHUB_OUTPUT"
+          echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
 
       - name: Upload to TestFlight
-        uses: apple-actions/upload-testflight-build@v3
-        with:
-          app-path: ${{ steps.ipa.outputs.path }}
-          issuer-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
-          api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-          api-private-key: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY }}
+        working-directory: apps/mobile/ios
+        run: fastlane upload_ipa
 
       - name: Clean up keychain
         if: always()
-        run: security delete-keychain "$KEYCHAIN_PATH" || true
+        run: |
+          security delete-keychain "$KEYCHAIN_PATH" || true
+          rm -f "$APP_STORE_CONNECT_API_KEY_PATH"
