@@ -1,6 +1,4 @@
-// File generated manually for familyline-51af8.
-// Run `flutterfire configure --project=familyline-51af8` after adding
-// GoogleService-Info.plist to regenerate with the correct iOS app ID.
+// iOS values match apps/mobile/ios/Runner/GoogleService-Info.plist.
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
@@ -34,11 +32,9 @@ class DefaultFirebaseOptions {
     databaseURL: 'https://familyline-51af8-default-rtdb.firebaseio.com',
   );
 
-  /// Replace appId after running flutterfire configure with iOS app registered
-  /// in Firebase Console (com.ezeteching.familyline).
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBO85ZahIoSdQ-LteyyrIS5bYxJHDwZMYE',
-    appId: '1:6541454931:ios:PLACEHOLDER_RUN_FLUTTERFIRE_CONFIGURE',
+    apiKey: 'AIzaSyDNfHRgDdqf5KgrWySyiC_TGzYR3oYkJ0U',
+    appId: '1:6541454931:ios:e7dd1fdabe56ff2203e0a6',
     messagingSenderId: '6541454931',
     projectId: 'familyline-51af8',
     storageBucket: 'familyline-51af8.firebasestorage.app',
