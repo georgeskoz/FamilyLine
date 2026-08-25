@@ -19,7 +19,7 @@ familyline/
 
 All apps share a single Firebase project:
 - **Auth** — phone/email (web), email/password (admin)
-- **Firestore** — users, family groups, members, moments, call sessions, connect requests
+- **Firestore** — users, family groups, members, moments, call sessions, connect requests, private conversations, doorbell events
 - **Realtime Database** — WebRTC signaling (offers, answers, ICE candidates)
 - **Storage** — family moment voice/video clips
 
@@ -53,6 +53,10 @@ All apps share a single Firebase project:
 | `moments` | groupId, senderUid, type, url, duration, createdAt |
 | `callSessions` | groupId, callerUid, receiverUids[], type, status |
 | `connectRequests` | fromGroupId, toGroupId, status |
+| `conversations` | participantUids[], groupId, lastMessageText, lastMessageAt, unreadCounts |
+| `conversations/{id}/messages` | senderUid, recipientUid, text, createdAt, read |
+| `doorbellEvents` | groupId, ringerUid, ringerName, createdAt, status |
+| `announcements` | groupId, title, body, category, media[], pinned, originAnnouncementId |
 | `adminLogs` | action, adminUid, targetId, timestamp |
 | `appConfig` | notification templates, global settings |
 

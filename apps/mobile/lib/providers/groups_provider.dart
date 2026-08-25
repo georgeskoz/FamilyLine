@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/connect_request_model.dart';
 import '../models/family_group_model.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
@@ -54,3 +55,13 @@ class GroupsNotifier extends StateNotifier<AsyncValue<List<FamilyGroupModel>>> {
     ref.read(selectedGroupIdProvider.notifier).state = groupId;
   }
 }
+
+final incomingConnectRequestsProvider =
+    StreamProvider<List<ConnectRequestModel>>((ref) {
+  final group = ref.watch(selectedGroupProvider);
+  final profile = ref.watch(currentUserProfileProvider).valueOrNull;
+  if (group == null || profile == null || group.adminUid != profile.uid) {
+    return Stream.value(const []);
+  }
+  return ref.watch(firestoreServiceProvider).watchConnectRequests(group.id);
+});

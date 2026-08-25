@@ -6,8 +6,29 @@ import '../models/call_session_model.dart';
 import '../models/connect_request_model.dart';
 import '../models/family_group_model.dart';
 import '../models/family_member_model.dart';
+import '../models/album_model.dart';
+import '../models/announcement_model.dart';
+import '../models/chat_message_model.dart';
+import '../models/conversation_model.dart';
+import '../models/doorbell_event_model.dart';
 import '../models/moment_model.dart';
 import '../models/user_model.dart';
+
+class InviteLookup {
+  const InviteLookup({
+    required this.groupId,
+    required this.groupName,
+    required this.adminUid,
+    required this.inviteCode,
+  });
+
+  final String groupId;
+  final String groupName;
+  final String adminUid;
+  final String inviteCode;
+}
+
+enum JoinGroupResult { joined, pendingApproval }
 
 class FirestoreService {
   FirestoreService(this._db);
@@ -28,6 +49,16 @@ class FirestoreService {
       _db.collection('connectRequests');
   CollectionReference<Map<String, dynamic>> get _inviteIndex =>
       _db.collection('inviteCodeIndex');
+  CollectionReference<Map<String, dynamic>> get _albums =>
+      _db.collection('albums');
+  CollectionReference<Map<String, dynamic>> get _media =>
+      _db.collection('media');
+  CollectionReference<Map<String, dynamic>> get _conversations =>
+      _db.collection('conversations');
+  CollectionReference<Map<String, dynamic>> get _doorbellEvents =>
+      _db.collection('doorbellEvents');
+  CollectionReference<Map<String, dynamic>> get _announcements =>
+      _db.collection('announcements');
 
   Future<UserModel?> getUser(String uid) async {
     final snap = await _users.doc(uid).get();
@@ -88,28 +119,268 @@ class FirestoreService {
   ) {
     final docId = familyMemberDocId(uid, groupId);
     return _members.doc(docId).update({
-      'relationship': _relationshipString(relationship),
+      'relationship': relationshipToString(relationship),
       'relationshipPending': false,
     });
   }
 
-  String _relationshipString(Relationship rel) {
-    switch (rel) {
-      case Relationship.admin:
-        return 'admin';
-      case Relationship.parent:
-        return 'parent';
-      case Relationship.sibling:
-        return 'sibling';
-      case Relationship.uncleAunt:
-        return 'uncle_aunt';
-      case Relationship.cousin:
-        return 'cousin';
-      case Relationship.nieceNephew:
-        return 'niece_nephew';
-      case Relationship.inLaw:
-        return 'in_law';
+  Future<String> createFamilyGroup({
+    required String name,
+    required UserModel user,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw Exception('Please enter a name for your family group.');
     }
+
+    final groupRef = _groups.doc();
+    final inviteCode = generateInviteCode();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final memberId = familyMemberDocId(user.uid, groupRef.id);
+    final batch = _db.batch();
+
+    batch.set(groupRef, {
+      'name': trimmed,
+      'adminUid': user.uid,
+      'memberUids': [user.uid],
+      'inviteCode': inviteCode,
+      'connectedGroupIds': <String>[],
+      'createdAt': now,
+    });
+    batch.set(_members.doc(memberId), {
+      'uid': user.uid,
+      'groupId': groupRef.id,
+      'displayName': user.displayName.isEmpty ? 'Me' : user.displayName,
+      'phone': user.phone,
+      'photoURL': user.photoURL,
+      'relationship': 'admin',
+      'role': 'admin',
+      'joinedAt': now,
+    });
+    batch.set(_inviteIndex.doc(inviteCode), {
+      'groupId': groupRef.id,
+      'groupName': trimmed,
+      'adminUid': user.uid,
+      'createdAt': now,
+    });
+
+    await batch.commit();
+    return groupRef.id;
+  }
+
+  Future<InviteLookup?> findGroupByInviteCode(String code) async {
+    final normalized = normalizeInviteCode(code);
+    if (normalized.length != 6) return null;
+
+    final indexSnap = await _inviteIndex.doc(normalized).get();
+    if (indexSnap.exists) {
+      final data = indexSnap.data()!;
+      return InviteLookup(
+        groupId: data['groupId'] as String? ?? '',
+        groupName: data['groupName'] as String? ?? 'this family',
+        adminUid: data['adminUid'] as String? ?? '',
+        inviteCode: normalized,
+      );
+    }
+
+    final legacy = await _groups.where('inviteCode', isEqualTo: normalized).limit(1).get();
+    if (legacy.docs.isEmpty) return null;
+
+    final doc = legacy.docs.first;
+    final data = doc.data();
+    final lookup = InviteLookup(
+      groupId: doc.id,
+      groupName: data['name'] as String? ?? 'this family',
+      adminUid: data['adminUid'] as String? ?? '',
+      inviteCode: normalized,
+    );
+    await syncInviteCodeIndex(lookup);
+    return lookup;
+  }
+
+  Future<void> syncInviteCodeIndex(InviteLookup lookup) async {
+    if (lookup.inviteCode.length != 6) return;
+    await _inviteIndex.doc(lookup.inviteCode).set({
+      'groupId': lookup.groupId,
+      'groupName': lookup.groupName,
+      'adminUid': lookup.adminUid,
+      'createdAt': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<bool> isGroupMember(String uid, String groupId) async {
+    final snap = await _members.doc(familyMemberDocId(uid, groupId)).get();
+    return snap.exists;
+  }
+
+  Future<int> getMinorAgeThreshold() async {
+    try {
+      final snap = await _db.collection('appConfig').doc('global').get();
+      final value = (snap.data()?['minorAgeThreshold'] as num?)?.toInt();
+      if (value != null && value > 0) return value;
+    } catch (_) {
+      // Fall back to default when config is unavailable.
+    }
+    return defaultMinorAgeThreshold;
+  }
+
+  Future<JoinGroupResult> joinFamilyGroup({
+    required InviteLookup group,
+    required UserModel user,
+    required Relationship relationship,
+  }) async {
+    if (relationship == Relationship.admin) {
+      throw Exception('Please choose your relationship to this family.');
+    }
+
+    if (await isGroupMember(user.uid, group.groupId)) {
+      throw Exception('You are already a member of this group.');
+    }
+
+    final threshold = await getMinorAgeThreshold();
+    if (isUserMinor(user, threshold: threshold)) {
+      if (user.dateOfBirth == null || user.dateOfBirth!.isEmpty) {
+        throw Exception(
+          'Please add your date of birth in Settings before joining a group.',
+        );
+      }
+      await submitMinorJoinRequest(
+        user: user,
+        groupId: group.groupId,
+        groupName: group.groupName,
+        relationship: relationship,
+      );
+      return JoinGroupResult.pendingApproval;
+    }
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final batch = _db.batch();
+    batch.update(_groups.doc(group.groupId), {
+      'memberUids': FieldValue.arrayUnion([user.uid]),
+    });
+    batch.set(_members.doc(familyMemberDocId(user.uid, group.groupId)), {
+      'uid': user.uid,
+      'groupId': group.groupId,
+      'displayName': user.displayName.isEmpty ? 'Me' : user.displayName,
+      'phone': user.phone,
+      'photoURL': user.photoURL,
+      'relationship': relationshipToString(relationship),
+      'role': 'member',
+      'relationshipPending': false,
+      'joinedAt': now,
+    });
+    await batch.commit();
+    return JoinGroupResult.joined;
+  }
+
+  Future<void> submitMinorJoinRequest({
+    required UserModel user,
+    required String groupId,
+    required String groupName,
+    required Relationship relationship,
+  }) async {
+    final existing = await _db
+        .collection('minorJoinRequests')
+        .where('userUid', isEqualTo: user.uid)
+        .where('groupId', isEqualTo: groupId)
+        .where('status', isEqualTo: 'pending')
+        .limit(1)
+        .get();
+    if (existing.docs.isNotEmpty) {
+      throw Exception('You already have a pending request for this group.');
+    }
+
+    await _db.collection('minorJoinRequests').add({
+      'userUid': user.uid,
+      'userName': user.displayName,
+      'userEmail': user.email,
+      'dateOfBirth': user.dateOfBirth ?? '',
+      'groupId': groupId,
+      'groupName': groupName,
+      'relationship': relationshipToString(relationship),
+      'requestedAt': DateTime.now().millisecondsSinceEpoch,
+      'status': 'pending',
+    });
+  }
+
+  Future<void> createConnectRequest({
+    required FamilyGroupModel fromGroup,
+    required String targetInviteCode,
+    required UserModel requester,
+  }) async {
+    if (fromGroup.adminUid != requester.uid) {
+      throw Exception('Only your family group admin can send connection requests.');
+    }
+
+    final target = await findGroupByInviteCode(targetInviteCode);
+    if (target == null) {
+      throw Exception('Family group not found. Check the invite code and try again.');
+    }
+    if (target.groupId == fromGroup.id) {
+      throw Exception('You cannot connect a family group to itself.');
+    }
+
+    final requestId = '${fromGroup.id}_${target.groupId}';
+    final existing = await _connectRequests.doc(requestId).get();
+    if (existing.exists) {
+      final status = existing.data()?['status'];
+      if (status == 'pending') {
+        throw Exception('A connection request to this family is already pending.');
+      }
+      if (status == 'accepted') {
+        throw Exception('These families are already connected.');
+      }
+    }
+
+    await _connectRequests.doc(requestId).set({
+      'fromGroupId': fromGroup.id,
+      'fromGroupName': fromGroup.name,
+      'toGroupId': target.groupId,
+      'toGroupName': target.groupName,
+      'targetInviteCode': normalizeInviteCode(targetInviteCode),
+      'requestedByUid': requester.uid,
+      'requestedByName': requester.displayName,
+      'status': 'pending',
+      'createdAt': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> respondToConnectRequest({
+    required ConnectRequestModel request,
+    required ConnectRequestStatus action,
+    required String reviewerUid,
+  }) async {
+    final fromRef = _groups.doc(request.fromGroupId);
+    final toRef = _groups.doc(request.toGroupId);
+    final fromSnap = await fromRef.get();
+    final toSnap = await toRef.get();
+
+    if (action == ConnectRequestStatus.accepted &&
+        (!fromSnap.exists || !toSnap.exists)) {
+      throw Exception('One or both family groups no longer exist.');
+    }
+
+    final batch = _db.batch();
+    batch.update(_connectRequests.doc(request.id), {
+      'status': action == ConnectRequestStatus.accepted ? 'accepted' : 'rejected',
+      'reviewedByUid': reviewerUid,
+      'reviewedAt': DateTime.now().millisecondsSinceEpoch,
+    });
+
+    if (action == ConnectRequestStatus.accepted) {
+      final fromMembers = List<String>.from(fromSnap.data()?['memberUids'] as List? ?? []);
+      final toMembers = List<String>.from(toSnap.data()?['memberUids'] as List? ?? []);
+      batch.update(fromRef, {
+        'connectedGroupIds': FieldValue.arrayUnion([request.toGroupId]),
+        'memberUids': FieldValue.arrayUnion(toMembers),
+      });
+      batch.update(toRef, {
+        'connectedGroupIds': FieldValue.arrayUnion([request.fromGroupId]),
+        'memberUids': FieldValue.arrayUnion(fromMembers),
+      });
+    }
+
+    await batch.commit();
   }
 
   Stream<List<MomentModel>> watchMoments(String groupId) {
@@ -167,6 +438,82 @@ class FirestoreService {
     });
   }
 
+  Stream<List<AlbumModel>> watchAlbums(String groupId) {
+    return _albums
+        .where('groupId', isEqualTo: groupId)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((d) => AlbumModel.fromFirestore(d.data(), d.id))
+            .toList());
+  }
+
+  Future<AlbumModel?> getAlbum(String albumId) async {
+    final snap = await _albums.doc(albumId).get();
+    if (!snap.exists) return null;
+    return AlbumModel.fromFirestore(snap.data()!, snap.id);
+  }
+
+  Stream<List<MediaModel>> watchAlbumMedia(String albumId) {
+    return _media
+        .where('albumId', isEqualTo: albumId)
+        .orderBy('uploadedAt', descending: true)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((d) => MediaModel.fromFirestore(d.data(), d.id))
+            .toList());
+  }
+
+  Future<String> createAlbum({
+    required String groupId,
+    required String name,
+    required UserModel user,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) throw Exception('Enter an album name.');
+
+    final doc = await _albums.add({
+      'groupId': groupId,
+      'name': trimmed,
+      'description': '',
+      'coverUrl': '',
+      'createdByUid': user.uid,
+      'createdByName': user.displayName.isEmpty ? 'You' : user.displayName,
+      'createdAt': DateTime.now().millisecondsSinceEpoch,
+      'mediaCount': 0,
+    });
+    return doc.id;
+  }
+
+  Future<void> addAlbumMedia({
+    required AlbumModel album,
+    required UserModel user,
+    required String url,
+    required String type,
+    String caption = '',
+  }) async {
+    await _media.add({
+      'albumId': album.id,
+      'groupId': album.groupId,
+      'uploaderUid': user.uid,
+      'uploaderName': user.displayName.isEmpty ? 'You' : user.displayName,
+      'type': type,
+      'url': url,
+      'thumbnailUrl': url,
+      'caption': caption.trim(),
+      'uploadedAt': DateTime.now().millisecondsSinceEpoch,
+      'flagged': false,
+    });
+
+    final updates = <String, dynamic>{
+      'mediaCount': FieldValue.increment(1),
+    };
+    if (album.coverUrl.isEmpty) {
+      updates['coverUrl'] = url;
+    }
+    await _albums.doc(album.id).update(updates);
+  }
+
   Stream<List<ConnectRequestModel>> watchConnectRequests(String groupId) {
     return _connectRequests
         .where('toGroupId', isEqualTo: groupId)
@@ -175,6 +522,323 @@ class FirestoreService {
         .map((snap) => snap.docs
             .map((d) => ConnectRequestModel.fromFirestore(d.data(), d.id))
             .toList());
+  }
+
+  Stream<List<ConversationModel>> watchConversations(String uid) {
+    return _conversations
+        .where('participantUids', arrayContains: uid)
+        .snapshots()
+        .map((snap) {
+      final conversations = snap.docs
+          .map((d) => ConversationModel.fromFirestore(d.data(), d.id))
+          .toList();
+      conversations.sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
+      return conversations;
+    });
+  }
+
+  Stream<List<ChatMessageModel>> watchMessages(String conversationId) {
+    return _conversations
+        .doc(conversationId)
+        .collection('messages')
+        .orderBy('createdAt')
+        .limitToLast(100)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map(
+              (d) => ChatMessageModel.fromFirestore(
+                d.data(),
+                d.id,
+                conversationId: conversationId,
+              ),
+            )
+            .toList());
+  }
+
+  Future<void> sendDirectMessage({
+    required String senderUid,
+    required String senderName,
+    required String senderPhoto,
+    required String recipientUid,
+    required String recipientName,
+    required String recipientPhoto,
+    required String groupId,
+    required String text,
+  }) async {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      throw Exception('Type a message before sending.');
+    }
+    if (trimmed.length > maxChatMessageLength) {
+      throw Exception(
+        'Messages can be at most $maxChatMessageLength characters.',
+      );
+    }
+    if (senderUid == recipientUid) {
+      throw Exception('You cannot message yourself.');
+    }
+    if (!await isGroupMember(senderUid, groupId)) {
+      throw Exception('Join a family group to send private messages.');
+    }
+    if (!await isGroupMember(recipientUid, groupId)) {
+      throw Exception('You can only message people in your family group.');
+    }
+
+    final conversationId = conversationIdFor(senderUid, recipientUid);
+    final convRef = _conversations.doc(conversationId);
+    final existing = await convRef.get();
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final messageRef = convRef.collection('messages').doc();
+    final participantUids = [senderUid, recipientUid]..sort();
+
+    if (!existing.exists) {
+      await convRef.set({
+        'participantUids': participantUids,
+        'groupId': groupId,
+        'participantNames': {
+          senderUid: senderName,
+          recipientUid: recipientName,
+        },
+        'participantPhotos': {
+          senderUid: senderPhoto,
+          recipientUid: recipientPhoto,
+        },
+        'lastMessageText': trimmed,
+        'lastSenderUid': senderUid,
+        'lastMessageAt': now,
+        'unreadCounts': {
+          senderUid: 0,
+          recipientUid: 0,
+        },
+        'createdAt': now,
+      });
+    }
+
+    final batch = _db.batch();
+    batch.set(messageRef, {
+      'senderUid': senderUid,
+      'recipientUid': recipientUid,
+      'text': trimmed,
+      'createdAt': now,
+      'read': false,
+    });
+    batch.set(
+      convRef,
+      {
+        'participantNames.$senderUid': senderName,
+        'participantNames.$recipientUid': recipientName,
+        'participantPhotos.$senderUid': senderPhoto,
+        'participantPhotos.$recipientUid': recipientPhoto,
+        'lastMessageText': trimmed,
+        'lastSenderUid': senderUid,
+        'lastMessageAt': now,
+        'unreadCounts.$recipientUid': FieldValue.increment(1),
+        'unreadCounts.$senderUid': 0,
+      },
+      SetOptions(merge: true),
+    );
+    await batch.commit();
+  }
+
+  Future<void> markConversationRead({
+    required String conversationId,
+    required String uid,
+    required List<ChatMessageModel> messages,
+  }) async {
+    final convRef = _conversations.doc(conversationId);
+    final snap = await convRef.get();
+    if (!snap.exists) return;
+
+    final unread = messages
+        .where((m) => m.recipientUid == uid && !m.read)
+        .take(400)
+        .toList();
+    final currentUnread =
+        (snap.data()?['unreadCounts'] as Map?)?[uid] as num? ?? 0;
+
+    if (unread.isEmpty && currentUnread == 0) return;
+
+    final batch = _db.batch();
+    for (final message in unread) {
+      batch.update(
+        convRef.collection('messages').doc(message.id),
+        {'read': true},
+      );
+    }
+    batch.update(convRef, {'unreadCounts.$uid': 0});
+    await batch.commit();
+  }
+
+  Stream<List<DoorbellEventModel>> watchDoorbellEvents(String groupId) {
+    return _doorbellEvents.where('groupId', isEqualTo: groupId).snapshots().map((snap) {
+      final events = snap.docs
+          .map((d) => DoorbellEventModel.fromFirestore(d.data(), d.id))
+          .toList();
+      events.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      if (events.length > 50) return events.take(50).toList();
+      return events;
+    });
+  }
+
+  Stream<DoorbellEventModel?> watchDoorbellEvent(String eventId) {
+    return _doorbellEvents.doc(eventId).snapshots().map((snap) {
+      if (!snap.exists) return null;
+      return DoorbellEventModel.fromFirestore(snap.data()!, snap.id);
+    });
+  }
+
+  Future<String> ringDoorbell({
+    required String groupId,
+    required String groupName,
+    required String ringerUid,
+    required String ringerName,
+  }) async {
+    if (!await isGroupMember(ringerUid, groupId)) {
+      throw Exception('Join a family group to ring the doorbell.');
+    }
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final existing = await _doorbellEvents.where('groupId', isEqualTo: groupId).get();
+    final batch = _db.batch();
+
+    for (final doc in existing.docs) {
+      final event = DoorbellEventModel.fromFirestore(doc.data(), doc.id);
+      if (event.status == DoorbellStatus.ringing &&
+          now - event.createdAt > doorbellRingTimeoutMs) {
+        batch.update(doc.reference, {
+          'status': doorbellStatusToString(DoorbellStatus.expired),
+        });
+      }
+    }
+
+    final mine = existing.docs
+        .map((d) => DoorbellEventModel.fromFirestore(d.data(), d.id))
+        .where((e) => e.ringerUid == ringerUid)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (mine.isNotEmpty) {
+      final last = mine.first;
+      if (last.status == DoorbellStatus.ringing &&
+          now - last.createdAt <= doorbellCooldownMs) {
+        throw Exception('The doorbell was just rung. Please wait a moment.');
+      }
+    }
+
+    final docRef = _doorbellEvents.doc();
+    batch.set(docRef, {
+      'groupId': groupId,
+      'groupName': groupName,
+      'ringerUid': ringerUid,
+      'ringerName': ringerName.trim().isEmpty ? 'Family member' : ringerName.trim(),
+      'createdAt': now,
+      'status': doorbellStatusToString(DoorbellStatus.ringing),
+    });
+    await batch.commit();
+    return docRef.id;
+  }
+
+  Future<void> acknowledgeDoorbell({
+    required String eventId,
+    required String uid,
+    required String displayName,
+  }) async {
+    await _doorbellEvents.doc(eventId).update({
+      'status': doorbellStatusToString(DoorbellStatus.acknowledged),
+      'acknowledgedByUid': uid,
+      'acknowledgedByName': displayName.trim().isEmpty ? 'Family member' : displayName.trim(),
+      'acknowledgedAt': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> dismissDoorbell(String eventId) async {
+    await _doorbellEvents.doc(eventId).update({
+      'status': doorbellStatusToString(DoorbellStatus.dismissed),
+    });
+  }
+
+  Stream<List<AnnouncementModel>> watchAnnouncementsForGroups(
+    List<String> groupIds,
+  ) {
+    final ids = groupIds.where((id) => id.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return Stream.value(const []);
+
+    final query = ids.length == 1
+        ? _announcements.where('groupId', isEqualTo: ids.first)
+        : _announcements.where('groupId', whereIn: ids.take(10).toList());
+
+    return query.snapshots().map((snap) {
+      final items = snap.docs
+          .map((d) => AnnouncementModel.fromFirestore(d.data(), d.id))
+          .toList();
+      items.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return items;
+    });
+  }
+
+  Stream<AnnouncementModel?> watchAnnouncement(String announcementId) {
+    return _announcements.doc(announcementId).snapshots().map((snap) {
+      if (!snap.exists) return null;
+      return AnnouncementModel.fromFirestore(snap.data()!, snap.id);
+    });
+  }
+
+  Future<String> createAnnouncement(AnnouncementModel announcement) async {
+    if (!await isGroupMember(announcement.authorUid, announcement.groupId)) {
+      throw Exception('Join this family group to post announcements.');
+    }
+    final title = announcement.title.trim();
+    if (title.isEmpty) {
+      throw Exception('Please add a title for this announcement.');
+    }
+    final ref = announcement.id.isEmpty
+        ? _announcements.doc()
+        : _announcements.doc(announcement.id);
+    await ref.set(announcement.toFirestore());
+    return ref.id;
+  }
+
+  Future<String> shareAnnouncement({
+    required AnnouncementModel source,
+    required FamilyGroupModel intoGroup,
+    required String uid,
+    required String displayName,
+  }) async {
+    if (source.groupId == intoGroup.id) {
+      throw Exception('This announcement is already in your family room.');
+    }
+    if (!await isGroupMember(uid, intoGroup.id)) {
+      throw Exception('Join a family group to share announcements.');
+    }
+
+    final originId = source.originId;
+    final existing = await _announcements
+        .where('groupId', isEqualTo: intoGroup.id)
+        .get();
+    final alreadyShared = existing.docs.any((doc) {
+      final item = AnnouncementModel.fromFirestore(doc.data(), doc.id);
+      return item.originId == originId;
+    });
+    if (alreadyShared) {
+      throw Exception('This announcement is already in your family feed.');
+    }
+
+    final copy = AnnouncementModel(
+      id: '',
+      groupId: intoGroup.id,
+      groupName: intoGroup.name,
+      authorUid: uid,
+      authorName: displayName.trim().isEmpty ? 'Family member' : displayName.trim(),
+      title: source.title,
+      body: source.body,
+      category: source.category,
+      pinned: true,
+      media: source.media,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      originAnnouncementId: originId,
+      sharedFromGroupId: source.groupId,
+      sharedFromGroupName: source.groupName,
+    );
+    return createAnnouncement(copy);
   }
 }
 

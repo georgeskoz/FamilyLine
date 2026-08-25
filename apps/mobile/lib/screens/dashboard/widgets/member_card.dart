@@ -12,12 +12,14 @@ class MemberCard extends StatelessWidget {
     required this.isSelf,
     required this.onVoiceCall,
     required this.onVideoCall,
+    this.onMessage,
   });
 
   final FamilyMemberModel member;
   final bool isSelf;
   final VoidCallback onVoiceCall;
   final VoidCallback onVideoCall;
+  final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -53,19 +55,27 @@ class MemberCard extends StatelessWidget {
               ),
             ),
             if (!isSelf) ...[
+              if (onMessage != null)
+                IconButton(
+                  onPressed: onMessage,
+                  icon: const Icon(Icons.chat_bubble_outline, color: AppColors.primary),
+                  tooltip: 'Message',
+                  iconSize: 26,
+                  constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
+                ),
               IconButton(
                 onPressed: onVoiceCall,
                 icon: const Icon(Icons.phone, color: AppColors.voiceCall),
                 tooltip: 'Voice call',
-                iconSize: 28,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                iconSize: 26,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
               ),
               IconButton(
                 onPressed: onVideoCall,
                 icon: const Icon(Icons.videocam, color: AppColors.videoCall),
                 tooltip: 'Video call',
-                iconSize: 28,
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                iconSize: 26,
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
               ),
             ],
           ],

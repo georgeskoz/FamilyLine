@@ -195,11 +195,11 @@ export default function SettingsPage() {
                   rows={3}
                 />
               </div>
-              {(['invite', 'call', 'moment', 'connectRequest'] as const).map((key) => (
+              {(['invite', 'call', 'moment', 'connectRequest', 'doorbell'] as const).map((key) => (
                 <div key={key}>
                   <label className="mb-1 block text-sm font-medium capitalize">{key}</label>
                   <Input
-                    value={config.notificationTemplates[key]}
+                    value={config.notificationTemplates[key] ?? ''}
                     onChange={(e) => updateTemplate(key, e.target.value)}
                   />
                 </div>

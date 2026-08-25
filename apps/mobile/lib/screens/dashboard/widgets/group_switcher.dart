@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants.dart';
 import '../../../models/family_group_model.dart';
 import '../../../providers/groups_provider.dart';
+import 'group_action_sheets.dart';
 
 class GroupSwitcher extends ConsumerWidget {
   const GroupSwitcher({super.key});
@@ -18,15 +19,7 @@ class GroupSwitcher extends ConsumerWidget {
       error: (_, __) => const Text('Could not load groups'),
       data: (groups) {
         if (groups.isEmpty) {
-          return Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                'No family groups yet. Join with an invite code in Settings.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-          );
+          return const SizedBox.shrink();
         }
 
         return InkWell(
@@ -92,6 +85,22 @@ class GroupSwitcher extends ConsumerWidget {
                   Navigator.pop(ctx);
                 },
               ),
+            ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('Create another group'),
+              onTap: () {
+                Navigator.pop(ctx);
+                showCreateGroupSheet(context, ref);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.login),
+              title: const Text('Join with invite code'),
+              onTap: () {
+                Navigator.pop(ctx);
+                showJoinGroupSheet(context, ref);
+              },
+            ),
           ],
         ),
       ),

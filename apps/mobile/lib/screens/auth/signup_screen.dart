@@ -18,6 +18,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _dobController = TextEditingController();
   bool _loading = false;
   String? _error;
 
@@ -26,6 +27,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _dobController.dispose();
     super.dispose();
   }
 
@@ -39,6 +41,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             email: _emailController.text,
             password: _passwordController.text,
             displayName: _nameController.text,
+            dateOfBirth: _dobController.text,
           );
       if (mounted) context.go('/');
     } on FirebaseAuthException catch (e) {
@@ -81,6 +84,15 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 controller: _passwordController,
                 obscureText: true,
                 decoration: const InputDecoration(labelText: 'Password'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _dobController,
+                keyboardType: TextInputType.datetime,
+                decoration: const InputDecoration(
+                  labelText: 'Date of birth',
+                  hintText: 'YYYY-MM-DD',
+                ),
               ),
               const SizedBox(height: 24),
               ElevatedButton(

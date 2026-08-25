@@ -8,7 +8,16 @@ import '../screens/call/call_queue_screen.dart';
 import '../screens/call/call_screen.dart';
 import '../screens/call/incoming_call_screen.dart';
 import '../screens/calls/call_history_screen.dart';
+import '../screens/chat/chat_inbox_screen.dart';
+import '../screens/chat/chat_thread_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
+import '../screens/doorbell/incoming_doorbell_screen.dart';
+import '../providers/chat_provider.dart';
+import '../screens/gallery/album_screen.dart';
+import '../screens/gallery/gallery_screen.dart';
+import '../screens/gallery/media_viewer_screen.dart';
+import '../screens/moments/announcement_detail_screen.dart';
+import '../screens/moments/create_announcement_screen.dart';
 import '../screens/moments/moments_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../services/auth_service.dart';
@@ -95,14 +104,16 @@ class _FamilyTreeIconPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-class AppShell extends StatelessWidget {
+class AppShell extends ConsumerWidget {
   const AppShell({super.key, required this.child, required this.currentIndex});
 
   final Widget child;
   final int currentIndex;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final unread = ref.watch(unreadChatCountProvider);
+
     return Scaffold(
       body: child,
       bottomNavigationBar: Container(
@@ -118,9 +129,8 @@ class AppShell extends StatelessWidget {
         ),
         child: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _NavItem(
                   icon: Icons.home_rounded,
@@ -135,15 +145,22 @@ class AppShell extends StatelessWidget {
                   onTap: () => context.go('/calls'),
                 ),
                 _NavItem(
+                  icon: Icons.chat_bubble_rounded,
+                  label: 'Chat',
+                  selected: currentIndex == 2,
+                  badgeCount: unread,
+                  onTap: () => context.go('/chat'),
+                ),
+                _NavItem(
                   icon: Icons.photo_library_rounded,
                   label: 'Moments',
-                  selected: currentIndex == 2,
+                  selected: currentIndex == 3,
                   onTap: () => context.go('/moments'),
                 ),
                 _NavItem(
                   icon: Icons.settings_rounded,
                   label: 'Settings',
-                  selected: currentIndex == 3,
+                  selected: currentIndex == 4,
                   onTap: () => context.go('/settings'),
                 ),
               ],
@@ -161,39 +178,51 @@ class _NavItem extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(24),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.accent : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: selected ? Colors.white : AppColors.textSecondary),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: selected ? Colors.white : AppColors.textSecondary,
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(24),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(24),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Badge(
+                isLabelVisible: badgeCount > 0,
+                backgroundColor: AppColors.primary,
+                label: Text(badgeCount > 9 ? '9+' : '$badgeCount'),
+                child: Icon(
+                  icon,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -235,8 +264,11 @@ final routerProvider = Provider<GoRouter>((ref) {
           final path = state.uri.path;
           int index = 0;
           if (path.startsWith('/calls')) index = 1;
-          if (path.startsWith('/moments')) index = 2;
-          if (path.startsWith('/settings')) index = 3;
+          if (path.startsWith('/chat')) index = 2;
+          if (path.startsWith('/moments')) index = 3;
+          if (path.startsWith('/gallery') || path.startsWith('/settings')) {
+            index = 4;
+          }
           return AppShell(currentIndex: index, child: child);
         },
         routes: [
@@ -249,8 +281,45 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, __) => const CallHistoryScreen(),
           ),
           GoRoute(
+            path: '/chat',
+            builder: (_, __) => const ChatInboxScreen(),
+          ),
+          GoRoute(
             path: '/moments',
             builder: (_, __) => const MomentsScreen(),
+            routes: [
+              GoRoute(
+                path: 'new-announcement',
+                builder: (_, __) => const CreateAnnouncementScreen(),
+              ),
+              GoRoute(
+                path: 'announcement/:announcementId',
+                builder: (_, state) => AnnouncementDetailScreen(
+                  announcementId: state.pathParameters['announcementId']!,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/gallery',
+            builder: (_, __) => const GalleryScreen(),
+            routes: [
+              GoRoute(
+                path: ':albumId',
+                builder: (_, state) => AlbumScreen(
+                  albumId: state.pathParameters['albumId']!,
+                ),
+                routes: [
+                  GoRoute(
+                    path: ':mediaId',
+                    builder: (_, state) => MediaViewerScreen(
+                      albumId: state.pathParameters['albumId']!,
+                      mediaId: state.pathParameters['mediaId']!,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
           GoRoute(
             path: '/settings',
@@ -273,8 +342,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/doorbell/:eventId',
+        builder: (_, state) => IncomingDoorbellScreen(
+          eventId: state.pathParameters['eventId']!,
+        ),
+      ),
+      GoRoute(
         path: '/call-queue',
         builder: (_, __) => const CallQueueScreen(),
+      ),
+      GoRoute(
+        path: '/conversation/:peerUid',
+        builder: (_, state) => ChatThreadScreen(
+          peerUid: state.pathParameters['peerUid']!,
+          peerName: state.uri.queryParameters['name'],
+          peerPhoto: state.uri.queryParameters['photo'],
+          groupId: state.uri.queryParameters['groupId'],
+        ),
       ),
     ],
   );

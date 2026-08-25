@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../core/constants.dart';
 import '../models/user_model.dart';
 import 'firestore_service.dart';
 
@@ -41,6 +42,7 @@ class AuthService {
     required String password,
     required String displayName,
     String phone = '',
+    String dateOfBirth = '',
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email.trim(),
@@ -55,6 +57,10 @@ class AuthService {
       photoURL: '',
       role: UserRole.member,
       createdAt: DateTime.now().millisecondsSinceEpoch,
+      dateOfBirth: dateOfBirth.trim().isEmpty ? null : dateOfBirth.trim(),
+      isMinor: dateOfBirth.trim().isEmpty
+          ? false
+          : dateOfBirthIsMinor(dateOfBirth.trim()),
     );
     await _firestore.createUser(user);
     return user;

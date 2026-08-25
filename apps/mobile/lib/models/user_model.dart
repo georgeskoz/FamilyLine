@@ -15,6 +15,7 @@ class UserModel {
     this.isMinor,
     this.status,
     this.suspended,
+    this.notificationsEnabled,
   });
 
   final String uid;
@@ -28,6 +29,7 @@ class UserModel {
   final bool? isMinor;
   final UserStatus? status;
   final bool? suspended;
+  final bool? notificationsEnabled;
 
   factory UserModel.fromFirestore(Map<String, dynamic> data, String id) {
     return UserModel(
@@ -42,6 +44,7 @@ class UserModel {
       isMinor: data['isMinor'] as bool?,
       status: _parseUserStatus(data['status'] as String?),
       suspended: data['suspended'] as bool?,
+      notificationsEnabled: data['notificationsEnabled'] as bool?,
     );
   }
 
@@ -57,6 +60,8 @@ class UserModel {
         if (status != null)
           'status': status!.name == 'active' ? 'active' : 'suspended',
         if (suspended != null) 'suspended': suspended,
+        if (notificationsEnabled != null)
+          'notificationsEnabled': notificationsEnabled,
       };
 
   UserModel copyWith({
@@ -77,6 +82,7 @@ class UserModel {
       isMinor: isMinor,
       status: status,
       suspended: suspended,
+      notificationsEnabled: notificationsEnabled,
     );
   }
 

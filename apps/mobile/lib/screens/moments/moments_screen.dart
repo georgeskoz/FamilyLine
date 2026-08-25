@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
@@ -13,6 +14,7 @@ import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
+import 'widgets/announcement_card.dart';
 
 class MomentsScreen extends ConsumerStatefulWidget {
   const MomentsScreen({super.key});
@@ -72,7 +74,18 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
     final group = ref.watch(selectedGroupProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Digital Hearth')),
+      appBar: AppBar(
+        title: const Text('Digital Hearth'),
+        actions: [
+          IconButton(
+            tooltip: 'New announcement',
+            onPressed: group == null
+                ? null
+                : () => context.push('/moments/new-announcement'),
+            icon: const Icon(Icons.campaign_outlined),
+          ),
+        ],
+      ),
       floatingActionButton: _uploading
           ? const FloatingActionButton(
               onPressed: null,
@@ -92,53 +105,88 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
               stream: ref.read(firestoreServiceProvider).watchMoments(group.id),
               builder: (context, snap) {
                 final moments = snap.data ?? [];
-                if (moments.isEmpty) {
-                  return const Center(child: Text('Share your first family moment!'));
-                }
-                return GridView.builder(
-                  padding: const EdgeInsets.all(12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
-                  itemCount: moments.length,
-                  itemBuilder: (_, i) {
-                    final m = moments[i];
-                    return Card(
-                      clipBehavior: Clip.hardEdge,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (m.type == MomentType.photo)
-                            CachedNetworkImage(imageUrl: m.url, fit: BoxFit.cover)
-                          else
-                            Container(
-                              color: AppColors.primary.withValues(alpha: 0.1),
-                              child: const Center(
-                                child: Icon(
-                                  Icons.play_circle_fill,
-                                  size: 48,
-                                  color: AppColors.primary,
-                                ),
+                return CustomScrollView(
+                  slivers: [
+                    const SliverPadding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      sliver: SliverToBoxAdapter(child: AnnouncementFeedSection()),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                      sliver: SliverToBoxAdapter(
+                        child: Text(
+                          'Moments',
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
                               ),
-                            ),
-                          Positioned(
-                            left: 8,
-                            bottom: 8,
-                            child: Text(
-                              m.senderName,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                shadows: [Shadow(color: Colors.black54, blurRadius: 4)],
-                              ),
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    );
-                  },
+                    ),
+                    if (moments.isEmpty)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(16, 24, 16, 88),
+                          child: Center(
+                            child: Text('Share your first family moment!'),
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 88),
+                        sliver: SliverGrid(
+                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (_, i) {
+                              final m = moments[i];
+                              return Card(
+                                clipBehavior: Clip.hardEdge,
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    if (m.type == MomentType.photo)
+                                      CachedNetworkImage(
+                                        imageUrl: m.url,
+                                        fit: BoxFit.cover,
+                                      )
+                                    else
+                                      Container(
+                                        color: AppColors.primary.withValues(alpha: 0.1),
+                                        child: const Center(
+                                          child: Icon(
+                                            Icons.play_circle_fill,
+                                            size: 48,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      ),
+                                    Positioned(
+                                      left: 8,
+                                      bottom: 8,
+                                      child: Text(
+                                        m.senderName,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w600,
+                                          shadows: [
+                                            Shadow(color: Colors.black54, blurRadius: 4),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                            childCount: moments.length,
+                          ),
+                        ),
+                      ),
+                  ],
                 );
               },
             ),
@@ -152,6 +200,15 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(Icons.campaign_outlined),
+              title: const Text('Family announcement'),
+              subtitle: const Text('Births, weddings, passings, and flyers'),
+              onTap: () {
+                Navigator.pop(ctx);
+                context.push('/moments/new-announcement');
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.camera_alt),
               title: const Text('Record video (max 30s)'),
@@ -173,7 +230,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
               title: const Text('Choose from gallery'),
               onTap: () {
                 Navigator.pop(ctx);
-                _pickAndUpload(ImageSource.gallery, isVideo: true);
+                _pickAndUpload(ImageSource.gallery, isVideo: false);
               },
             ),
           ],

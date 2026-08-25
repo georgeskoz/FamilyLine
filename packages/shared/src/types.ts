@@ -13,6 +13,7 @@ export interface User {
   isMinor?: boolean;
   status?: UserStatus;
   suspended?: boolean;
+  notificationsEnabled?: boolean;
 }
 
 export interface FamilyGroup {
@@ -177,6 +178,7 @@ export interface AppConfig {
     connectRequest: string;
     welcomeEmail?: string;
     inviteEmail?: string;
+    doorbell?: string;
   };
   maxMomentDuration: number;
   maintenanceMode: boolean;
@@ -200,4 +202,76 @@ export interface GroupActivityStat {
   groupId: string;
   groupName: string;
   callCount: number;
+}
+
+/** 1:1 private conversation between two family members. */
+export interface Conversation {
+  id: string;
+  participantUids: string[];
+  groupId: string;
+  participantNames: Record<string, string>;
+  participantPhotos: Record<string, string>;
+  lastMessageText: string;
+  lastSenderUid: string;
+  lastMessageAt: number;
+  unreadCounts: Record<string, number>;
+  createdAt: number;
+}
+
+/** Direct message in a private conversation. */
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  senderUid: string;
+  recipientUid: string;
+  text: string;
+  createdAt: number;
+  read: boolean;
+}
+
+export type DoorbellStatus = 'ringing' | 'acknowledged' | 'dismissed' | 'expired';
+
+export interface DoorbellEvent {
+  id: string;
+  groupId: string;
+  groupName: string;
+  ringerUid: string;
+  ringerName: string;
+  createdAt: number;
+  status: DoorbellStatus;
+  acknowledgedByUid?: string;
+  acknowledgedByName?: string;
+  acknowledgedAt?: number;
+}
+
+export type AnnouncementCategory =
+  | 'birth'
+  | 'wedding'
+  | 'passing'
+  | 'celebration'
+  | 'other';
+
+export type AnnouncementMediaType = 'photo' | 'flyer';
+
+export interface AnnouncementMedia {
+  type: AnnouncementMediaType;
+  url: string;
+  fileName?: string;
+}
+
+export interface Announcement {
+  id: string;
+  groupId: string;
+  groupName: string;
+  authorUid: string;
+  authorName: string;
+  title: string;
+  body: string;
+  category: AnnouncementCategory;
+  pinned: boolean;
+  media: AnnouncementMedia[];
+  createdAt: number;
+  originAnnouncementId?: string;
+  sharedFromGroupId?: string;
+  sharedFromGroupName?: string;
 }

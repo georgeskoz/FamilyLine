@@ -12,6 +12,8 @@ class AppColors {
   static const danger = Color(0xFFEF4444);
   static const voiceCall = Color(0xFF22C55E);
   static const videoCall = Color(0xFF2563EB);
+  static const announcementBorder = Color(0xFFC9A227);
+  static const announcementFill = Color(0xFFFFF8EC);
 }
 
 class AppTheme {

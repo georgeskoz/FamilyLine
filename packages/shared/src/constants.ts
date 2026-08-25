@@ -6,6 +6,12 @@ export const STUN_SERVERS: RTCIceServer[] = [
 ];
 
 export const MAX_MOMENT_DURATION_SECONDS = 30;
+export const MAX_CHAT_MESSAGE_LENGTH = 2000;
+
+/** Deterministic conversation id for a pair of family members. */
+export function conversationIdFor(uidA: string, uidB: string): string {
+  return [uidA, uidB].sort().join('__');
+}
 
 /** Max members in a sequential "Call Entire Family" session. */
 export const MAX_FAMILY_CALL_QUEUE_SIZE = 15;
@@ -68,6 +74,7 @@ export const DEFAULT_NOTIFICATION_TEMPLATES = {
   call: '{callerName} is calling you on FamilyLine.',
   moment: '{senderName} shared a family moment in {groupName}.',
   connectRequest: '{fromGroupName} wants to connect families with {toGroupName}.',
+  doorbell: '{ringerName} rang the doorbell in {groupName}.',
   welcomeEmail: 'Welcome to FamilyLine! We are glad to have you join our family community.',
   inviteEmail: 'You have been invited to join {groupName} on FamilyLine. Use invite code {inviteCode} to get started.',
 };

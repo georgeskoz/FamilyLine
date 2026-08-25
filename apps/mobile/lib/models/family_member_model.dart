@@ -54,7 +54,7 @@ class FamilyMemberModel {
         'groupId': groupId,
         'uid': uid,
         'displayName': displayName,
-        'relationship': _relationshipToString(relationship),
+        'relationship': relationshipToString(relationship),
         if (role != null) 'role': role!.name,
         if (relationshipPending != null)
           'relationshipPending': relationshipPending,
@@ -91,25 +91,6 @@ class FamilyMemberModel {
     }
   }
 
-  static String _relationshipToString(Relationship rel) {
-    switch (rel) {
-      case Relationship.admin:
-        return 'admin';
-      case Relationship.parent:
-        return 'parent';
-      case Relationship.sibling:
-        return 'sibling';
-      case Relationship.uncleAunt:
-        return 'uncle_aunt';
-      case Relationship.cousin:
-        return 'cousin';
-      case Relationship.nieceNephew:
-        return 'niece_nephew';
-      case Relationship.inLaw:
-        return 'in_law';
-    }
-  }
-
   static FamilyGroupRole? _parseRole(String? value) {
     switch (value) {
       case 'admin':
@@ -119,5 +100,24 @@ class FamilyMemberModel {
       default:
         return null;
     }
+  }
+}
+
+String relationshipToString(Relationship rel) {
+  switch (rel) {
+    case Relationship.admin:
+      return 'admin';
+    case Relationship.parent:
+      return 'parent';
+    case Relationship.sibling:
+      return 'sibling';
+    case Relationship.uncleAunt:
+      return 'uncle_aunt';
+    case Relationship.cousin:
+      return 'cousin';
+    case Relationship.nieceNephew:
+      return 'niece_nephew';
+    case Relationship.inLaw:
+      return 'in_law';
   }
 }

@@ -12,8 +12,10 @@ import '../../core/theme.dart';
 import '../../models/family_member_model.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
+import '../dashboard/widgets/group_action_sheets.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/notification_service.dart';
 import '../../services/storage_service.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -28,36 +30,27 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
+  final _dobController = TextEditingController();
   bool _notifications = true;
   bool _saving = false;
+  bool _notificationsHydrated = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.inviteCode != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _showInviteJoinHint(widget.inviteCode!);
+        if (!mounted) return;
+        showJoinGroupSheet(context, ref, initialCode: widget.inviteCode);
       });
     }
-  }
-
-  void _showInviteJoinHint(String code) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Join Family'),
-        content: Text('You were invited with code $code. Ask your group admin to add you, or enter the code below.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
-        ],
-      ),
-    );
   }
 
   @override
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
+    _dobController.dispose();
     super.dispose();
   }
 
@@ -86,9 +79,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     setState(() => _saving = true);
     try {
+      final dob = _dobController.text.trim();
       await ref.read(firestoreServiceProvider).updateUser(user.uid, {
         'displayName': _nameController.text.trim(),
         'phone': _phoneController.text.trim(),
+        if (dob.isNotEmpty) ...{
+          'dateOfBirth': dob,
+          'isMinor': dateOfBirthIsMinor(dob),
+        },
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -103,6 +101,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _logout() async {
     await ref.read(authServiceProvider).signOut();
     if (mounted) context.go('/login');
+  }
+
+  Future<void> _setNotifications(bool enabled) async {
+    final user = ref.read(authStateProvider).valueOrNull;
+    setState(() => _notifications = enabled);
+    if (enabled) {
+      await ref.read(notificationServiceProvider).requestPermission();
+    }
+    if (user == null) return;
+    await ref.read(firestoreServiceProvider).updateUser(user.uid, {
+      'notificationsEnabled': enabled,
+    });
   }
 
   void _showInviteSheet(String inviteCode, String groupName) {
@@ -161,6 +171,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (profile != null && _nameController.text.isEmpty) {
       _nameController.text = profile.displayName;
       _phoneController.text = profile.phone;
+      _dobController.text = profile.dateOfBirth ?? '';
+    }
+    if (profile != null && !_notificationsHydrated) {
+      _notifications = profile.notificationsEnabled ?? true;
+      _notificationsHydrated = true;
     }
 
     return Scaffold(
@@ -197,6 +212,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     keyboardType: TextInputType.phone,
                     decoration: const InputDecoration(labelText: 'Phone number'),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _dobController,
+                    keyboardType: TextInputType.datetime,
+                    decoration: const InputDecoration(
+                      labelText: 'Date of birth',
+                      hintText: 'YYYY-MM-DD',
+                      helperText: 'Used to protect accounts under 18',
+                    ),
+                  ),
                   const SizedBox(height: 16),
                   ElevatedButton(
                     onPressed: _saving ? null : _saveProfile,
@@ -215,9 +240,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 16),
           SwitchListTile(
             title: const Text('Notifications'),
-            subtitle: const Text('Call and moment alerts'),
+            subtitle: const Text('Call, doorbell, and moment alerts'),
             value: _notifications,
-            onChanged: (v) => setState(() => _notifications = v),
+            onChanged: (v) => _setNotifications(v),
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.add),
+            title: const Text('Create Family Group'),
+            onTap: () => showCreateGroupSheet(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.login),
+            title: const Text('Join a Group'),
+            onTap: () => showJoinGroupSheet(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.link),
+            title: const Text('Connect Families'),
+            subtitle: const Text('Link your group with another family'),
+            onTap: () => showConnectFamiliesSheet(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_library_outlined),
+            title: const Text('Photo Gallery'),
+            subtitle: const Text('Albums and shared memories'),
+            onTap: () => context.go('/gallery'),
           ),
           const SizedBox(height: 8),
           Text(

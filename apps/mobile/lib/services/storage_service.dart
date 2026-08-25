@@ -27,6 +27,31 @@ class StorageService {
     await ref.putFile(file);
     return ref.getDownloadURL();
   }
+
+  Future<String> uploadAnnouncementMedia({
+    required String groupId,
+    required String uid,
+    required File file,
+    required String extension,
+  }) async {
+    final id = _uuid.v4();
+    final ref =
+        _storage.ref().child('announcements/$groupId/$uid/$id.$extension');
+    await ref.putFile(file);
+    return ref.getDownloadURL();
+  }
+
+  Future<String> uploadGalleryMedia({
+    required String groupId,
+    required String albumId,
+    required File file,
+    required String extension,
+  }) async {
+    final id = _uuid.v4();
+    final ref = _storage.ref().child('gallery/$groupId/$albumId/$id.$extension');
+    await ref.putFile(file);
+    return ref.getDownloadURL();
+  }
 }
 
 final storageServiceProvider = Provider<StorageService>((ref) {
