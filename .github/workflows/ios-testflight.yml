@@ -135,7 +135,7 @@ jobs:
 
       - name: Build IPA
         working-directory: apps/mobile
-        run: flutter build ipa --release --no-pub --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
+        run: flutter build ipa --release --verbose --no-pub --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
 
       - name: Resolve IPA path
         id: ipa
