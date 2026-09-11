@@ -6,26 +6,26 @@ const config: Config = {
     extend: {
       colors: {
         brand: {
-          DEFAULT: '#1d4ed8',
-          light: '#3b82f6',
-          dark: '#1e3a8a',
+          DEFAULT: '#1e3a5f',
+          light: '#2c5282',
+          dark: '#152a45',
         },
         navy: {
-          DEFAULT: '#1e293b',
-          light: '#334155',
-          dark: '#0f172a',
+          DEFAULT: '#1e3a5f',
+          light: '#2c5282',
+          dark: '#152a45',
         },
         warm: {
-          white: '#f8fafc',
-          cream: '#f1f5f9',
+          white: '#faf8f5',
+          cream: '#f3eee6',
         },
         accent: {
-          DEFAULT: '#f59e0b',
-          light: '#fbbf24',
-          dark: '#d97706',
+          DEFAULT: '#e07a5f',
+          light: '#e9957f',
+          dark: '#c4654c',
         },
         surface: {
-          DEFAULT: '#f1f5f9',
+          DEFAULT: '#faf8f5',
           card: '#ffffff',
         },
       },
