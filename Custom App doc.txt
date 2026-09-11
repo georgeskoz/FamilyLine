@@ -1,0 +1,25 @@
+Custom App Icon
+Visual Identity: Assigned a distinct and unique custom app icon asset to give the app a polished look across devices.
+
+Platform Configuration: Configured the proper sizing and resource structure for both Android and iOS environments.
+
+2. Private Chat Capabilities
+Direct Messaging: Implemented data models and schema to handle private, one-on-one communication between family members (tracking sender ID, recipient ID, message text, timestamps, and read status).
+
+Inbox & Conversation UI: Designed active conversation lists to show recent message previews and built clean chat screens for real-time messaging, seamlessly integrated with the family member authentication system.
+
+3. Doorbell System
+Action Button: Added a prominent "Doorbell" button within the family room interface for quick member alerts or check-ins.
+
+Real-Time Alerts & Logging: Set up instant notification routing to alert family members or admins when rung, alongside an activity log tracking timestamps and user identities.
+
+4. Family Announcement Feed (Moments Section)
+Pinned Announcements: Created a dedicated section pinned at the very top of the Moments feed specifically for major family milestones (such as births, weddings, and passings).
+
+Multi-Media Support: Enabled posts to support text, photos, and flyers or brochures.
+
+Connected-Tree Priority Logic: Designed a feed hierarchy where announcements appear first in direct family groups before extending outward to connected families.
+
+Cross-Room Sharing: Built functionality allowing connected families to share announcements directly into their own room feeds.
+
+Visual Styling: Implemented standout styling like soft borders and custom headers to distinguish announcement cards from standard posts.
