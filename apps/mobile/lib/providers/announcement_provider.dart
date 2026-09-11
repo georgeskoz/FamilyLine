@@ -51,3 +51,9 @@ final announcementByIdProvider =
   if (id.isEmpty) return Stream.value(null);
   return ref.watch(firestoreServiceProvider).watchAnnouncement(id);
 });
+
+final announcementRsvpsProvider =
+    StreamProvider.family<List<AnnouncementRsvp>, String>((ref, id) {
+  if (id.isEmpty) return Stream.value(const []);
+  return ref.watch(firestoreServiceProvider).watchAnnouncementRsvps(id);
+});

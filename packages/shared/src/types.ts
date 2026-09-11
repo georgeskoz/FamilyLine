@@ -260,6 +260,40 @@ export interface AnnouncementMedia {
   fileName?: string;
 }
 
+/** Structured event info — fields used depend on category. */
+export interface AnnouncementEventDetails {
+  rsvpEnabled?: boolean;
+  eventDateMs?: number;
+  eventTimeText?: string;
+  locationName?: string;
+  locationAddress?: string;
+  /** Couple, birthday person, baby, or deceased name(s). */
+  honoreeNames?: string;
+  ceremonyLocation?: string;
+  ceremonyTime?: string;
+  receptionLocation?: string;
+  receptionTime?: string;
+  visitationLocation?: string;
+  visitationTime?: string;
+  burialLocation?: string;
+  burialTime?: string;
+  flowersOrDonations?: string;
+  rsvpDeadlineMs?: number;
+}
+
+export type AnnouncementRsvpStatus = 'yes' | 'no' | 'maybe';
+
+export interface AnnouncementRsvp {
+  uid: string;
+  displayName: string;
+  status: AnnouncementRsvpStatus;
+  guestCount: number;
+  attendingCeremony?: boolean;
+  attendingReception?: boolean;
+  note?: string;
+  updatedAt: number;
+}
+
 export interface Announcement {
   id: string;
   groupId: string;
@@ -271,6 +305,7 @@ export interface Announcement {
   category: AnnouncementCategory;
   /** User-defined type label when category is `custom` (max 40 chars). */
   customTitle?: string;
+  eventDetails?: AnnouncementEventDetails;
   pinned: boolean;
   media: AnnouncementMedia[];
   createdAt: number;

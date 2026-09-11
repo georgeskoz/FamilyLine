@@ -130,7 +130,7 @@ export const ANNOUNCEMENT_CATEGORY_LABELS: Record<AnnouncementCategory, string> 
   birth: 'Birth',
   wedding: 'Wedding',
   passing: 'Passing',
-  celebration: 'Celebration',
+  celebration: 'Birthday',
   other: 'Family news',
   custom: 'Custom / Other',
 };

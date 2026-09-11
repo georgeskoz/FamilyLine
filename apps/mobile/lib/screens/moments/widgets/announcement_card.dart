@@ -117,6 +117,52 @@ class AnnouncementCard extends ConsumerWidget {
                         color: AppColors.primary,
                       ),
                 ),
+                if (announcement.eventDetails?.honoreeNames?.trim().isNotEmpty == true) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    announcement.eventDetails!.honoreeNames!.trim(),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+                if (announcement.eventDetails != null) ...[
+                  Builder(
+                    builder: (_) {
+                      final d = announcement.eventDetails!;
+                      final date = formatAnnouncementDate(d.eventDateMs);
+                      final place = d.ceremonyLocation?.trim().isNotEmpty == true
+                          ? d.ceremonyLocation!.trim()
+                          : d.locationName?.trim();
+                      final bits = [
+                        if (date.isNotEmpty) date,
+                        if (d.eventTimeText?.trim().isNotEmpty == true)
+                          d.eventTimeText!.trim(),
+                        if (place != null && place.isNotEmpty) place,
+                      ];
+                      if (bits.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          bits.join(' · '),
+                          style: const TextStyle(fontSize: 13, color: AppColors.primary),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+                if (announcement.eventDetails?.rsvpEnabled == true) ...[
+                  const SizedBox(height: 6),
+                  const Text(
+                    'RSVP open — tap for details',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.announcementBorder,
+                    ),
+                  ),
+                ],
                 if (announcement.body.trim().isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(

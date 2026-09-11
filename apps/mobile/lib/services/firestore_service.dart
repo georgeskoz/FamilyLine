@@ -832,6 +832,7 @@ class FirestoreService {
       body: source.body,
       category: source.category,
       customTitle: source.customTitle,
+      eventDetails: source.eventDetails,
       pinned: true,
       media: source.media,
       createdAt: DateTime.now().millisecondsSinceEpoch,
@@ -840,6 +841,44 @@ class FirestoreService {
       sharedFromGroupName: source.groupName,
     );
     return createAnnouncement(copy);
+  }
+
+  Stream<List<AnnouncementRsvp>> watchAnnouncementRsvps(String announcementId) {
+    if (announcementId.isEmpty) return Stream.value(const []);
+    return _announcements
+        .doc(announcementId)
+        .collection('rsvps')
+        .snapshots()
+        .map((snap) {
+      final items = snap.docs
+          .map((d) => AnnouncementRsvp.fromFirestore(d.data(), d.id))
+          .toList();
+      items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      return items;
+    });
+  }
+
+  Future<void> upsertAnnouncementRsvp({
+    required String announcementId,
+    required AnnouncementRsvp rsvp,
+  }) async {
+    if (announcementId.isEmpty || rsvp.uid.isEmpty) {
+      throw Exception('Could not save RSVP.');
+    }
+    final announcement = await _announcements.doc(announcementId).get();
+    if (!announcement.exists) {
+      throw Exception('This announcement is no longer available.');
+    }
+    final data = announcement.data()!;
+    final groupId = data['groupId'] as String? ?? '';
+    if (!await isGroupMember(rsvp.uid, groupId)) {
+      throw Exception('Join this family group to RSVP.');
+    }
+    await _announcements
+        .doc(announcementId)
+        .collection('rsvps')
+        .doc(rsvp.uid)
+        .set(rsvp.toFirestore());
   }
 }
 

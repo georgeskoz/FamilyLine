@@ -38,8 +38,24 @@ class _CreateAnnouncementScreenState
   final _titleController = TextEditingController();
   final _customTitleController = TextEditingController();
   final _bodyController = TextEditingController();
+  final _honoreeController = TextEditingController();
+  final _eventTimeController = TextEditingController();
+  final _locationNameController = TextEditingController();
+  final _locationAddressController = TextEditingController();
+  final _ceremonyLocationController = TextEditingController();
+  final _ceremonyTimeController = TextEditingController();
+  final _receptionLocationController = TextEditingController();
+  final _receptionTimeController = TextEditingController();
+  final _visitationLocationController = TextEditingController();
+  final _visitationTimeController = TextEditingController();
+  final _burialLocationController = TextEditingController();
+  final _burialTimeController = TextEditingController();
+  final _flowersController = TextEditingController();
   final _picker = ImagePicker();
+
   AnnouncementCategory _category = AnnouncementCategory.celebration;
+  DateTime? _eventDate;
+  bool _rsvpEnabled = true;
   final List<_PendingMedia> _media = [];
   bool _saving = false;
 
@@ -48,7 +64,68 @@ class _CreateAnnouncementScreenState
     _titleController.dispose();
     _customTitleController.dispose();
     _bodyController.dispose();
+    _honoreeController.dispose();
+    _eventTimeController.dispose();
+    _locationNameController.dispose();
+    _locationAddressController.dispose();
+    _ceremonyLocationController.dispose();
+    _ceremonyTimeController.dispose();
+    _receptionLocationController.dispose();
+    _receptionTimeController.dispose();
+    _visitationLocationController.dispose();
+    _visitationTimeController.dispose();
+    _burialLocationController.dispose();
+    _burialTimeController.dispose();
+    _flowersController.dispose();
     super.dispose();
+  }
+
+  bool get _showsEventDetails =>
+      _category == AnnouncementCategory.wedding ||
+      _category == AnnouncementCategory.celebration ||
+      _category == AnnouncementCategory.passing ||
+      _category == AnnouncementCategory.birth ||
+      _category == AnnouncementCategory.custom;
+
+  bool get _showsWeddingFields => _category == AnnouncementCategory.wedding;
+  bool get _showsBirthdayFields => _category == AnnouncementCategory.celebration;
+  bool get _showsPassingFields => _category == AnnouncementCategory.passing;
+  bool get _showsBirthFields => _category == AnnouncementCategory.birth;
+
+  String get _photoButtonLabel {
+    switch (_category) {
+      case AnnouncementCategory.wedding:
+        return 'Couple photo';
+      case AnnouncementCategory.passing:
+        return 'Photo';
+      case AnnouncementCategory.birth:
+        return 'Baby photo';
+      default:
+        return 'Photo';
+    }
+  }
+
+  String get _flyerButtonLabel {
+    switch (_category) {
+      case AnnouncementCategory.wedding:
+      case AnnouncementCategory.celebration:
+        return 'Invitation';
+      case AnnouncementCategory.passing:
+        return 'Service card';
+      default:
+        return 'Flyer';
+    }
+  }
+
+  Future<void> _pickEventDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _eventDate ?? now,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (picked != null) setState(() => _eventDate = picked);
   }
 
   Future<void> _addMedia(AnnouncementMediaType type) async {
@@ -73,6 +150,32 @@ class _CreateAnnouncementScreenState
         ),
       );
     });
+  }
+
+  AnnouncementEventDetails? _buildEventDetails() {
+    if (!_showsEventDetails) return null;
+    final details = AnnouncementEventDetails(
+      rsvpEnabled: _rsvpEnabled &&
+          (_showsWeddingFields ||
+              _showsBirthdayFields ||
+              _showsPassingFields ||
+              _category == AnnouncementCategory.custom),
+      eventDateMs: _eventDate?.millisecondsSinceEpoch,
+      eventTimeText: _eventTimeController.text,
+      locationName: _locationNameController.text,
+      locationAddress: _locationAddressController.text,
+      honoreeNames: _honoreeController.text,
+      ceremonyLocation: _ceremonyLocationController.text,
+      ceremonyTime: _ceremonyTimeController.text,
+      receptionLocation: _receptionLocationController.text,
+      receptionTime: _receptionTimeController.text,
+      visitationLocation: _visitationLocationController.text,
+      visitationTime: _visitationTimeController.text,
+      burialLocation: _burialLocationController.text,
+      burialTime: _burialTimeController.text,
+      flowersOrDonations: _flowersController.text,
+    );
+    return details.hasContent ? details : null;
   }
 
   Future<void> _submit() async {
@@ -111,7 +214,9 @@ class _CreateAnnouncementScreenState
           AnnouncementMedia(
             type: item.type,
             url: url,
-            fileName: item.type == AnnouncementMediaType.flyer ? 'Flyer' : null,
+            fileName: item.type == AnnouncementMediaType.flyer
+                ? _flyerButtonLabel
+                : null,
           ),
         );
       }
@@ -131,6 +236,7 @@ class _CreateAnnouncementScreenState
               customTitle: _category == AnnouncementCategory.custom
                   ? customTitle
                   : null,
+              eventDetails: _buildEventDetails(),
               pinned: true,
               media: uploaded,
               createdAt: DateTime.now().millisecondsSinceEpoch,
@@ -146,6 +252,21 @@ class _CreateAnnouncementScreenState
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Widget _field(
+    TextEditingController controller, {
+    required String label,
+    String? hint,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: TextField(
+        controller: controller,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(labelText: label, hintText: hint),
+      ),
+    );
   }
 
   @override
@@ -184,7 +305,16 @@ class _CreateAnnouncementScreenState
                   avatar: Icon(announcementCategoryIcon(category), size: 16),
                   selected: _category == category,
                   showCheckmark: false,
-                  onSelected: (_) => setState(() => _category = category),
+                  onSelected: (_) => setState(() {
+                    _category = category;
+                    if (category == AnnouncementCategory.birth) {
+                      _rsvpEnabled = false;
+                    } else if (category == AnnouncementCategory.wedding ||
+                        category == AnnouncementCategory.celebration ||
+                        category == AnnouncementCategory.passing) {
+                      _rsvpEnabled = true;
+                    }
+                  }),
                 ),
             ],
           ),
@@ -205,23 +335,203 @@ class _CreateAnnouncementScreenState
             controller: _titleController,
             maxLength: maxAnnouncementTitleLength,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Title',
-              hintText: 'Baby Maya arrived this morning',
+              hintText: switch (_category) {
+                AnnouncementCategory.wedding => 'Maya & James are getting married',
+                AnnouncementCategory.celebration => "Maya's 30th birthday party",
+                AnnouncementCategory.passing => 'In loving memory of Grandma Rose',
+                AnnouncementCategory.birth => 'Baby Maya arrived this morning',
+                _ => 'Share the news with your family',
+              },
             ),
           ),
+          if (_showsEventDetails) ...[
+            const SizedBox(height: 20),
+            Text(
+              switch (_category) {
+                AnnouncementCategory.wedding => 'Wedding details',
+                AnnouncementCategory.celebration => 'Birthday / party details',
+                AnnouncementCategory.passing => 'Funeral & service details',
+                AnnouncementCategory.birth => 'Birth details',
+                _ => 'Event details',
+              },
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            if (_showsWeddingFields)
+              _field(
+                _honoreeController,
+                label: 'Couple names',
+                hint: 'Maya & James',
+              ),
+            if (_showsBirthdayFields)
+              _field(
+                _honoreeController,
+                label: 'Birthday person',
+                hint: 'Maya',
+              ),
+            if (_showsBirthFields)
+              _field(
+                _honoreeController,
+                label: 'Baby name',
+                hint: 'Maya',
+              ),
+            if (_showsPassingFields)
+              _field(
+                _honoreeController,
+                label: 'Name of loved one',
+                hint: 'Rose Haddad',
+              ),
+            if (_category == AnnouncementCategory.custom)
+              _field(
+                _honoreeController,
+                label: 'Who is this for?',
+                hint: 'Optional',
+              ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                _showsPassingFields
+                    ? 'Service date'
+                    : _showsBirthFields
+                        ? 'Birth date'
+                        : 'Event date',
+              ),
+              subtitle: Text(
+                _eventDate == null
+                    ? 'Tap to choose a date'
+                    : formatAnnouncementDate(_eventDate!.millisecondsSinceEpoch),
+              ),
+              trailing: const Icon(Icons.calendar_today),
+              onTap: _pickEventDate,
+            ),
+            _field(
+              _eventTimeController,
+              label: 'Time',
+              hint: '2:00 PM',
+            ),
+            if (_showsWeddingFields) ...[
+              _field(
+                _ceremonyLocationController,
+                label: 'Ceremony location',
+                hint: 'St. George Church',
+              ),
+              _field(
+                _ceremonyTimeController,
+                label: 'Ceremony time',
+                hint: '3:00 PM',
+              ),
+              _field(
+                _receptionLocationController,
+                label: 'Restaurant / reception',
+                hint: 'Cedar Restaurant',
+              ),
+              _field(
+                _receptionTimeController,
+                label: 'Reception time',
+                hint: '6:00 PM',
+              ),
+            ],
+            if (_showsBirthdayFields || _category == AnnouncementCategory.custom) ...[
+              _field(
+                _locationNameController,
+                label: 'Venue',
+                hint: 'Home / restaurant name',
+              ),
+              _field(
+                _locationAddressController,
+                label: 'Address',
+                hint: 'Optional',
+              ),
+            ],
+            if (_showsBirthFields)
+              _field(
+                _locationNameController,
+                label: 'Hospital / place',
+                hint: 'Optional',
+              ),
+            if (_showsPassingFields) ...[
+              _field(
+                _visitationLocationController,
+                label: 'Visitation / viewing',
+                hint: 'Funeral home name',
+              ),
+              _field(
+                _visitationTimeController,
+                label: 'Visitation time',
+                hint: 'Friday 4–8 PM',
+              ),
+              _field(
+                _ceremonyLocationController,
+                label: 'Funeral / memorial service',
+                hint: 'Church or hall',
+              ),
+              _field(
+                _ceremonyTimeController,
+                label: 'Service time',
+                hint: 'Saturday 11:00 AM',
+              ),
+              _field(
+                _burialLocationController,
+                label: 'Burial / graveside',
+                hint: 'Optional',
+              ),
+              _field(
+                _burialTimeController,
+                label: 'Burial time',
+                hint: 'Optional',
+              ),
+              _field(
+                _receptionLocationController,
+                label: 'Reception afterward',
+                hint: 'Optional gathering place',
+              ),
+              _field(
+                _flowersController,
+                label: 'Flowers / donations',
+                hint: 'In lieu of flowers, donate to…',
+              ),
+            ],
+            if (_showsWeddingFields ||
+                _showsBirthdayFields ||
+                _showsPassingFields ||
+                _category == AnnouncementCategory.custom) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ask family to RSVP'),
+                subtitle: Text(
+                  _showsWeddingFields
+                      ? 'Ceremony, restaurant, and how many people'
+                      : _showsPassingFields
+                          ? 'Service, reception, and how many people'
+                          : 'Confirm attendance and guest count',
+                ),
+                value: _rsvpEnabled,
+                onChanged: (v) => setState(() => _rsvpEnabled = v),
+              ),
+            ],
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _bodyController,
             maxLength: maxAnnouncementBodyLength,
-            minLines: 4,
+            minLines: 3,
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
-              labelText: 'Details',
-              hintText: 'Share the news with your family. Photos and flyers are optional.',
+              labelText: 'Message',
+              hintText: 'Add a personal note for the family.',
               alignLabelWithHint: true,
             ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _category == AnnouncementCategory.wedding
+                ? 'Add a couple photo and invitation card'
+                : 'Photos & cards',
+            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
           ),
           const SizedBox(height: 8),
           Row(
@@ -230,7 +540,7 @@ class _CreateAnnouncementScreenState
                 child: OutlinedButton.icon(
                   onPressed: () => _addMedia(AnnouncementMediaType.photo),
                   icon: const Icon(Icons.photo),
-                  label: const Text('Photo'),
+                  label: Text(_photoButtonLabel),
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                 ),
               ),
@@ -239,7 +549,7 @@ class _CreateAnnouncementScreenState
                 child: OutlinedButton.icon(
                   onPressed: () => _addMedia(AnnouncementMediaType.flyer),
                   icon: const Icon(Icons.description_outlined),
-                  label: const Text('Flyer'),
+                  label: Text(_flyerButtonLabel),
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 44)),
                 ),
               ),
@@ -282,12 +592,12 @@ class _CreateAnnouncementScreenState
                         ),
                       ),
                       if (item.type == AnnouncementMediaType.flyer)
-                        const Positioned(
+                        Positioned(
                           left: 4,
                           bottom: 4,
                           child: Text(
-                            'Flyer',
-                            style: TextStyle(
+                            _flyerButtonLabel,
+                            style: const TextStyle(
                               color: Colors.white,
                               fontSize: 10,
                               fontWeight: FontWeight.w700,

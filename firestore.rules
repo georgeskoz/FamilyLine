@@ -195,6 +195,29 @@ service cloud.firestore {
       allow update, delete: if isSignedIn() && (
         resource.data.authorUid == request.auth.uid || isSuperAdmin()
       );
+
+      match /rsvps/{rsvpUid} {
+        allow read: if isSignedIn() && (
+          isSuperAdmin() ||
+          isGroupMember(
+            get(/databases/$(database)/documents/announcements/$(announcementId)).data.groupId,
+            request.auth.uid
+          )
+        );
+        allow create, update: if isSignedIn()
+          && request.auth.uid == rsvpUid
+          && request.resource.data.uid == request.auth.uid
+          && isGroupMember(
+            get(/databases/$(database)/documents/announcements/$(announcementId)).data.groupId,
+            request.auth.uid
+          );
+        allow delete: if isSignedIn() && (
+          request.auth.uid == rsvpUid ||
+          isSuperAdmin() ||
+          get(/databases/$(database)/documents/announcements/$(announcementId)).data.authorUid
+            == request.auth.uid
+        );
+      }
     }
   }
 }

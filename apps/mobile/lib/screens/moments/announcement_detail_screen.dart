@@ -11,6 +11,7 @@ import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import 'widgets/announcement_card.dart';
+import 'widgets/announcement_event_rsvp.dart';
 
 class AnnouncementDetailScreen extends ConsumerWidget {
   const AnnouncementDetailScreen({super.key, required this.announcementId});
@@ -106,9 +107,11 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                       const SizedBox(height: 16),
                       Text(announcement.body, style: const TextStyle(height: 1.4, fontSize: 16)),
                     ],
+                    AnnouncementEventDetailsView(announcement: announcement),
                   ],
                 ),
               ),
+              AnnouncementRsvpSection(announcement: announcement),
               if (announcement.media.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 for (final media in announcement.media) ...[

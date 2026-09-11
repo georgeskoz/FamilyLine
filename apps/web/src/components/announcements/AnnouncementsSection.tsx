@@ -8,6 +8,7 @@ import {
   getDb,
 } from '@familyline/shared';
 import { AnnouncementCard } from './AnnouncementCard';
+import { AnnouncementRsvpForm } from './AnnouncementRsvpForm';
 import { CreateAnnouncementForm } from './CreateAnnouncementForm';
 
 interface AnnouncementsSectionProps {
@@ -107,7 +108,14 @@ export function AnnouncementsSection({
       ) : (
         <div className="space-y-3">
           {announcements.map((item) => (
-            <AnnouncementCard key={item.id} announcement={item} />
+            <div key={item.id}>
+              <AnnouncementCard announcement={item} />
+              <AnnouncementRsvpForm
+                announcement={item}
+                uid={authorUid}
+                displayName={authorName}
+              />
+            </div>
           ))}
         </div>
       )}

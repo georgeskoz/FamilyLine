@@ -1,3 +1,7 @@
+import 'announcement_event_details.dart';
+
+export 'announcement_event_details.dart';
+
 enum AnnouncementCategory { birth, wedding, passing, celebration, other, custom }
 
 enum AnnouncementMediaType { photo, flyer }
@@ -55,6 +59,7 @@ class AnnouncementModel {
     required this.media,
     required this.createdAt,
     this.customTitle,
+    this.eventDetails,
     this.originAnnouncementId,
     this.sharedFromGroupId,
     this.sharedFromGroupName,
@@ -69,6 +74,7 @@ class AnnouncementModel {
   final String body;
   final AnnouncementCategory category;
   final String? customTitle;
+  final AnnouncementEventDetails? eventDetails;
   final bool pinned;
   final List<AnnouncementMedia> media;
   final int createdAt;
@@ -96,6 +102,14 @@ class AnnouncementModel {
       body: data['body'] as String? ?? '',
       category: parseAnnouncementCategory(data['category'] as String?),
       customTitle: (data['customTitle'] as String?)?.trim(),
+      eventDetails: () {
+        final details = AnnouncementEventDetails.fromMap(
+          data['eventDetails'] is Map
+              ? Map<String, dynamic>.from(data['eventDetails'] as Map)
+              : null,
+        );
+        return details.hasContent ? details : null;
+      }(),
       pinned: data['pinned'] as bool? ?? true,
       media: rawMedia
           .whereType<Map>()
@@ -120,6 +134,8 @@ class AnnouncementModel {
             customTitle != null &&
             customTitle!.trim().isNotEmpty)
           'customTitle': customTitle!.trim(),
+        if (eventDetails != null && eventDetails!.hasContent)
+          'eventDetails': eventDetails!.toMap(),
         'pinned': pinned,
         'media': media.map((m) => m.toMap()).toList(),
         'createdAt': createdAt,
@@ -176,7 +192,7 @@ String announcementCategoryLabel(AnnouncementCategory category) {
     case AnnouncementCategory.passing:
       return 'Passing';
     case AnnouncementCategory.celebration:
-      return 'Celebration';
+      return 'Birthday';
     case AnnouncementCategory.other:
       return 'Family news';
     case AnnouncementCategory.custom:
