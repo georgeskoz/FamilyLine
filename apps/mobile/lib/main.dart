@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +11,12 @@ void main() async {
 
   FlutterError.onError = (details) {
     FlutterError.presentError(details);
+  };
+
+  PlatformDispatcher.instance.onError = (error, stack) {
+    // ignore: avoid_print
+    print('Unhandled error: $error');
+    return true;
   };
 
   try {

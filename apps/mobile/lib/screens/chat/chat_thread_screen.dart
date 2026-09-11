@@ -13,6 +13,7 @@ import '../../providers/chat_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import 'widgets/chat_avatar.dart';
 
@@ -187,13 +188,19 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       _showError('You can only call people in your current family group.');
       return;
     }
-    await ref.read(callQueueProvider.notifier).startDirectCall(
-          member: member,
-          type: type,
-        );
-    final active = ref.read(activeCallProvider);
-    if (active != null && mounted) {
-      context.push('/call/${active.id}');
+    final granted = await ensureCallMediaPermissions(context);
+    if (!granted) return;
+    try {
+      await ref.read(callQueueProvider.notifier).startDirectCall(
+            member: member,
+            type: type,
+          );
+      final active = ref.read(activeCallProvider);
+      if (active != null && mounted) {
+        context.push('/call/${active.id}');
+      }
+    } catch (e) {
+      if (mounted) showCallErrorDialog(context, e);
     }
   }
 

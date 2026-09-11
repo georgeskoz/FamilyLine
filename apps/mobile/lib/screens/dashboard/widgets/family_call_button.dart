@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/theme.dart';
 import '../../../models/call_session_model.dart';
 import '../../../providers/call_provider.dart';
+import '../../../services/call_permissions.dart';
 
 class FamilyCallButton extends ConsumerWidget {
   const FamilyCallButton({super.key});
@@ -67,7 +68,13 @@ class FamilyCallButton extends ConsumerWidget {
     WidgetRef ref,
     CallType type,
   ) async {
-    await ref.read(callQueueProvider.notifier).startFamilyCall(type);
-    if (context.mounted) context.push('/call-queue');
+    final granted = await ensureCallMediaPermissions(context);
+    if (!granted) return;
+    try {
+      await ref.read(callQueueProvider.notifier).startFamilyCall(type);
+      if (context.mounted) context.push('/call-queue');
+    } catch (e) {
+      if (context.mounted) showCallErrorDialog(context, e);
+    }
   }
 }

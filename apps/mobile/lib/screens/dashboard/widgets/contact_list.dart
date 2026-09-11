@@ -9,6 +9,7 @@ import '../../../providers/call_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../providers/members_provider.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/call_permissions.dart';
 import 'connect_requests_inbox.dart';
 import 'doorbell_button.dart';
 import 'family_call_button.dart';
@@ -155,13 +156,19 @@ class ContactList extends ConsumerWidget {
     CallType type,
     BuildContext context,
   ) async {
-    await ref.read(callQueueProvider.notifier).startDirectCall(
-          member: member,
-          type: type,
-        );
-    final active = ref.read(activeCallProvider);
-    if (active != null && context.mounted) {
-      context.push('/call/${active.id}');
+    final granted = await ensureCallMediaPermissions(context);
+    if (!granted) return;
+    try {
+      await ref.read(callQueueProvider.notifier).startDirectCall(
+            member: member,
+            type: type,
+          );
+      final active = ref.read(activeCallProvider);
+      if (active != null && context.mounted) {
+        context.push('/call/${active.id}');
+      }
+    } catch (e) {
+      if (context.mounted) showCallErrorDialog(context, e);
     }
   }
 

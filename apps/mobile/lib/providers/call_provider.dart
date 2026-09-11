@@ -191,11 +191,20 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
 
-    await ref.read(webRtcServiceProvider).startCall(
-          callId: callId,
-          uid: user.uid,
-          callType: type,
-        );
+    try {
+      await ref.read(webRtcServiceProvider).startCall(
+            callId: callId,
+            uid: user.uid,
+            callType: type,
+          );
+    } catch (e) {
+      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
+        'status': 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+      ref.read(activeCallProvider.notifier).state = null;
+      rethrow;
+    }
   }
 
   Future<void> _callMemberAt(
@@ -240,11 +249,21 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
 
-    await ref.read(webRtcServiceProvider).startCall(
-          callId: callId,
-          uid: callerUid,
-          callType: state.callType,
-        );
+    try {
+      await ref.read(webRtcServiceProvider).startCall(
+            callId: callId,
+            uid: callerUid,
+            callType: state.callType,
+          );
+    } catch (e) {
+      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
+        'status': 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+      ref.read(activeCallProvider.notifier).state = null;
+      state = state.copyWith(isActive: false, isComplete: true);
+      rethrow;
+    }
 
     _startRingTimer(callId, member.uid);
   }

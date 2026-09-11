@@ -9,6 +9,7 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
+import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/webrtc_service.dart';
 
@@ -35,13 +36,42 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   void initState() {
     super.initState();
-    _initRenderers();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startCallMedia();
+    });
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _elapsed++);
     });
   }
 
-  Future<void> _initRenderers() async {
+  Future<void> _startCallMedia() async {
+    try {
+      await _initWebRTC();
+    } catch (e) {
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('Call Error'),
+          content: Text('Could not start call: $e'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  Future<void> _initWebRTC() async {
+    final granted = await requestCallMediaPermissions();
+    if (!granted) {
+      if (mounted) await showCallPermissionDeniedDialog(context);
+      return;
+    }
+
     await _localRenderer.initialize();
     await _remoteRenderer.initialize();
     final webrtc = ref.read(webRtcServiceProvider);
@@ -67,11 +97,15 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   }
 
   Future<void> _endCall() async {
-    await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
-      'status': 'ended',
-      'endedAt': DateTime.now().millisecondsSinceEpoch,
-    });
-    await ref.read(webRtcServiceProvider).endCall(widget.callId);
+    try {
+      await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
+        'status': 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+      await ref.read(webRtcServiceProvider).endCall(widget.callId);
+    } catch (e) {
+      debugPrint('endCall: $e');
+    }
     ref.read(activeCallProvider.notifier).state = null;
     if (mounted) context.pop();
   }

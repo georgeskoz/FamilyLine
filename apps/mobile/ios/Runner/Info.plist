@@ -22,9 +22,9 @@
 		</dict>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>FamilyLine needs camera access for video calls</string>
+	<string>FamilyLine needs access to your camera so you can make video calls with family members.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>FamilyLine needs microphone access for calls</string>
+	<string>FamilyLine needs access to your microphone so family members can hear you on voice and video calls.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>FamilyLine needs photo library access to share moments</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

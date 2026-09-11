@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/webrtc_service.dart';
 
@@ -36,22 +37,38 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   }
 
   Future<void> _answer() async {
-    final session =
-        await ref.read(firestoreServiceProvider).watchCallSession(widget.callId).first;
-    if (session == null) return;
+    final granted = await ensureCallMediaPermissions(context);
+    if (!granted) return;
 
-    await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
-      'status': 'active',
-      'answeredAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    try {
+      final session = await ref
+          .read(firestoreServiceProvider)
+          .watchCallSession(widget.callId)
+          .first;
+      if (session == null) {
+        throw StateError('This call is no longer available.');
+      }
 
-    await ref.read(webRtcServiceProvider).answerCall(
-          callId: widget.callId,
-          uid: session.receiverUid ?? '',
-          callType: session.type,
-        );
+      final receiverUid = session.receiverUid;
+      if (receiverUid == null || receiverUid.isEmpty) {
+        throw StateError('Call session is missing the receiver.');
+      }
 
-    if (mounted) context.go('/call/${widget.callId}');
+      await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
+        'status': 'active',
+        'answeredAt': DateTime.now().millisecondsSinceEpoch,
+      });
+
+      await ref.read(webRtcServiceProvider).answerCall(
+            callId: widget.callId,
+            uid: receiverUid,
+            callType: session.type,
+          );
+
+      if (mounted) context.go('/call/${widget.callId}');
+    } catch (e) {
+      if (mounted) showCallErrorDialog(context, e);
+    }
   }
 
   Future<void> _decline() async {
