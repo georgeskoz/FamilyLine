@@ -16,6 +16,7 @@ const callRingTimeoutMs = 45000;
 const doorbellCooldownMs = 20000;
 const doorbellRingTimeoutMs = 45000;
 const maxAnnouncementTitleLength = 120;
+const maxAnnouncementCustomTitleLength = 40;
 const maxAnnouncementBodyLength = 4000;
 const maxAnnouncementMedia = 6;
 

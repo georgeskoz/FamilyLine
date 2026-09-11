@@ -831,6 +831,7 @@ class FirestoreService {
       title: source.title,
       body: source.body,
       category: source.category,
+      customTitle: source.customTitle,
       pinned: true,
       media: source.media,
       createdAt: DateTime.now().millisecondsSinceEpoch,

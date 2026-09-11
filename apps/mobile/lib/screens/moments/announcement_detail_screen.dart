@@ -65,7 +65,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          announcementCategoryLabel(announcement.category),
+                          announcementBadgeLabel(announcement),
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             color: AppColors.primary,

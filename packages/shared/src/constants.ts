@@ -1,4 +1,10 @@
-import { Relationship, FamilyGroupRole, FamilyMember } from './types';
+import {
+  Relationship,
+  FamilyGroupRole,
+  FamilyMember,
+  Announcement,
+  AnnouncementCategory,
+} from './types';
 
 export const STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -105,4 +111,37 @@ export function formatRelativeTime(timestamp: number): string {
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
   return new Date(timestamp).toLocaleDateString();
+}
+
+export const MAX_ANNOUNCEMENT_TITLE_LENGTH = 120;
+export const MAX_ANNOUNCEMENT_CUSTOM_TITLE_LENGTH = 40;
+export const MAX_ANNOUNCEMENT_BODY_LENGTH = 4000;
+
+/** Categories offered when creating a new announcement. */
+export const CREATE_ANNOUNCEMENT_CATEGORIES: AnnouncementCategory[] = [
+  'birth',
+  'wedding',
+  'passing',
+  'celebration',
+  'custom',
+];
+
+export const ANNOUNCEMENT_CATEGORY_LABELS: Record<AnnouncementCategory, string> = {
+  birth: 'Birth',
+  wedding: 'Wedding',
+  passing: 'Passing',
+  celebration: 'Celebration',
+  other: 'Family news',
+  custom: 'Custom / Other',
+};
+
+/** Badge text — uses customTitle when category is custom. */
+export function announcementBadgeLabel(
+  announcement: Pick<Announcement, 'category' | 'customTitle'>
+): string {
+  if (announcement.category === 'custom') {
+    const custom = announcement.customTitle?.trim() ?? '';
+    if (custom) return custom;
+  }
+  return ANNOUNCEMENT_CATEGORY_LABELS[announcement.category];
 }

@@ -249,7 +249,8 @@ export type AnnouncementCategory =
   | 'wedding'
   | 'passing'
   | 'celebration'
-  | 'other';
+  | 'other'
+  | 'custom';
 
 export type AnnouncementMediaType = 'photo' | 'flyer';
 
@@ -268,6 +269,8 @@ export interface Announcement {
   title: string;
   body: string;
   category: AnnouncementCategory;
+  /** User-defined type label when category is `custom` (max 40 chars). */
+  customTitle?: string;
   pinned: boolean;
   media: AnnouncementMedia[];
   createdAt: number;

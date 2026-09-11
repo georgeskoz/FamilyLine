@@ -23,6 +23,8 @@ IconData announcementCategoryIcon(AnnouncementCategory category) {
       return Icons.celebration;
     case AnnouncementCategory.other:
       return Icons.campaign;
+    case AnnouncementCategory.custom:
+      return Icons.edit_note;
   }
 }
 
@@ -82,7 +84,7 @@ class AnnouncementCard extends ConsumerWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            announcementCategoryLabel(announcement.category),
+                            announcementBadgeLabel(announcement),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,

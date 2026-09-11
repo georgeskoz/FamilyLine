@@ -1,6 +1,15 @@
-enum AnnouncementCategory { birth, wedding, passing, celebration, other }
+enum AnnouncementCategory { birth, wedding, passing, celebration, other, custom }
 
 enum AnnouncementMediaType { photo, flyer }
+
+/// Categories offered when creating a new announcement (excludes legacy `other`).
+const createAnnouncementCategories = [
+  AnnouncementCategory.birth,
+  AnnouncementCategory.wedding,
+  AnnouncementCategory.passing,
+  AnnouncementCategory.celebration,
+  AnnouncementCategory.custom,
+];
 
 class AnnouncementMedia {
   const AnnouncementMedia({
@@ -45,6 +54,7 @@ class AnnouncementModel {
     required this.pinned,
     required this.media,
     required this.createdAt,
+    this.customTitle,
     this.originAnnouncementId,
     this.sharedFromGroupId,
     this.sharedFromGroupName,
@@ -58,6 +68,7 @@ class AnnouncementModel {
   final String title;
   final String body;
   final AnnouncementCategory category;
+  final String? customTitle;
   final bool pinned;
   final List<AnnouncementMedia> media;
   final int createdAt;
@@ -84,6 +95,7 @@ class AnnouncementModel {
       title: data['title'] as String? ?? '',
       body: data['body'] as String? ?? '',
       category: parseAnnouncementCategory(data['category'] as String?),
+      customTitle: (data['customTitle'] as String?)?.trim(),
       pinned: data['pinned'] as bool? ?? true,
       media: rawMedia
           .whereType<Map>()
@@ -104,6 +116,10 @@ class AnnouncementModel {
         'title': title,
         'body': body,
         'category': announcementCategoryToString(category),
+        if (category == AnnouncementCategory.custom &&
+            customTitle != null &&
+            customTitle!.trim().isNotEmpty)
+          'customTitle': customTitle!.trim(),
         'pinned': pinned,
         'media': media.map((m) => m.toMap()).toList(),
         'createdAt': createdAt,
@@ -125,6 +141,10 @@ AnnouncementCategory parseAnnouncementCategory(String? value) {
       return AnnouncementCategory.passing;
     case 'celebration':
       return AnnouncementCategory.celebration;
+    case 'custom':
+      return AnnouncementCategory.custom;
+    case 'other':
+      return AnnouncementCategory.other;
     default:
       return AnnouncementCategory.other;
   }
@@ -142,6 +162,8 @@ String announcementCategoryToString(AnnouncementCategory category) {
       return 'celebration';
     case AnnouncementCategory.other:
       return 'other';
+    case AnnouncementCategory.custom:
+      return 'custom';
   }
 }
 
@@ -157,5 +179,16 @@ String announcementCategoryLabel(AnnouncementCategory category) {
       return 'Celebration';
     case AnnouncementCategory.other:
       return 'Family news';
+    case AnnouncementCategory.custom:
+      return 'Custom / Other';
   }
+}
+
+/// Badge text for cards/headers — uses [customTitle] when category is custom.
+String announcementBadgeLabel(AnnouncementModel announcement) {
+  if (announcement.category == AnnouncementCategory.custom) {
+    final custom = announcement.customTitle?.trim() ?? '';
+    if (custom.isNotEmpty) return custom;
+  }
+  return announcementCategoryLabel(announcement.category);
 }

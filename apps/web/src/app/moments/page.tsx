@@ -22,6 +22,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
+import { AnnouncementsSection } from '@/components/announcements/AnnouncementsSection';
 
 export default function MomentsPage() {
   const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
@@ -199,6 +200,15 @@ export default function MomentsPage() {
               </option>
             ))}
           </select>
+        )}
+
+        {activeGroupId && firebaseUser && (
+          <AnnouncementsSection
+            groupId={activeGroupId}
+            groupName={groups.find((g) => g.id === activeGroupId)?.name ?? ''}
+            authorUid={firebaseUser.uid}
+            authorName={userProfile?.displayName ?? 'You'}
+          />
         )}
 
         <div className="mb-6 flex gap-2 overflow-x-auto pb-1">

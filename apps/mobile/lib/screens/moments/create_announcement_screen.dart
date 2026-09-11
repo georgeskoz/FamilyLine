@@ -36,6 +36,7 @@ class CreateAnnouncementScreen extends ConsumerStatefulWidget {
 class _CreateAnnouncementScreenState
     extends ConsumerState<CreateAnnouncementScreen> {
   final _titleController = TextEditingController();
+  final _customTitleController = TextEditingController();
   final _bodyController = TextEditingController();
   final _picker = ImagePicker();
   AnnouncementCategory _category = AnnouncementCategory.celebration;
@@ -45,6 +46,7 @@ class _CreateAnnouncementScreenState
   @override
   void dispose() {
     _titleController.dispose();
+    _customTitleController.dispose();
     _bodyController.dispose();
     super.dispose();
   }
@@ -87,6 +89,14 @@ class _CreateAnnouncementScreenState
       return;
     }
 
+    final customTitle = _customTitleController.text.trim();
+    if (_category == AnnouncementCategory.custom && customTitle.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add an announcement title for Custom / Other.')),
+      );
+      return;
+    }
+
     setState(() => _saving = true);
     try {
       final uploaded = <AnnouncementMedia>[];
@@ -118,6 +128,9 @@ class _CreateAnnouncementScreenState
               title: title,
               body: _bodyController.text.trim(),
               category: _category,
+              customTitle: _category == AnnouncementCategory.custom
+                  ? customTitle
+                  : null,
               pinned: true,
               media: uploaded,
               createdAt: DateTime.now().millisecondsSinceEpoch,
@@ -165,7 +178,7 @@ class _CreateAnnouncementScreenState
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (final category in AnnouncementCategory.values)
+              for (final category in createAnnouncementCategories)
                 ChoiceChip(
                   label: Text(announcementCategoryLabel(category)),
                   avatar: Icon(announcementCategoryIcon(category), size: 16),
@@ -175,6 +188,18 @@ class _CreateAnnouncementScreenState
                 ),
             ],
           ),
+          if (_category == AnnouncementCategory.custom) ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _customTitleController,
+              maxLength: maxAnnouncementCustomTitleLength,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(
+                labelText: 'Announcement title',
+                hintText: 'e.g. Graduation, Retirement, Reunion...',
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           TextField(
             controller: _titleController,
