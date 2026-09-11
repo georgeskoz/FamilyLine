@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  static const primary = Color(0xFF1B3A6B);
-  static const accent = Color(0xFFF5A623);
-  static const background = Color(0xFFF8F9FA);
+  static const primary = Color(0xFF1E3A5F);
+  static const accent = Color(0xFFE07A5F);
+  static const background = Color(0xFFFAF8F5);
   static const card = Color(0xFFFFFFFF);
-  static const textPrimary = Color(0xFF1A1A2E);
+  static const textPrimary = Color(0xFF1E3A5F);
   static const textSecondary = Color(0xFF6B7280);
   static const success = Color(0xFF22C55E);
   static const danger = Color(0xFFEF4444);
@@ -94,7 +94,7 @@ class AppTheme {
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Colors.white,
-        selectedItemColor: AppColors.accent,
+        selectedItemColor: AppColors.primary,
         unselectedItemColor: AppColors.textSecondary,
         type: BottomNavigationBarType.fixed,
         selectedLabelStyle: TextStyle(fontWeight: FontWeight.w600),

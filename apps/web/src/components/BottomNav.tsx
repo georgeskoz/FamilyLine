@@ -32,7 +32,7 @@ export function BottomNav() {
               href={href}
               className={`flex min-h-touch flex-col items-center justify-center gap-0.5 px-3 py-2 text-xs font-medium transition-all ${
                 isActive
-                  ? '-mt-3 rounded-full bg-accent px-5 py-3 text-amber-950 shadow-md'
+                  ? '-mt-3 rounded-full bg-navy px-5 py-3 text-white shadow-md'
                   : 'text-navy/50 hover:text-navy'
               }`}
             >
