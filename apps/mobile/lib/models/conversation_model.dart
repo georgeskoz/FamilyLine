@@ -10,6 +10,7 @@ class ConversationModel {
     required this.lastMessageAt,
     required this.unreadCounts,
     required this.createdAt,
+    this.archivedBy = const {},
   });
 
   final String id;
@@ -21,6 +22,7 @@ class ConversationModel {
   final String lastSenderUid;
   final int lastMessageAt;
   final Map<String, int> unreadCounts;
+  final Map<String, bool> archivedBy;
   final int createdAt;
 
   String otherUid(String selfUid) {
@@ -43,6 +45,8 @@ class ConversationModel {
 
   int unreadFor(String uid) => unreadCounts[uid] ?? 0;
 
+  bool isArchivedFor(String uid) => archivedBy[uid] == true;
+
   factory ConversationModel.fromFirestore(
     Map<String, dynamic> data,
     String id,
@@ -57,6 +61,7 @@ class ConversationModel {
       lastSenderUid: data['lastSenderUid'] as String? ?? '',
       lastMessageAt: (data['lastMessageAt'] as num?)?.toInt() ?? 0,
       unreadCounts: _intMap(data['unreadCounts']),
+      archivedBy: _boolMap(data['archivedBy']),
       createdAt: (data['createdAt'] as num?)?.toInt() ?? 0,
     );
   }
@@ -70,6 +75,13 @@ class ConversationModel {
     if (value is! Map) return {};
     return value.map(
       (key, val) => MapEntry(key.toString(), (val as num?)?.toInt() ?? 0),
+    );
+  }
+
+  static Map<String, bool> _boolMap(dynamic value) {
+    if (value is! Map) return {};
+    return value.map(
+      (key, val) => MapEntry(key.toString(), val == true),
     );
   }
 }

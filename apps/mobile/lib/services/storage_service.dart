@@ -52,6 +52,31 @@ class StorageService {
     await ref.putFile(file);
     return ref.getDownloadURL();
   }
+
+  Future<String> uploadChatVoice({
+    required String chatId,
+    required String messageId,
+    required File file,
+  }) async {
+    final ref = _storage.ref().child('chats/$chatId/voice/$messageId.m4a');
+    await ref.putFile(file, SettableMetadata(contentType: 'audio/mp4'));
+    return ref.getDownloadURL();
+  }
+
+  Future<String> uploadChatMedia({
+    required String chatId,
+    required String messageId,
+    required File file,
+    required String extension,
+    String? contentType,
+  }) async {
+    final ref = _storage.ref().child('chats/$chatId/media/$messageId.$extension');
+    await ref.putFile(
+      file,
+      contentType != null ? SettableMetadata(contentType: contentType) : null,
+    );
+    return ref.getDownloadURL();
+  }
 }
 
 final storageServiceProvider = Provider<StorageService>((ref) {

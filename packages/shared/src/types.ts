@@ -215,7 +215,17 @@ export interface Conversation {
   lastSenderUid: string;
   lastMessageAt: number;
   unreadCounts: Record<string, number>;
+  /** Per-user archive flags (WhatsApp-style). */
+  archivedBy?: Record<string, boolean>;
   createdAt: number;
+}
+
+export type ChatMessageType = 'text' | 'voice' | 'photo' | 'video';
+
+export interface ChatReplyTo {
+  messageId: string;
+  senderName: string;
+  preview: string;
 }
 
 /** Direct message in a private conversation. */
@@ -224,10 +234,19 @@ export interface ChatMessage {
   conversationId: string;
   senderUid: string;
   recipientUid: string;
+  type: ChatMessageType;
   text: string;
+  url?: string;
+  thumbnailUrl?: string;
+  duration?: number;
+  replyTo?: ChatReplyTo | null;
+  reactions?: Record<string, string[]>;
+  readBy?: string[];
   createdAt: number;
   read: boolean;
 }
+
+export const CHAT_REACTION_EMOJIS = ['❤️', '😂', '😮', '😢', '🙏', '👍'] as const;
 
 export type DoorbellStatus = 'ringing' | 'acknowledged' | 'dismissed' | 'expired';
 

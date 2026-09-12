@@ -1,7 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -15,7 +16,9 @@ import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
+import '../../services/storage_service.dart';
 import 'widgets/chat_avatar.dart';
+import 'widgets/chat_composer.dart';
 
 class ChatThreadScreen extends ConsumerStatefulWidget {
   const ChatThreadScreen({
@@ -24,26 +27,30 @@ class ChatThreadScreen extends ConsumerStatefulWidget {
     this.peerName,
     this.peerPhoto,
     this.groupId,
+    this.highlightMessageId,
   });
 
   final String peerUid;
   final String? peerName;
   final String? peerPhoto;
   final String? groupId;
+  final String? highlightMessageId;
 
   @override
   ConsumerState<ChatThreadScreen> createState() => _ChatThreadScreenState();
 }
 
 class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
-  final _controller = TextEditingController();
-  final _focusNode = FocusNode();
-  bool _sending = false;
   ProviderSubscription<AsyncValue<List<ChatMessageModel>>>? _messagesSub;
+  final _scrollController = ScrollController();
+  final Map<String, GlobalKey> _messageKeys = {};
+  ChatReplyTo? _replyTo;
+  String? _jumpTargetId;
 
   @override
   void initState() {
     super.initState();
+    _jumpTargetId = widget.highlightMessageId;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final uid = ref.read(authStateProvider).valueOrNull?.uid ?? '';
@@ -53,6 +60,12 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         (_, next) {
           final messages = next.valueOrNull;
           if (messages != null) _markRead(messages);
+          if (_jumpTargetId != null && messages != null) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              _scrollToMessage(_jumpTargetId!);
+              _jumpTargetId = null;
+            });
+          }
         },
         fireImmediately: true,
       );
@@ -62,8 +75,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   @override
   void dispose() {
     _messagesSub?.close();
-    _controller.dispose();
-    _focusNode.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -125,15 +137,15 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             uid: uid,
             messages: messages,
           );
-    } catch (_) {
-      // Read receipts are best-effort; keep the thread usable if this fails.
-    }
+    } catch (_) {}
   }
 
-  Future<void> _send() async {
-    final text = _controller.text;
-    if (text.trim().isEmpty || _sending) return;
+  void _showError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
 
+  Future<void> _sendText(String text, ChatReplyTo? replyTo) async {
     final user = ref.read(authStateProvider).valueOrNull;
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     final groupId = user == null ? null : _resolveGroupId(user.uid);
@@ -142,42 +154,89 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       _showError('Join a family group to send private messages.');
       return;
     }
-
-    setState(() => _sending = true);
-    try {
-      await ref.read(firestoreServiceProvider).sendDirectMessage(
-            senderUid: user.uid,
-            senderName: profile?.displayName.isNotEmpty == true
-                ? profile!.displayName
-                : (user.displayName ?? 'You'),
-            senderPhoto: profile?.photoURL ?? user.photoURL ?? '',
-            recipientUid: widget.peerUid,
-            recipientName: _peerDisplayName(
-              uid: user.uid,
-              member: _findPeer(
-                ref.read(groupMembersProvider).valueOrNull ?? const [],
-              ),
-            ),
-            recipientPhoto: _peerDisplayPhoto(
-              _findPeer(ref.read(groupMembersProvider).valueOrNull ?? const []),
-            ),
-            groupId: groupId,
-            text: text,
-          );
-      _controller.clear();
-      _focusNode.requestFocus();
-    } catch (err) {
-      _showError(err.toString().replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
+    final members = ref.read(groupMembersProvider).valueOrNull ?? const [];
+    final peer = _findPeer(members);
+    await ref.read(firestoreServiceProvider).sendDirectMessage(
+          senderUid: user.uid,
+          senderName: profile?.displayName.isNotEmpty == true
+              ? profile!.displayName
+              : (user.displayName ?? 'You'),
+          senderPhoto: profile?.photoURL ?? user.photoURL ?? '',
+          recipientUid: widget.peerUid,
+          recipientName: _peerDisplayName(uid: user.uid, member: peer),
+          recipientPhoto: _peerDisplayPhoto(peer),
+          groupId: groupId,
+          text: text,
+          replyTo: replyTo,
+        );
   }
 
-  void _showError(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
+  Future<void> _sendMedia({
+    required ChatMessageType type,
+    required File file,
+    required String extension,
+    required String messageId,
+    int duration = 0,
+    String? thumbnailUrl,
+    ChatReplyTo? replyTo,
+  }) async {
+    final user = ref.read(authStateProvider).valueOrNull;
+    final profile = ref.read(currentUserProfileProvider).valueOrNull;
+    final groupId = user == null ? null : _resolveGroupId(user.uid);
+    if (user == null) return;
+    if (groupId == null) {
+      _showError('Join a family group to send private messages.');
+      return;
+    }
+    final conversationId = _conversationIdFor(user.uid);
+    final storage = ref.read(storageServiceProvider);
+    late final String url;
+    if (type == ChatMessageType.voice) {
+      url = await storage.uploadChatVoice(
+        chatId: conversationId,
+        messageId: messageId,
+        file: file,
+      );
+    } else {
+      url = await storage.uploadChatMedia(
+        chatId: conversationId,
+        messageId: messageId,
+        file: file,
+        extension: extension,
+        contentType: type == ChatMessageType.photo ? 'image/jpeg' : 'video/mp4',
+      );
+    }
+    final members = ref.read(groupMembersProvider).valueOrNull ?? const [];
+    final peer = _findPeer(members);
+    await ref.read(firestoreServiceProvider).sendDirectMessage(
+          senderUid: user.uid,
+          senderName: profile?.displayName.isNotEmpty == true
+              ? profile!.displayName
+              : (user.displayName ?? 'You'),
+          senderPhoto: profile?.photoURL ?? user.photoURL ?? '',
+          recipientUid: widget.peerUid,
+          recipientName: _peerDisplayName(uid: user.uid, member: peer),
+          recipientPhoto: _peerDisplayPhoto(peer),
+          groupId: groupId,
+          type: type,
+          url: url,
+          thumbnailUrl: thumbnailUrl ?? '',
+          duration: duration,
+          replyTo: replyTo,
+          messageId: messageId,
+        );
+  }
+
+  void _scrollToMessage(String messageId) {
+    final key = _messageKeys[messageId];
+    final ctx = key?.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 350),
+        alignment: 0.4,
+      );
+    }
   }
 
   Future<void> _call(CallType type) async {
@@ -196,9 +255,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             type: type,
           );
       final active = ref.read(activeCallProvider);
-      if (active != null && mounted) {
-        context.push('/call/${active.id}');
-      }
+      if (active != null && mounted) context.push('/call/${active.id}');
     } catch (e) {
       if (mounted) showCallErrorDialog(context, e);
     }
@@ -224,10 +281,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             ChatAvatar(name: peerName, photoUrl: peerPhoto, radius: 18),
             const SizedBox(width: 10),
             Expanded(
-              child: Text(
-                peerName,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text(peerName, overflow: TextOverflow.ellipsis),
             ),
           ],
         ),
@@ -263,10 +317,19 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               ),
               data: (messages) {
                 if (messages.isEmpty) {
-                  return _EmptyThread(peerName: peerName);
+                  return Center(
+                    child: Text(
+                      'Say hello to $peerName',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  );
                 }
                 final items = messages.reversed.toList();
                 return ListView.builder(
+                  controller: _scrollController,
                   reverse: true,
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
                   itemCount: items.length,
@@ -276,213 +339,81 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                         index + 1 < items.length ? items[index + 1] : null;
                     final showStamp = previous == null ||
                         message.createdAt - previous.createdAt > 5 * 60 * 1000;
-                    return _MessageBubble(
-                      message: message,
-                      isMine: message.isMine(uid),
-                      showStamp: showStamp,
+                    final key = _messageKeys.putIfAbsent(
+                      message.id,
+                      () => GlobalKey(),
+                    );
+                    return KeyedSubtree(
+                      key: key,
+                      child: ChatMessageBubble(
+                        message: message,
+                        isMine: message.isMine(uid),
+                        showStamp: showStamp,
+                        selfUid: uid,
+                        onReply: () => setState(() {
+                          _replyTo = ChatReplyTo(
+                            messageId: message.id,
+                            senderName: message.isMine(uid) ? 'You' : peerName,
+                            preview: message.previewText,
+                          );
+                        }),
+                        onReact: (emoji) async {
+                          await ref
+                              .read(firestoreServiceProvider)
+                              .toggleMessageReaction(
+                                conversationId: conversationId,
+                                messageId: message.id,
+                                emoji: emoji,
+                                uid: uid,
+                              );
+                        },
+                        onJumpToReply: _scrollToMessage,
+                      ),
                     );
                   },
                 );
               },
             ),
           ),
-          _Composer(
-            controller: _controller,
-            focusNode: _focusNode,
-            sending: _sending,
-            onSend: _send,
+          ChatComposerBar(
+            replyTo: _replyTo,
+            onCancelReply: () => setState(() => _replyTo = null),
+            onSendText: (text, reply) async {
+              try {
+                await _sendText(text, reply);
+                if (mounted) setState(() => _replyTo = null);
+              } catch (err) {
+                _showError(err.toString().replaceFirst('Exception: ', ''));
+                rethrow;
+              }
+            },
+            onSendMedia: ({
+              required type,
+              required file,
+              required extension,
+              required messageId,
+              duration = 0,
+              thumbnailUrl,
+              replyTo,
+            }) async {
+              try {
+                await _sendMedia(
+                  type: type,
+                  file: file,
+                  extension: extension,
+                  messageId: messageId,
+                  duration: duration,
+                  thumbnailUrl: thumbnailUrl,
+                  replyTo: replyTo,
+                );
+                if (mounted) setState(() => _replyTo = null);
+              } catch (err) {
+                _showError(err.toString().replaceFirst('Exception: ', ''));
+                rethrow;
+              }
+            },
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _EmptyThread extends StatelessWidget {
-  const _EmptyThread({required this.peerName});
-
-  final String peerName;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.forum_outlined,
-              size: 48,
-              color: AppColors.primary.withValues(alpha: 0.4),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Say hello to $peerName',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'This conversation is private to the two of you.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({
-    required this.message,
-    required this.isMine,
-    required this.showStamp,
-  });
-
-  final ChatMessageModel message;
-  final bool isMine;
-  final bool showStamp;
-
-  @override
-  Widget build(BuildContext context) {
-    final time = DateFormat.jm().format(
-      DateTime.fromMillisecondsSinceEpoch(message.createdAt),
-    );
-    final align = isMine ? Alignment.centerRight : Alignment.centerLeft;
-    final color = isMine ? AppColors.primary : Colors.white;
-    final textColor = isMine ? Colors.white : AppColors.textPrimary;
-
-    return Align(
-      alignment: align,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.78,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Column(
-            crossAxisAlignment:
-                isMine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-            children: [
-              if (showStamp)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    DateFormat('MMM d, h:mm a').format(
-                      DateTime.fromMillisecondsSinceEpoch(message.createdAt),
-                    ),
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(16),
-                    topRight: const Radius.circular(16),
-                    bottomLeft: Radius.circular(isMine ? 16 : 4),
-                    bottomRight: Radius.circular(isMine ? 4 : 16),
-                  ),
-                  border: isMine
-                      ? null
-                      : Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: Text(
-                  message.text,
-                  style: TextStyle(color: textColor, fontSize: 16, height: 1.3),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                isMine ? (message.read ? 'Read · $time' : 'Sent · $time') : time,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: AppColors.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Composer extends StatelessWidget {
-  const _Composer({
-    required this.controller,
-    required this.focusNode,
-    required this.sending,
-    required this.onSend,
-  });
-
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool sending;
-  final VoidCallback onSend;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.white,
-      elevation: 8,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  minLines: 1,
-                  maxLines: 4,
-                  maxLength: maxChatMessageLength,
-                  textCapitalization: TextCapitalization.sentences,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => onSend(),
-                  decoration: const InputDecoration(
-                    hintText: 'Message',
-                    counterText: '',
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                onPressed: sending ? null : onSend,
-                style: IconButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(48, 48),
-                ),
-                icon: sending
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.send_rounded),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

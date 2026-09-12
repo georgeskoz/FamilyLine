@@ -4,21 +4,30 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/theme.dart';
+import '../../models/chat_message_model.dart';
 import '../../models/conversation_model.dart';
 import '../../models/family_member_model.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/firestore_service.dart';
 import 'widgets/chat_avatar.dart';
 
-class ChatInboxScreen extends ConsumerWidget {
+class ChatInboxScreen extends ConsumerStatefulWidget {
   const ChatInboxScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChatInboxScreen> createState() => _ChatInboxScreenState();
+}
+
+class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
+  bool _archivedExpanded = false;
+
+  @override
+  Widget build(BuildContext context) {
     final conversationsAsync = ref.watch(conversationsProvider);
-    final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+    final uid = ref.watch(authStateProvider).valueOrNull?.uid ?? '';
     final members = ref.watch(groupMembersProvider).valueOrNull ?? const [];
     final otherMembers = members.where((m) => m.uid != uid).toList();
 
@@ -26,6 +35,17 @@ class ChatInboxScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Messages'),
         actions: [
+          IconButton(
+            tooltip: 'Search',
+            onPressed: uid.isEmpty
+                ? null
+                : () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ChatSearchScreen(selfUid: uid),
+                      ),
+                    ),
+            icon: const Icon(Icons.search),
+          ),
           IconButton(
             tooltip: 'New message',
             onPressed: otherMembers.isEmpty
@@ -48,6 +68,13 @@ class ChatInboxScreen extends ConsumerWidget {
           ),
         ),
         data: (conversations) {
+          final active = conversations
+              .where((c) => !c.isArchivedFor(uid))
+              .toList();
+          final archived = conversations
+              .where((c) => c.isArchivedFor(uid))
+              .toList();
+
           if (conversations.isEmpty) {
             return _EmptyInbox(
               canStart: otherMembers.isNotEmpty,
@@ -56,25 +83,77 @@ class ChatInboxScreen extends ConsumerWidget {
             );
           }
 
-          return ListView.separated(
+          return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            itemCount: conversations.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (_, index) {
-              final conversation = conversations[index];
-              return _ConversationTile(
-                conversation: conversation,
-                selfUid: uid ?? '',
-                onTap: () => _openThread(
-                  context,
-                  ref,
-                  peerUid: conversation.otherUid(uid ?? ''),
-                  peerName: conversation.otherName(uid ?? ''),
-                  peerPhoto: conversation.otherPhoto(uid ?? ''),
-                  groupId: conversation.groupId,
+            children: [
+              for (final conversation in active) ...[
+                _SwipeConversationTile(
+                  conversation: conversation,
+                  selfUid: uid,
+                  archived: false,
+                  onTap: () => _openThread(
+                    context,
+                    ref,
+                    peerUid: conversation.otherUid(uid),
+                    peerName: conversation.otherName(uid),
+                    peerPhoto: conversation.otherPhoto(uid),
+                    groupId: conversation.groupId,
+                  ),
+                  onArchiveChanged: (value) async {
+                    await ref.read(firestoreServiceProvider).setConversationArchived(
+                          conversationId: conversation.id,
+                          uid: uid,
+                          archived: value,
+                        );
+                  },
                 ),
-              );
-            },
+                const SizedBox(height: 8),
+              ],
+              if (archived.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.archive_outlined, color: AppColors.primary),
+                  title: Text(
+                    'Archived (${archived.length})',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  trailing: Icon(
+                    _archivedExpanded
+                        ? Icons.expand_less
+                        : Icons.expand_more,
+                  ),
+                  onTap: () =>
+                      setState(() => _archivedExpanded = !_archivedExpanded),
+                ),
+                if (_archivedExpanded)
+                  for (final conversation in archived) ...[
+                    _SwipeConversationTile(
+                      conversation: conversation,
+                      selfUid: uid,
+                      archived: true,
+                      onTap: () => _openThread(
+                        context,
+                        ref,
+                        peerUid: conversation.otherUid(uid),
+                        peerName: conversation.otherName(uid),
+                        peerPhoto: conversation.otherPhoto(uid),
+                        groupId: conversation.groupId,
+                      ),
+                      onArchiveChanged: (value) async {
+                        await ref
+                            .read(firestoreServiceProvider)
+                            .setConversationArchived(
+                              conversationId: conversation.id,
+                              uid: uid,
+                              archived: value,
+                            );
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+              ],
+            ],
           );
         },
       ),
@@ -108,11 +187,6 @@ class ChatInboxScreen extends ConsumerWidget {
                 style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Choose someone in your family group.',
-                style: TextStyle(color: AppColors.textSecondary),
               ),
               const SizedBox(height: 16),
               for (final member in members)
@@ -148,6 +222,7 @@ class ChatInboxScreen extends ConsumerWidget {
     required String peerName,
     required String peerPhoto,
     String? groupId,
+    String? messageId,
   }) {
     final selectedGroupId = groupId ?? ref.read(selectedGroupProvider)?.id;
     final uri = Uri(
@@ -156,9 +231,58 @@ class ChatInboxScreen extends ConsumerWidget {
         'name': peerName,
         if (peerPhoto.isNotEmpty) 'photo': peerPhoto,
         if (selectedGroupId != null) 'groupId': selectedGroupId,
+        if (messageId != null) 'messageId': messageId,
       },
     );
     context.push(uri.toString());
+  }
+}
+
+class _SwipeConversationTile extends StatelessWidget {
+  const _SwipeConversationTile({
+    required this.conversation,
+    required this.selfUid,
+    required this.archived,
+    required this.onTap,
+    required this.onArchiveChanged,
+  });
+
+  final ConversationModel conversation;
+  final String selfUid;
+  final bool archived;
+  final VoidCallback onTap;
+  final Future<void> Function(bool archived) onArchiveChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dismissible(
+      key: ValueKey('conv-${conversation.id}-$archived'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(
+          archived ? 'Unarchive' : 'Archive',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      confirmDismiss: (_) async {
+        await onArchiveChanged(!archived);
+        return false;
+      },
+      child: _ConversationTile(
+        conversation: conversation,
+        selfUid: selfUid,
+        onTap: onTap,
+      ),
+    );
   }
 }
 
@@ -191,7 +315,7 @@ class _EmptyInbox extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Start a conversation with someone in your family group. Messages stay between the two of you.',
+              'Start a conversation with someone in your family group.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textSecondary),
             ),
@@ -298,7 +422,8 @@ class _ConversationTile extends StatelessWidget {
                 const SizedBox(width: 8),
                 Container(
                   constraints: const BoxConstraints(minWidth: 24),
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                   decoration: BoxDecoration(
                     color: AppColors.accent,
                     borderRadius: BorderRadius.circular(12),
@@ -318,6 +443,181 @@ class _ConversationTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class ChatSearchHit {
+  const ChatSearchHit({
+    required this.conversation,
+    required this.message,
+  });
+
+  final ConversationModel conversation;
+  final ChatMessageModel message;
+}
+
+class ChatSearchScreen extends ConsumerStatefulWidget {
+  const ChatSearchScreen({super.key, required this.selfUid});
+
+  final String selfUid;
+
+  @override
+  ConsumerState<ChatSearchScreen> createState() => _ChatSearchScreenState();
+}
+
+class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
+  final _controller = TextEditingController();
+  bool _loading = false;
+  List<ChatSearchHit> _hits = const [];
+  List<ConversationModel> _nameMatches = const [];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _search(String query) async {
+    final q = query.trim().toLowerCase();
+    final conversations =
+        ref.read(conversationsProvider).valueOrNull ?? const [];
+    if (q.isEmpty) {
+      setState(() {
+        _hits = const [];
+        _nameMatches = const [];
+      });
+      return;
+    }
+
+    final nameMatches = conversations
+        .where((c) => c.otherName(widget.selfUid).toLowerCase().contains(q))
+        .toList();
+
+    setState(() {
+      _loading = true;
+      _nameMatches = nameMatches;
+    });
+
+    final hits = <ChatSearchHit>[];
+    for (final conversation in conversations) {
+      final messages = await ref
+          .read(firestoreServiceProvider)
+          .searchMessagesInConversation(conversation.id);
+      for (final message in messages) {
+        if (message.text.toLowerCase().contains(q) ||
+            message.previewText.toLowerCase().contains(q)) {
+          hits.add(ChatSearchHit(conversation: conversation, message: message));
+        }
+      }
+    }
+    hits.sort((a, b) => b.message.createdAt.compareTo(a.message.createdAt));
+    if (!mounted) return;
+    setState(() {
+      _hits = hits.take(40).toList();
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: TextField(
+          controller: _controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Search chats',
+            border: InputBorder.none,
+          ),
+          onChanged: (value) {
+            // Debounce lightly via microtask chain.
+            Future<void>.delayed(const Duration(milliseconds: 250), () {
+              if (_controller.text == value) _search(value);
+            });
+          },
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (_nameMatches.isNotEmpty) ...[
+                  const Text(
+                    'Contacts',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final c in _nameMatches)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: ChatAvatar(
+                        name: c.otherName(widget.selfUid),
+                        photoUrl: c.otherPhoto(widget.selfUid),
+                      ),
+                      title: Text(c.otherName(widget.selfUid)),
+                      onTap: () {
+                        final uri = Uri(
+                          path: '/conversation/${c.otherUid(widget.selfUid)}',
+                          queryParameters: {
+                            'name': c.otherName(widget.selfUid),
+                            if (c.otherPhoto(widget.selfUid).isNotEmpty)
+                              'photo': c.otherPhoto(widget.selfUid),
+                            'groupId': c.groupId,
+                          },
+                        );
+                        context.push(uri.toString());
+                      },
+                    ),
+                  const SizedBox(height: 16),
+                ],
+                if (_hits.isNotEmpty) ...[
+                  const Text(
+                    'Messages',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final hit in _hits)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(hit.conversation.otherName(widget.selfUid)),
+                      subtitle: Text(
+                        hit.message.previewText,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: () {
+                        final c = hit.conversation;
+                        final uri = Uri(
+                          path: '/conversation/${c.otherUid(widget.selfUid)}',
+                          queryParameters: {
+                            'name': c.otherName(widget.selfUid),
+                            if (c.otherPhoto(widget.selfUid).isNotEmpty)
+                              'photo': c.otherPhoto(widget.selfUid),
+                            'groupId': c.groupId,
+                            'messageId': hit.message.id,
+                          },
+                        );
+                        context.push(uri.toString());
+                      },
+                    ),
+                ],
+                if (!_loading &&
+                    _controller.text.trim().isNotEmpty &&
+                    _nameMatches.isEmpty &&
+                    _hits.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 40),
+                    child: Center(
+                      child: Text(
+                        'No matches found',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }

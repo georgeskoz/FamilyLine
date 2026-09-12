@@ -563,11 +563,20 @@ class FirestoreService {
     required String recipientName,
     required String recipientPhoto,
     required String groupId,
-    required String text,
+    String text = '',
+    ChatMessageType type = ChatMessageType.text,
+    String url = '',
+    String thumbnailUrl = '',
+    int duration = 0,
+    ChatReplyTo? replyTo,
+    String? messageId,
   }) async {
     final trimmed = text.trim();
-    if (trimmed.isEmpty) {
+    if (type == ChatMessageType.text && trimmed.isEmpty) {
       throw Exception('Type a message before sending.');
+    }
+    if (type != ChatMessageType.text && url.isEmpty) {
+      throw Exception('Media upload failed. Please try again.');
     }
     if (trimmed.length > maxChatMessageLength) {
       throw Exception(
@@ -588,8 +597,24 @@ class FirestoreService {
     final convRef = _conversations.doc(conversationId);
     final existing = await convRef.get();
     final now = DateTime.now().millisecondsSinceEpoch;
-    final messageRef = convRef.collection('messages').doc();
+    final messageRef = messageId == null || messageId.isEmpty
+        ? convRef.collection('messages').doc()
+        : convRef.collection('messages').doc(messageId);
     final participantUids = [senderUid, recipientUid]..sort();
+    final preview = ChatMessageModel(
+      id: messageRef.id,
+      conversationId: conversationId,
+      senderUid: senderUid,
+      recipientUid: recipientUid,
+      type: type,
+      text: trimmed,
+      url: url,
+      thumbnailUrl: thumbnailUrl,
+      duration: duration,
+      replyTo: replyTo,
+      createdAt: now,
+      read: false,
+    ).previewText;
 
     if (!existing.exists) {
       await convRef.set({
@@ -603,25 +628,38 @@ class FirestoreService {
           senderUid: senderPhoto,
           recipientUid: recipientPhoto,
         },
-        'lastMessageText': trimmed,
+        'lastMessageText': preview,
         'lastSenderUid': senderUid,
         'lastMessageAt': now,
         'unreadCounts': {
           senderUid: 0,
           recipientUid: 0,
         },
+        'archivedBy': {
+          senderUid: false,
+          recipientUid: false,
+        },
         'createdAt': now,
       });
     }
 
-    final batch = _db.batch();
-    batch.set(messageRef, {
+    final payload = <String, dynamic>{
       'senderUid': senderUid,
       'recipientUid': recipientUid,
+      'type': chatMessageTypeToString(type),
       'text': trimmed,
       'createdAt': now,
       'read': false,
-    });
+      'reactions': <String, dynamic>{},
+      'readBy': <String>[],
+    };
+    if (url.isNotEmpty) payload['url'] = url;
+    if (thumbnailUrl.isNotEmpty) payload['thumbnailUrl'] = thumbnailUrl;
+    if (duration > 0) payload['duration'] = duration;
+    if (replyTo != null && replyTo.isValid) payload['replyTo'] = replyTo.toMap();
+
+    final batch = _db.batch();
+    batch.set(messageRef, payload);
     batch.set(
       convRef,
       {
@@ -629,15 +667,82 @@ class FirestoreService {
         'participantNames.$recipientUid': recipientName,
         'participantPhotos.$senderUid': senderPhoto,
         'participantPhotos.$recipientUid': recipientPhoto,
-        'lastMessageText': trimmed,
+        'lastMessageText': preview,
         'lastSenderUid': senderUid,
         'lastMessageAt': now,
         'unreadCounts.$recipientUid': FieldValue.increment(1),
         'unreadCounts.$senderUid': 0,
+        'archivedBy.$senderUid': false,
       },
       SetOptions(merge: true),
     );
     await batch.commit();
+  }
+
+  Future<void> setConversationArchived({
+    required String conversationId,
+    required String uid,
+    required bool archived,
+  }) async {
+    await _conversations.doc(conversationId).set(
+      {'archivedBy.$uid': archived},
+      SetOptions(merge: true),
+    );
+  }
+
+  Future<void> toggleMessageReaction({
+    required String conversationId,
+    required String messageId,
+    required String emoji,
+    required String uid,
+  }) async {
+    final ref =
+        _conversations.doc(conversationId).collection('messages').doc(messageId);
+    final snap = await ref.get();
+    if (!snap.exists) return;
+    final data = snap.data()!;
+    final raw = data['reactions'];
+    final reactions = <String, List<String>>{};
+    if (raw is Map) {
+      raw.forEach((key, value) {
+        if (value is List) {
+          reactions[key.toString()] = value.map((e) => e.toString()).toList();
+        }
+      });
+    }
+    final list = List<String>.from(reactions[emoji] ?? const []);
+    if (list.contains(uid)) {
+      list.remove(uid);
+    } else {
+      list.add(uid);
+    }
+    if (list.isEmpty) {
+      reactions.remove(emoji);
+    } else {
+      reactions[emoji] = list;
+    }
+    await ref.update({'reactions': reactions});
+  }
+
+  Future<List<ChatMessageModel>> searchMessagesInConversation(
+    String conversationId, {
+    int limit = 200,
+  }) async {
+    final snap = await _conversations
+        .doc(conversationId)
+        .collection('messages')
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .get();
+    return snap.docs
+        .map(
+          (d) => ChatMessageModel.fromFirestore(
+            d.data(),
+            d.id,
+            conversationId: conversationId,
+          ),
+        )
+        .toList();
   }
 
   Future<void> markConversationRead({
@@ -662,7 +767,10 @@ class FirestoreService {
     for (final message in unread) {
       batch.update(
         convRef.collection('messages').doc(message.id),
-        {'read': true},
+        {
+          'read': true,
+          'readBy': FieldValue.arrayUnion([uid]),
+        },
       );
     }
     batch.update(convRef, {'unreadCounts.$uid': 0});

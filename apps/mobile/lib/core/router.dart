@@ -358,6 +358,7 @@ final routerProvider = Provider<GoRouter>((ref) {
           peerName: state.uri.queryParameters['name'],
           peerPhoto: state.uri.queryParameters['photo'],
           groupId: state.uri.queryParameters['groupId'],
+          highlightMessageId: state.uri.queryParameters['messageId'],
         ),
       ),
     ],

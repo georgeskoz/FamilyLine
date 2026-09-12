@@ -13,6 +13,8 @@ export const STUN_SERVERS: RTCIceServer[] = [
 
 export const MAX_MOMENT_DURATION_SECONDS = 30;
 export const MAX_CHAT_MESSAGE_LENGTH = 2000;
+export const MAX_CHAT_VOICE_SECONDS = 120;
+export const MAX_CHAT_VIDEO_SECONDS = 60;
 
 /** Deterministic conversation id for a pair of family members. */
 export function conversationIdFor(uidA: string, uidB: string): string {

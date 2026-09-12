@@ -155,15 +155,32 @@ service cloud.firestore {
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.recipientUid != request.auth.uid
           && request.resource.data.recipientUid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids
+          && request.resource.data.type in ['text', 'voice', 'photo', 'video']
           && request.resource.data.text is string
-          && request.resource.data.text.size() > 0
           && request.resource.data.text.size() <= 2000
-          && request.resource.data.read == false;
+          && request.resource.data.read == false
+          && (
+            (
+              request.resource.data.type == 'text'
+              && request.resource.data.text.size() > 0
+            )
+            || (
+              request.resource.data.type in ['voice', 'photo', 'video']
+              && request.resource.data.url is string
+              && request.resource.data.url.size() > 0
+            )
+          );
 
         allow update: if isSignedIn()
-          && request.auth.uid == resource.data.recipientUid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
-          && request.resource.data.read == true;
+          && exists(/databases/$(database)/documents/conversations/$(convId))
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids
+          && (
+            (
+              request.auth.uid == resource.data.recipientUid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'readBy'])
+            )
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
+          );
 
         allow delete: if isSuperAdmin();
       }

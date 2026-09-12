@@ -15,7 +15,9 @@ final unreadChatCountProvider = Provider<int>((ref) {
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   final conversations = ref.watch(conversationsProvider).valueOrNull ?? const [];
   if (uid == null) return 0;
-  return conversations.fold<int>(0, (sum, c) => sum + c.unreadFor(uid));
+  return conversations
+      .where((c) => !c.isArchivedFor(uid))
+      .fold<int>(0, (sum, c) => sum + c.unreadFor(uid));
 });
 
 final chatMessagesProvider =
