@@ -1,16 +1,92 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../providers/call_provider.dart';
+import '../../services/auth_service.dart';
+import '../../services/call_permissions.dart';
+import '../../services/webrtc_service.dart';
 
-class CallQueueScreen extends ConsumerWidget {
+class CallQueueScreen extends ConsumerStatefulWidget {
   const CallQueueScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CallQueueScreen> createState() => _CallQueueScreenState();
+}
+
+class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
+  String? _webrtcStartedForCallId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureWebRtcForCurrent());
+  }
+
+  Future<void> _ensureWebRtcForCurrent() async {
+    final queue = ref.read(callQueueProvider);
+    final callId = queue.currentCallId;
+    if (callId == null || callId == _webrtcStartedForCallId) return;
+
+    _webrtcStartedForCallId = callId;
+    // ignore: avoid_print
+    print('[CallQueue] starting WebRTC for $callId');
+
+    try {
+      final cameraStatus = await Permission.camera.request();
+      final micStatus = await Permission.microphone.request();
+      // ignore: avoid_print
+      print('[CallQueue] camera=$cameraStatus mic=$micStatus');
+
+      if (cameraStatus.isDenied || micStatus.isDenied) {
+        if (mounted) await showCallPermissionDeniedDialog(context);
+        return;
+      }
+
+      final uid = ref.read(authStateProvider).valueOrNull?.uid;
+      if (uid == null) return;
+
+      await ref.read(webRtcServiceProvider).startCall(
+            callId: callId,
+            uid: uid,
+            callType: queue.callType,
+          );
+      // ignore: avoid_print
+      print('[CallQueue] WebRTC start OK for $callId');
+    } catch (e, stack) {
+      // ignore: avoid_print
+      print('Call error: $e');
+      // ignore: avoid_print
+      print('Stack: $stack');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          title: const Text('Call Error'),
+          content: Text('$e'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(callQueueProvider, (prev, next) {
+      if (prev?.currentCallId != next.currentCallId) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _ensureWebRtcForCurrent());
+      }
+    });
+
     final queue = ref.watch(callQueueProvider);
 
     if (queue.isComplete) {
@@ -70,13 +146,17 @@ class CallQueueScreen extends ConsumerWidget {
                 itemCount: queue.members.length,
                 itemBuilder: (_, i) {
                   final m = queue.members[i];
-                  final status = queue.statuses[m.uid] ?? CallQueueMemberStatus.waiting;
+                  final status =
+                      queue.statuses[m.uid] ?? CallQueueMemberStatus.waiting;
                   return ListTile(
                     leading: CircleAvatar(
                       child: Text(initialsFromName(m.displayName)),
                     ),
                     title: Text(m.displayName),
-                    trailing: _StatusIcon(status: status, isCurrent: i == queue.currentIndex),
+                    trailing: _StatusIcon(
+                      status: status,
+                      isCurrent: i == queue.currentIndex,
+                    ),
                   );
                 },
               ),
@@ -85,15 +165,19 @@ class CallQueueScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => ref.read(callQueueProvider.notifier).skipCurrent(),
+                    onPressed: () =>
+                        ref.read(callQueueProvider.notifier).skipCurrent(),
                     child: const Text('Skip'),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-                    onPressed: () => ref.read(callQueueProvider.notifier).endEntireQueue(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.danger,
+                    ),
+                    onPressed: () =>
+                        ref.read(callQueueProvider.notifier).endEntireQueue(),
                     child: const Text('End Queue'),
                   ),
                 ),
@@ -118,11 +202,16 @@ class _StatusIcon extends StatelessWidget {
       return const Icon(Icons.ring_volume, color: AppColors.accent);
     }
     return switch (status) {
-      CallQueueMemberStatus.answered => const Icon(Icons.check_circle, color: AppColors.success),
-      CallQueueMemberStatus.skipped => const Icon(Icons.skip_next, color: AppColors.textSecondary),
-      CallQueueMemberStatus.noAnswer => const Icon(Icons.phone_missed, color: AppColors.danger),
-      CallQueueMemberStatus.calling => const Icon(Icons.phone_in_talk, color: AppColors.accent),
-      CallQueueMemberStatus.waiting => const Icon(Icons.hourglass_empty, color: AppColors.textSecondary),
+      CallQueueMemberStatus.waiting =>
+        const Icon(Icons.hourglass_empty, color: AppColors.textSecondary),
+      CallQueueMemberStatus.calling =>
+        const Icon(Icons.ring_volume, color: AppColors.accent),
+      CallQueueMemberStatus.answered =>
+        const Icon(Icons.check_circle, color: AppColors.success),
+      CallQueueMemberStatus.skipped =>
+        const Icon(Icons.skip_next, color: AppColors.textSecondary),
+      CallQueueMemberStatus.noAnswer =>
+        const Icon(Icons.phone_missed, color: AppColors.danger),
     };
   }
 }
@@ -141,21 +230,16 @@ class _SummaryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Family Call Complete')),
+      appBar: AppBar(title: const Text('Family call complete')),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.check_circle_outline, size: 72, color: AppColors.success),
+            const Icon(Icons.check_circle, color: AppColors.success, size: 64),
             const SizedBox(height: 16),
-            Text(
-              'Call queue finished',
-              style: Theme.of(context).textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 24),
-            Text('$answered answered · $skipped skipped/no answer'),
-            const SizedBox(height: 32),
+            Text('Answered: $answered'),
+            Text('Skipped / no answer: $skipped'),
+            const Spacer(),
             ElevatedButton(onPressed: onDone, child: const Text('Done')),
           ],
         ),

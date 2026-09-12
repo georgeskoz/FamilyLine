@@ -10,7 +10,7 @@ import '../core/constants.dart';
 import '../models/call_session_model.dart';
 import 'call_permissions.dart';
 
-enum WebRtcCallStatus { ringing, active, ended }
+enum WebRtcCallStatus { idle, connecting, ringing, active, ended, failed }
 
 class WebRtcService {
   WebRtcService(this._rtdb);
@@ -24,37 +24,74 @@ class WebRtcService {
   final _statusController = StreamController<WebRtcCallStatus>.broadcast();
   final List<StreamSubscription<DatabaseEvent>> _rtdbSubscriptions = [];
   bool _pluginReady = false;
+  String? _lastError;
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
 
   MediaStream? get localStream => _localStream;
   MediaStream? get remoteStreamValue => _remoteStream;
+  String? get lastError => _lastError;
 
   String _callPath(String callId) => 'calls/$callId';
 
-  Future<void> _ensurePluginReady() async {
-    if (_pluginReady) return;
+  void _log(String step, [Object? detail]) {
+    final msg = detail == null ? '[WebRTC] $step' : '[WebRTC] $step → $detail';
+    debugPrint(msg);
+    // ignore: avoid_print
+    print(msg);
+  }
+
+  Future<T> _step<T>(String name, Future<T> Function() action) async {
+    _log('START: $name');
     try {
-      await WebRTC.initialize();
-    } catch (e) {
-      debugPrint('WebRTC.initialize: $e');
+      final result = await action();
+      _log('OK: $name');
+      return result;
+    } catch (e, stack) {
+      _lastError = '$name failed: $e';
+      _log('FAIL: $name', e);
+      _log('STACK: $name', stack);
+      rethrow;
     }
+  }
+
+  Future<void> _ensurePluginReady() async {
+    if (_pluginReady) {
+      _log('Plugin already ready');
+      return;
+    }
+    await _step('WebRTC.initialize()', () async {
+      try {
+        await WebRTC.initialize();
+      } catch (e) {
+        // Some flutter_webrtc versions throw if already initialized.
+        _log('WebRTC.initialize non-fatal', e);
+      }
+    });
     _pluginReady = true;
   }
 
   Future<MediaStream> _getUserMedia(CallType type) async {
-    final constraints = {
-      'audio': true,
-      'video': type == CallType.video
-          ? {
-              'facingMode': 'user',
-              'width': 640,
-              'height': 480,
-            }
-          : false,
-    };
-    return navigator.mediaDevices.getUserMedia(constraints);
+    return _step('getUserMedia(${type.name})', () async {
+      final constraints = <String, dynamic>{
+        'audio': true,
+        'video': type == CallType.video
+            ? <String, dynamic>{
+                'facingMode': 'user',
+                'width': 640,
+                'height': 480,
+              }
+            : false,
+      };
+      _log('getUserMedia constraints', constraints);
+      final stream = await navigator.mediaDevices.getUserMedia(constraints);
+      _log(
+        'getUserMedia tracks',
+        'audio=${stream.getAudioTracks().length} video=${stream.getVideoTracks().length}',
+      );
+      return stream;
+    });
   }
 
   Map<String, dynamic>? _decodeSignalPayload(Object? value) {
@@ -72,59 +109,73 @@ class WebRtcService {
         return Map<String, dynamic>.from(value);
       }
     } catch (e) {
-      debugPrint('RTDB decode: $e');
+      _log('RTDB decode failed', e);
     }
     return null;
   }
 
+  /// Caller path: permissions must already be granted by the UI.
   Future<void> startCall({
     required String callId,
     required String uid,
     required CallType callType,
   }) async {
+    _statusController.add(WebRtcCallStatus.connecting);
     try {
       await _initWebRTC(
         callId: callId,
         uid: uid,
         callType: callType,
+        skipPermissionCheck: false,
       );
       final pc = _peerConnection;
       if (pc == null) {
         throw StateError('Call connection was not created.');
       }
-      final offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      await _writeSignal('${_callPath(callId)}/offer', {
-        'type': offer.type,
-        'sdp': offer.sdp,
-      });
+
+      final offer = await _step('createOffer', () => pc.createOffer());
+      await _step('setLocalDescription(offer)', () => pc.setLocalDescription(offer));
+      await _step('write offer to RTDB', () => _writeSignal('${_callPath(callId)}/offer', {
+            'type': offer.type,
+            'sdp': offer.sdp,
+          }));
       _listenForAnswer(callId);
       _listenForRemoteCandidates(callId, uid);
       _statusController.add(WebRtcCallStatus.ringing);
-    } catch (e) {
-      debugPrint('startCall failed: $e');
+      _log('startCall complete');
+    } catch (e, stack) {
+      _lastError = e.toString();
+      _log('startCall failed', e);
+      _log('startCall stack', stack);
+      _statusController.add(WebRtcCallStatus.failed);
       await _cleanupLocalMedia();
       rethrow;
     }
   }
 
+  /// Callee path: permissions must already be granted by the UI.
   Future<void> answerCall({
     required String callId,
     required String uid,
     required CallType callType,
   }) async {
+    _statusController.add(WebRtcCallStatus.connecting);
     try {
       await _initWebRTC(
         callId: callId,
         uid: uid,
         callType: callType,
+        skipPermissionCheck: false,
       );
       final pc = _peerConnection;
       if (pc == null) {
         throw StateError('Call connection was not created.');
       }
 
-      final offerSnap = await _readSignal('${_callPath(callId)}/offer');
+      final offerSnap = await _step(
+        'read offer from RTDB',
+        () => _readSignal('${_callPath(callId)}/offer'),
+      );
       if (offerSnap == null) {
         throw StateError('Call offer is no longer available.');
       }
@@ -134,17 +185,27 @@ class WebRtcService {
         throw StateError('Call offer is missing SDP data.');
       }
 
-      await pc.setRemoteDescription(RTCSessionDescription(sdp, type));
-      final answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      await _writeSignal('${_callPath(callId)}/answer', {
-        'type': answer.type,
-        'sdp': answer.sdp,
-      });
+      await _step(
+        'setRemoteDescription(offer)',
+        () => pc.setRemoteDescription(RTCSessionDescription(sdp, type)),
+      );
+      final answer = await _step('createAnswer', () => pc.createAnswer());
+      await _step(
+        'setLocalDescription(answer)',
+        () => pc.setLocalDescription(answer),
+      );
+      await _step('write answer to RTDB', () => _writeSignal('${_callPath(callId)}/answer', {
+            'type': answer.type,
+            'sdp': answer.sdp,
+          }));
       _listenForRemoteCandidates(callId, uid);
       _statusController.add(WebRtcCallStatus.ringing);
-    } catch (e) {
-      debugPrint('answerCall failed: $e');
+      _log('answerCall complete');
+    } catch (e, stack) {
+      _lastError = e.toString();
+      _log('answerCall failed', e);
+      _log('answerCall stack', stack);
+      _statusController.add(WebRtcCallStatus.failed);
       await _cleanupLocalMedia();
       rethrow;
     }
@@ -154,11 +215,21 @@ class WebRtcService {
     required String callId,
     required String uid,
     required CallType callType,
+    required bool skipPermissionCheck,
   }) async {
-    final granted = await requestCallMediaPermissions();
-    if (!granted) {
-      throw CallPermissionDeniedException();
+    if (!skipPermissionCheck) {
+      final granted = await _step(
+        'requestCallMediaPermissions',
+        requestCallMediaPermissions,
+      );
+      if (!granted) {
+        throw CallPermissionDeniedException();
+      }
+      _log('Permissions granted before peer connection');
+    } else {
+      _log('Skipping permission check (already granted by UI)');
     }
+
     await _ensurePluginReady();
     await _setupPeer(
       callId: callId,
@@ -172,9 +243,19 @@ class WebRtcService {
     required String uid,
     required CallType callType,
   }) async {
+    try {
+      await _cleanupLocalMedia();
+    } catch (e) {
+      _log('pre-setup cleanup non-fatal', e);
+    }
+
     _localStream = await _getUserMedia(callType);
-    _peerConnection = await createPeerConnection({
-      'iceServers': stunServers,
+
+    _peerConnection = await _step('createPeerConnection', () async {
+      return createPeerConnection({
+        'iceServers': stunServers,
+        'sdpSemantics': 'unified-plan',
+      });
     });
 
     final stream = _localStream;
@@ -183,39 +264,56 @@ class WebRtcService {
       throw StateError('Unable to create the call connection.');
     }
 
-    for (final track in stream.getTracks()) {
-      await pc.addTrack(track, stream);
-    }
+    await _step('addLocalTracks', () async {
+      for (final track in stream.getTracks()) {
+        _log('addTrack', '${track.kind}:${track.id}');
+        await pc.addTrack(track, stream);
+      }
+    });
 
     pc.onIceCandidate = (candidate) {
-      if (candidate.candidate == null) return;
-      unawaited(_writeSignal(
-        '${_callPath(callId)}/candidates/$uid',
-        {
-          'candidate': candidate.candidate,
-          'sdpMid': candidate.sdpMid,
-          'sdpMLineIndex': candidate.sdpMLineIndex,
-        },
-        push: true,
-      ));
+      try {
+        if (candidate.candidate == null) return;
+        unawaited(_writeSignal(
+          '${_callPath(callId)}/candidates/$uid',
+          {
+            'candidate': candidate.candidate,
+            'sdpMid': candidate.sdpMid,
+            'sdpMLineIndex': candidate.sdpMLineIndex,
+          },
+          push: true,
+        ));
+      } catch (e) {
+        _log('onIceCandidate handler', e);
+      }
     };
 
     pc.onTrack = (event) {
-      if (event.streams.isNotEmpty) {
-        _remoteStream = event.streams.first;
-        _remoteStreamController.add(_remoteStream);
-        _statusController.add(WebRtcCallStatus.active);
+      try {
+        _log('onTrack', 'streams=${event.streams.length}');
+        if (event.streams.isNotEmpty) {
+          _remoteStream = event.streams.first;
+          _remoteStreamController.add(_remoteStream);
+          _statusController.add(WebRtcCallStatus.active);
+        }
+      } catch (e) {
+        _log('onTrack handler', e);
       }
     };
 
     pc.onConnectionState = (state) {
-      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-        _statusController.add(WebRtcCallStatus.active);
-      }
-      if (state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
-          state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
-          state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
-        _statusController.add(WebRtcCallStatus.ended);
+      try {
+        _log('onConnectionState', state);
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          _statusController.add(WebRtcCallStatus.active);
+        }
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
+            state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+            state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+          _statusController.add(WebRtcCallStatus.ended);
+        }
+      } catch (e) {
+        _log('onConnectionState handler', e);
       }
     };
   }
@@ -229,7 +327,7 @@ class WebRtcService {
       final ref = push ? _rtdb.ref(path).push() : _rtdb.ref(path);
       await ref.set(jsonEncode(payload));
     } catch (e) {
-      debugPrint('RTDB write $path: $e');
+      _log('RTDB write $path', e);
       rethrow;
     }
   }
@@ -240,7 +338,7 @@ class WebRtcService {
       if (!snap.exists || snap.value == null) return null;
       return _decodeSignalPayload(snap.value);
     } catch (e) {
-      debugPrint('RTDB read $path: $e');
+      _log('RTDB read $path', e);
       return null;
     }
   }
@@ -258,15 +356,16 @@ class WebRtcService {
             final type = answerData['type'] as String?;
             if (sdp == null || type == null) return;
             await pc.setRemoteDescription(RTCSessionDescription(sdp, type));
+            _log('remote answer applied');
           } catch (e) {
-            debugPrint('RTDB answer: $e');
+            _log('RTDB answer handler', e);
           }
         },
-        onError: (Object e) => debugPrint('RTDB answer listen: $e'),
+        onError: (Object e) => _log('RTDB answer listen', e),
       );
       _rtdbSubscriptions.add(sub);
     } catch (e) {
-      debugPrint('RTDB answer subscribe: $e');
+      _log('RTDB answer subscribe', e);
     }
   }
 
@@ -295,46 +394,70 @@ class WebRtcService {
                     ),
                   );
                 } catch (e) {
-                  debugPrint('RTDB remote candidate: $e');
+                  _log('RTDB remote candidate', e);
                 }
               },
-              onError: (Object e) => debugPrint('RTDB candidate child: $e'),
+              onError: (Object e) => _log('RTDB candidate child', e),
             );
             _rtdbSubscriptions.add(childSub);
           } catch (e) {
-            debugPrint('RTDB candidate uid: $e');
+            _log('RTDB candidate uid', e);
           }
         },
-        onError: (Object e) => debugPrint('RTDB candidates listen: $e'),
+        onError: (Object e) => _log('RTDB candidates listen', e),
       );
       _rtdbSubscriptions.add(sub);
     } catch (e) {
-      debugPrint('RTDB candidates subscribe: $e');
+      _log('RTDB candidates subscribe', e);
     }
   }
 
   Future<void> toggleMute(bool muted) async {
-    for (final track in _localStream?.getAudioTracks() ?? []) {
-      track.enabled = !muted;
+    try {
+      for (final track in _localStream?.getAudioTracks() ?? []) {
+        track.enabled = !muted;
+      }
+    } catch (e) {
+      _log('toggleMute', e);
     }
   }
 
   Future<void> toggleCamera(bool enabled) async {
-    for (final track in _localStream?.getVideoTracks() ?? []) {
-      track.enabled = enabled;
+    try {
+      for (final track in _localStream?.getVideoTracks() ?? []) {
+        track.enabled = enabled;
+      }
+    } catch (e) {
+      _log('toggleCamera', e);
     }
   }
 
   Future<void> switchCamera() async {
-    final videoTracks = _localStream?.getVideoTracks() ?? [];
-    if (videoTracks.isEmpty) return;
-    await Helper.switchCamera(videoTracks.first);
+    try {
+      final videoTracks = _localStream?.getVideoTracks() ?? [];
+      if (videoTracks.isEmpty) return;
+      await Helper.switchCamera(videoTracks.first);
+    } catch (e) {
+      _log('switchCamera', e);
+    }
   }
 
   Future<void> _cleanupLocalMedia() async {
-    await _cancelRtdbSubscriptions();
-    await _localStream?.dispose();
-    await _peerConnection?.close();
+    try {
+      await _cancelRtdbSubscriptions();
+    } catch (e) {
+      _log('cancel subscriptions', e);
+    }
+    try {
+      await _localStream?.dispose();
+    } catch (e) {
+      _log('dispose localStream', e);
+    }
+    try {
+      await _peerConnection?.close();
+    } catch (e) {
+      _log('close peerConnection', e);
+    }
     _localStream = null;
     _remoteStream = null;
     _peerConnection = null;
@@ -348,12 +471,16 @@ class WebRtcService {
   }
 
   Future<void> endCall(String callId) async {
-    _statusController.add(WebRtcCallStatus.ended);
-    await _cleanupLocalMedia();
     try {
-      await _rtdb.ref(_callPath(callId)).remove();
+      _statusController.add(WebRtcCallStatus.ended);
+      await _cleanupLocalMedia();
+      try {
+        await _rtdb.ref(_callPath(callId)).remove();
+      } catch (e) {
+        _log('RTDB cleanup', e);
+      }
     } catch (e) {
-      debugPrint('RTDB cleanup: $e');
+      _log('endCall', e);
     }
   }
 

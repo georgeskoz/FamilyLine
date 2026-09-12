@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -247,17 +248,48 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       _showError('You can only call people in your current family group.');
       return;
     }
-    final granted = await ensureCallMediaPermissions(context);
-    if (!granted) return;
+
+    // ignore: avoid_print
+    print('[ChatThread] call tapped type=${type.name}');
     try {
+      final cameraStatus = await Permission.camera.request();
+      final micStatus = await Permission.microphone.request();
+      // ignore: avoid_print
+      print('[ChatThread] camera=$cameraStatus mic=$micStatus');
+
+      if (cameraStatus.isDenied || micStatus.isDenied) {
+        if (mounted) await showCallPermissionDeniedDialog(context);
+        return;
+      }
+
       await ref.read(callQueueProvider.notifier).startDirectCall(
             member: member,
             type: type,
           );
       final active = ref.read(activeCallProvider);
-      if (active != null && mounted) context.push('/call/${active.id}');
-    } catch (e) {
-      if (mounted) showCallErrorDialog(context, e);
+      if (active != null && mounted) {
+        context.push('/call/${active.id}?role=caller');
+      }
+    } catch (e, stack) {
+      // ignore: avoid_print
+      print('Call error: $e');
+      // ignore: avoid_print
+      print('Stack: $stack');
+      if (mounted) {
+        showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Call Error'),
+            content: Text('$e'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
     }
   }
 

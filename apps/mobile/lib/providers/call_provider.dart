@@ -174,6 +174,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final user = ref.read(authStateProvider).valueOrNull;
     if (group == null || user == null) return;
 
+    // Create the session only — WebRTC starts on CallScreen after permissions
+    // and after the "Calling…" UI is visible, so native failures never crash
+    // before the user sees an error dialog.
     final callId = _uuid.v4();
     final session = CallSessionModel(
       id: callId,
@@ -190,21 +193,6 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
 
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
-
-    try {
-      await ref.read(webRtcServiceProvider).startCall(
-            callId: callId,
-            uid: user.uid,
-            callType: type,
-          );
-    } catch (e) {
-      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
-        'status': 'ended',
-        'endedAt': DateTime.now().millisecondsSinceEpoch,
-      });
-      ref.read(activeCallProvider.notifier).state = null;
-      rethrow;
-    }
   }
 
   Future<void> _callMemberAt(
@@ -249,22 +237,8 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
 
-    try {
-      await ref.read(webRtcServiceProvider).startCall(
-            callId: callId,
-            uid: callerUid,
-            callType: state.callType,
-          );
-    } catch (e) {
-      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
-        'status': 'ended',
-        'endedAt': DateTime.now().millisecondsSinceEpoch,
-      });
-      ref.read(activeCallProvider.notifier).state = null;
-      state = state.copyWith(isActive: false, isComplete: true);
-      rethrow;
-    }
-
+    // WebRTC is started by CallScreen after permissions + Calling UI.
+    // Queue screen can still navigate the user into /call/:id when needed.
     _startRingTimer(callId, member.uid);
   }
 

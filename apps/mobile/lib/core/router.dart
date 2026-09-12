@@ -333,6 +333,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/call/:callId',
         builder: (_, state) => CallScreen(
           callId: state.pathParameters['callId']!,
+          isCaller: state.uri.queryParameters['role'] != 'callee',
         ),
       ),
       GoRoute(

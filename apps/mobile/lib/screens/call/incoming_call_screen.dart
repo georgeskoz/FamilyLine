@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
-import '../../services/webrtc_service.dart';
 
 class IncomingCallScreen extends ConsumerStatefulWidget {
   const IncomingCallScreen({super.key, required this.callId});
@@ -37,21 +37,17 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   }
 
   Future<void> _answer() async {
-    final granted = await ensureCallMediaPermissions(context);
-    if (!granted) return;
-
+    // ignore: avoid_print
+    print('[IncomingCall] answer tapped');
     try {
-      final session = await ref
-          .read(firestoreServiceProvider)
-          .watchCallSession(widget.callId)
-          .first;
-      if (session == null) {
-        throw StateError('This call is no longer available.');
-      }
+      final cameraStatus = await Permission.camera.request();
+      final micStatus = await Permission.microphone.request();
+      // ignore: avoid_print
+      print('[IncomingCall] camera=$cameraStatus mic=$micStatus');
 
-      final receiverUid = session.receiverUid;
-      if (receiverUid == null || receiverUid.isEmpty) {
-        throw StateError('Call session is missing the receiver.');
+      if (cameraStatus.isDenied || micStatus.isDenied) {
+        if (mounted) await showCallPermissionDeniedDialog(context);
+        return;
       }
 
       await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
@@ -59,15 +55,30 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
         'answeredAt': DateTime.now().millisecondsSinceEpoch,
       });
 
-      await ref.read(webRtcServiceProvider).answerCall(
-            callId: widget.callId,
-            uid: receiverUid,
-            callType: session.type,
-          );
-
-      if (mounted) context.go('/call/${widget.callId}');
-    } catch (e) {
-      if (mounted) showCallErrorDialog(context, e);
+      // Navigate first so Calling/Connecting UI is visible, then WebRTC starts.
+      if (mounted) {
+        context.go('/call/${widget.callId}?role=callee');
+      }
+    } catch (e, stack) {
+      // ignore: avoid_print
+      print('Call error: $e');
+      // ignore: avoid_print
+      print('Stack: $stack');
+      if (mounted) {
+        showDialog<void>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Call Error'),
+            content: Text('$e'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK'),
+              ),
+            ],
+          ),
+        );
+      }
     }
   }
 
