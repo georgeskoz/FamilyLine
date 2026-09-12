@@ -126,6 +126,8 @@ platform :ios do
     get_certificates(
       api_key: api_key,
       development: false,
+      output_path: "#{ENV['RUNNER_TEMP']}/certs",
+      force: true,
       keychain_path: ENV["KEYCHAIN_PATH"],
       keychain_password: ENV["KEYCHAIN_PASSWORD"]
     )
