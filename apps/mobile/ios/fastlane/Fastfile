@@ -188,11 +188,11 @@ platform :ios do
 
     begin
       produce(
-        api_key: api_key,
         app_identifier: BUNDLE_ID,
         app_name: "FamilyLine",
         language: "en-US",
         sku: "familyline",
+        team_id: TEAM_ID,
         skip_devcenter: true
       )
     rescue => error
@@ -201,6 +201,7 @@ platform :ios do
 
     upload_to_testflight(
       api_key: api_key,
+      app_identifier: BUNDLE_ID,
       ipa: ipa_path,
       skip_waiting_for_build_processing: true,
       skip_submission: true
