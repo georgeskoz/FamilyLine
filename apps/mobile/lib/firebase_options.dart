@@ -38,7 +38,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '6541454931',
     projectId: 'familyline-51af8',
     storageBucket: 'familyline-51af8.firebasestorage.app',
-    iosBundleId: 'com.ezeteching.familyline',
+    iosBundleId: 'com.ezetech.familyline',
     databaseURL: 'https://familyline-51af8-default-rtdb.firebaseio.com',
   );
 }

@@ -5,10 +5,10 @@
   <key>method</key>
   <string>app-store</string>
   <key>teamID</key>
-  <string>NTAP759J93</string>
+  <string>JJ74YDGCFK</string>
   <key>provisioningProfiles</key>
   <dict>
-    <key>com.ezeteching.familyline</key>
+    <key>com.ezetech.familyline</key>
     <string>FamilyLine AppStore</string>
   </dict>
   <key>signingCertificate</key>

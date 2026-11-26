@@ -4,8 +4,8 @@ require "tmpdir"
 
 default_platform(:ios)
 
-TEAM_ID = "NTAP759J93"
-BUNDLE_ID = "com.ezeteching.familyline"
+TEAM_ID = "JJ74YDGCFK"
+BUNDLE_ID = "com.ezetech.familyline"
 PROFILE_NAME = "FamilyLine AppStore"
 
 def log_secret_shape
@@ -114,12 +114,6 @@ platform :ios do
 
   def ensure_distribution_certificate(api_key)
     create_distribution_certificate(api_key)
-  rescue => error
-    raise error unless error.message.include?("maximum number of available Distribution certificates")
-
-    UI.important("Distribution certificate limit reached. Revoking App Store distribution certificates that have no private key on this runner.")
-    revoke_distribution_certificates
-    create_distribution_certificate(api_key)
   end
 
   def create_distribution_certificate(api_key)
@@ -127,24 +121,10 @@ platform :ios do
       api_key: api_key,
       development: false,
       output_path: "#{ENV['RUNNER_TEMP']}/certs",
-      force: true,
+      force: false,
       keychain_path: ENV["KEYCHAIN_PATH"],
       keychain_password: ENV["KEYCHAIN_PASSWORD"]
     )
-  end
-
-  def revoke_distribution_certificates
-    certs = Spaceship::ConnectAPI::Certificate.all
-    distribution = certs.select do |cert|
-      type = cert.certificate_type.to_s
-      type == "IOS_DISTRIBUTION" || type == "DISTRIBUTION"
-    end
-    UI.user_error!("No iOS distribution certificates found to revoke") if distribution.empty?
-
-    distribution.each do |cert|
-      UI.important("Revoking #{cert.certificate_type} #{cert.id}")
-      cert.delete!
-    end
   end
 
   def install_profile_for_xcode(profile_path)
