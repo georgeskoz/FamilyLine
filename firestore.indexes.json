@@ -20,6 +20,14 @@
       "collectionGroup": "callSessions",
       "queryScope": "COLLECTION",
       "fields": [
+        { "fieldPath": "receiverUids", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "startedAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "callSessions",
+      "queryScope": "COLLECTION",
+      "fields": [
         { "fieldPath": "receiverUid", "order": "ASCENDING" },
         { "fieldPath": "status", "order": "ASCENDING" }
       ]

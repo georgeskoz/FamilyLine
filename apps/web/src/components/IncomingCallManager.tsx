@@ -209,6 +209,7 @@ function ActiveIncomingCall({
       callType={session.type}
       participantName={session.callerName}
       onEndCall={handleEnd}
+      onFlipCamera={() => void webrtc.switchCamera()}
       familyCallBanner={
         session.queueSessionId || session.sequentialFamilyCall
           ? `Family Call — ${session.callerName} is calling the family`

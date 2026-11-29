@@ -13,12 +13,15 @@ import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  Camera,
+  Image as ImageIcon,
   Mic,
   Paperclip,
   Reply,
   Send,
   SmilePlus,
   Square,
+  Video,
   X,
 } from 'lucide-react';
 import {
@@ -102,10 +105,21 @@ function ChatThreadInner() {
   const [reactionFor, setReactionFor] = useState<string | null>(null);
   const [fullscreenUrl, setFullscreenUrl] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [attachOpen, setAttachOpen] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const openAttach = (accept: string, capture?: 'user') => {
+    const input = fileInputRef.current;
+    if (!input) return;
+    input.accept = accept;
+    if (capture) input.setAttribute('capture', capture);
+    else input.removeAttribute('capture');
+    setAttachOpen(false);
+    input.click();
+  };
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
@@ -588,7 +602,7 @@ function ChatThreadInner() {
                 </button>
               </div>
             ) : (
-              <div className="flex items-end gap-2">
+              <div className="relative flex items-end gap-2">
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -596,12 +610,28 @@ function ChatThreadInner() {
                   className="hidden"
                   onChange={handleAttach}
                 />
+                {attachOpen && (
+                  <div className="absolute bottom-16 left-3 z-10 w-52 rounded-xl bg-white p-1 shadow-lg ring-1 ring-navy/10">
+                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('image/*', 'user')}>
+                      <Camera className="h-4 w-4" /> Take photo
+                    </button>
+                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('image/*')}>
+                      <ImageIcon className="h-4 w-4" /> Photo library
+                    </button>
+                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('video/*', 'user')}>
+                      <Video className="h-4 w-4" /> Record video
+                    </button>
+                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('video/*')}>
+                      <Video className="h-4 w-4" /> Video library
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   className="flex min-h-touch min-w-touch items-center justify-center rounded-full text-navy/60 hover:bg-navy/5 hover:text-navy disabled:opacity-40"
                   aria-label="Attach photo or video"
                   disabled={sending}
-                  onClick={() => fileInputRef.current?.click()}
+                  onClick={() => setAttachOpen((open) => !open)}
                 >
                   <Paperclip className="h-5 w-5" />
                 </button>

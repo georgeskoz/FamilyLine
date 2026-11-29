@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme.dart';
+import '../../models/album_model.dart';
 import '../../providers/gallery_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
@@ -79,6 +80,7 @@ class GalleryScreen extends ConsumerWidget {
                   ),
                   itemBuilder: (context, index) {
                     final album = albums[index];
+                    final canDelete = album.createdByUid == ref.watch(authStateProvider).valueOrNull?.uid;
                     return InkWell(
                       onTap: () => context.push('/gallery/${album.id}'),
                       borderRadius: BorderRadius.circular(12),
@@ -88,15 +90,34 @@ class GalleryScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             Expanded(
-                              child: album.coverUrl.isEmpty
-                                  ? const ColoredBox(
-                                      color: Color(0xFFF3F0EA),
-                                      child: Icon(Icons.folder_open, size: 40, color: AppColors.textSecondary),
-                                    )
-                                  : CachedNetworkImage(
-                                      imageUrl: album.coverUrl,
-                                      fit: BoxFit.cover,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  album.coverUrl.isEmpty
+                                      ? const ColoredBox(
+                                          color: Color(0xFFF3F0EA),
+                                          child: Icon(Icons.folder_open, size: 40, color: AppColors.textSecondary),
+                                        )
+                                      : CachedNetworkImage(
+                                          imageUrl: album.coverUrl,
+                                          fit: BoxFit.cover,
+                                        ),
+                                  if (canDelete)
+                                    Positioned(
+                                      top: 4,
+                                      right: 4,
+                                      child: IconButton(
+                                        tooltip: 'Delete album',
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: Colors.white,
+                                          foregroundColor: AppColors.danger,
+                                        ),
+                                        onPressed: () => _deleteAlbum(context, ref, album),
+                                        icon: const Icon(Icons.delete_outline),
+                                      ),
                                     ),
+                                ],
+                              ),
                             ),
                             Padding(
                               padding: const EdgeInsets.all(12),
@@ -127,6 +148,32 @@ class GalleryScreen extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _deleteAlbum(BuildContext context, WidgetRef ref, AlbumModel album) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this album?'),
+        content: Text('${album.name} and its photos will be removed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await ref.read(firestoreServiceProvider).deleteAlbum(album);
+    } catch (err) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   Future<void> _createAlbum(BuildContext context, WidgetRef ref) async {

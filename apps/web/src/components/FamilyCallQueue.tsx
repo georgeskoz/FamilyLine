@@ -15,6 +15,7 @@ import {
   Phone,
   PhoneOff,
   SkipForward,
+  SwitchCamera,
   Timer,
   XCircle,
 } from 'lucide-react';
@@ -322,15 +323,27 @@ export function FamilyCallQueue({
             />
           )}
 
-          <button
-            type="button"
-            onClick={handleEndCurrent}
-            disabled={busy || !current}
-            className="mt-6 flex min-h-touch items-center gap-2 rounded-full bg-red-500 px-6 py-3 font-semibold hover:bg-red-600 disabled:opacity-50"
-          >
-            <PhoneOff className="h-5 w-5" />
-            End Current Call
-          </button>
+          <div className="mt-6 flex items-center justify-center gap-3">
+            {callType === 'video' && (
+              <button
+                type="button"
+                onClick={() => void webrtc.switchCamera()}
+                className="flex min-h-touch items-center gap-2 rounded-full bg-white/15 px-5 py-3 font-semibold"
+              >
+                <SwitchCamera className="h-5 w-5" />
+                Flip
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleEndCurrent}
+              disabled={busy || !current}
+              className="flex min-h-touch items-center gap-2 rounded-full bg-red-500 px-6 py-3 font-semibold hover:bg-red-600 disabled:opacity-50"
+            >
+              <PhoneOff className="h-5 w-5" />
+              End Current Call
+            </button>
+          </div>
         </div>
 
         <div className="mx-auto mt-8 w-full max-w-md">

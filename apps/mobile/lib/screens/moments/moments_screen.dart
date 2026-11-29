@@ -4,7 +4,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants.dart';
@@ -14,6 +13,7 @@ import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
+import '../../widgets/media_source_sheet.dart';
 import 'widgets/announcement_card.dart';
 
 class MomentsScreen extends ConsumerStatefulWidget {
@@ -26,31 +26,24 @@ class MomentsScreen extends ConsumerStatefulWidget {
 class _MomentsScreenState extends ConsumerState<MomentsScreen> {
   bool _uploading = false;
 
-  Future<void> _pickAndUpload(ImageSource source, {required bool isVideo}) async {
+  Future<void> _pickAndUpload(MediaChoice choice) async {
     final group = ref.read(selectedGroupProvider);
     final user = ref.read(authStateProvider).valueOrNull;
     if (group == null || user == null) return;
 
-    final picker = ImagePicker();
-    XFile? picked;
-    if (isVideo) {
-      picked = await picker.pickVideo(
-        source: source,
-        maxDuration: const Duration(seconds: maxMomentDurationSeconds),
-      );
-    } else {
-      picked = await picker.pickImage(source: source);
-    }
+    final picked = await pickFromChoice(
+      choice,
+      maxVideo: const Duration(seconds: maxMomentDurationSeconds),
+    );
     if (picked == null) return;
 
     setState(() => _uploading = true);
     try {
-      final ext = isVideo ? 'mp4' : 'jpg';
       final url = await ref.read(storageServiceProvider).uploadMomentMedia(
             groupId: group.id,
             uid: user.uid,
-            file: File(picked.path),
-            extension: ext,
+            file: File(picked.file.path),
+            extension: picked.extension,
           );
 
       final moment = MomentModel(
@@ -58,9 +51,9 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
         groupId: group.id,
         senderUid: user.uid,
         senderName: user.displayName ?? 'Member',
-        type: isVideo ? MomentType.video : MomentType.photo,
+        type: picked.isVideo ? MomentType.video : MomentType.photo,
         url: url,
-        duration: isVideo ? maxMomentDurationSeconds : 0,
+        duration: picked.isVideo ? maxMomentDurationSeconds : 0,
         createdAt: DateTime.now().millisecondsSinceEpoch,
       );
       await ref.read(firestoreServiceProvider).addMoment(moment);
@@ -210,27 +203,35 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
               },
             ),
             ListTile(
-              leading: const Icon(Icons.camera_alt),
-              title: const Text('Record video (max 30s)'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickAndUpload(ImageSource.camera, isVideo: true);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera),
+              leading: const Icon(Icons.photo_camera_outlined),
               title: const Text('Take photo'),
               onTap: () {
                 Navigator.pop(ctx);
-                _pickAndUpload(ImageSource.camera, isVideo: false);
+                _pickAndUpload(MediaChoice.takePhoto);
               },
             ),
             ListTile(
-              leading: const Icon(Icons.photo_library),
-              title: const Text('Choose from gallery'),
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Photo library'),
               onTap: () {
                 Navigator.pop(ctx);
-                _pickAndUpload(ImageSource.gallery, isVideo: false);
+                _pickAndUpload(MediaChoice.photoLibrary);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.videocam_outlined),
+              title: const Text('Record video'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndUpload(MediaChoice.recordVideo);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.video_library_outlined),
+              title: const Text('Video library'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickAndUpload(MediaChoice.videoLibrary);
               },
             ),
           ],

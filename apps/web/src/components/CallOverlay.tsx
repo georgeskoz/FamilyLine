@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { PhoneOff, Mic, MicOff, Video, VideoOff } from 'lucide-react';
+import { PhoneOff, Mic, MicOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { CallStatus } from '@familyline/shared';
 import { Avatar } from '@/components/Avatar';
 
@@ -14,6 +14,7 @@ interface CallOverlayProps {
   participantPhotoURL?: string;
   familyCallBanner?: string;
   onEndCall: () => void;
+  onFlipCamera?: () => void;
 }
 
 export function CallOverlay({
@@ -25,6 +26,7 @@ export function CallOverlay({
   participantPhotoURL,
   familyCallBanner,
   onEndCall,
+  onFlipCamera,
 }: CallOverlayProps) {
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -115,6 +117,17 @@ export function CallOverlay({
         >
           {muted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
         </button>
+
+        {callType === 'video' && onFlipCamera && (
+          <button
+            type="button"
+            onClick={onFlipCamera}
+            className="flex min-h-touch min-w-touch items-center justify-center rounded-full bg-white/20 text-white"
+            aria-label="Flip camera"
+          >
+            <SwitchCamera className="h-6 w-6" />
+          </button>
+        )}
 
         {callType === 'video' && (
           <button

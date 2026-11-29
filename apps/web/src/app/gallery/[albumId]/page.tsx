@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ArrowLeft, Upload, Image as ImageIcon, Video } from 'lucide-react';
+import { ArrowLeft, Camera, Image as ImageIcon, Video } from 'lucide-react';
 import {
   collection,
   addDoc,
@@ -33,6 +33,15 @@ export default function AlbumPage() {
   const [uploading, setUploading] = useState(false);
   const [caption, setCaption] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const openPicker = (accept: string, capture?: 'user') => {
+    const input = fileInputRef.current;
+    if (!input) return;
+    input.accept = accept;
+    if (capture) input.setAttribute('capture', capture);
+    else input.removeAttribute('capture');
+    input.click();
+  };
 
   useEffect(() => {
     getDoc(doc(getDb(), 'albums', albumId)).then((snap) => {
@@ -135,15 +144,45 @@ export default function AlbumPage() {
             className="hidden"
             onChange={handleUpload}
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={uploading || !album}
-            className="btn-primary flex w-full items-center justify-center gap-2"
-          >
-            <Upload className="h-5 w-5" />
-            {uploading ? 'Uploading...' : 'Upload Photo or Video'}
-          </button>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              disabled={uploading || !album}
+              onClick={() => openPicker('image/*', 'user')}
+              className="btn-primary flex items-center justify-center gap-2 px-3 py-3 text-sm"
+            >
+              <Camera className="h-4 w-4" />
+              Take photo
+            </button>
+            <button
+              type="button"
+              disabled={uploading || !album}
+              onClick={() => openPicker('image/*')}
+              className="btn-secondary flex items-center justify-center gap-2 px-3 py-3 text-sm"
+            >
+              <ImageIcon className="h-4 w-4" />
+              Photo library
+            </button>
+            <button
+              type="button"
+              disabled={uploading || !album}
+              onClick={() => openPicker('video/*', 'user')}
+              className="btn-primary flex items-center justify-center gap-2 px-3 py-3 text-sm"
+            >
+              <Video className="h-4 w-4" />
+              Record video
+            </button>
+            <button
+              type="button"
+              disabled={uploading || !album}
+              onClick={() => openPicker('video/*')}
+              className="btn-secondary flex items-center justify-center gap-2 px-3 py-3 text-sm"
+            >
+              <Video className="h-4 w-4" />
+              Video library
+            </button>
+          </div>
+          {uploading && <p className="text-sm text-navy/60">Uploading...</p>}
         </div>
 
         {loading ? (

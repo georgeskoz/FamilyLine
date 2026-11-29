@@ -3,9 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
-
 import '../../core/constants.dart';
+import '../../widgets/media_source_sheet.dart';
 import '../../models/announcement_model.dart';
 import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
@@ -51,7 +50,6 @@ class _CreateAnnouncementScreenState
   final _burialLocationController = TextEditingController();
   final _burialTimeController = TextEditingController();
   final _flowersController = TextEditingController();
-  final _picker = ImagePicker();
 
   AnnouncementCategory _category = AnnouncementCategory.celebration;
   DateTime? _eventDate;
@@ -136,17 +134,15 @@ class _CreateAnnouncementScreenState
       return;
     }
 
-    final picked = await _picker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-    );
-    if (picked == null) return;
+    final choice = await showMediaSourceSheet(context, videos: false);
+    final picked = await pickFromChoice(choice);
+    if (picked == null || !mounted) return;
     setState(() {
       _media.add(
         _PendingMedia(
-          file: File(picked.path),
+          file: File(picked.file.path),
           type: type,
-          extension: 'jpg',
+          extension: picked.extension,
         ),
       );
     });

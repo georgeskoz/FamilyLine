@@ -18,6 +18,7 @@ export interface UseWebRTCReturn {
   startCall: () => Promise<void>;
   answerCall: () => Promise<void>;
   endCall: () => void;
+  switchCamera: () => Promise<void>;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   callStatus: CallStatus;
@@ -37,6 +38,7 @@ export function useWebRTC({
 
   const peerRef = useRef<Peer.Instance | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const facingRef = useRef<'user' | 'environment'>('user');
 
   const callPath = `calls/${callId}`;
   const offerRef = ref(getRtdb(), `${callPath}/offer`);
@@ -46,7 +48,7 @@ export function useWebRTC({
   const getMediaStream = useCallback(async (): Promise<MediaStream> => {
     const constraints: MediaStreamConstraints = {
       audio: true,
-      video: callType === 'video',
+      video: callType === 'video' ? { facingMode: 'user' } : false,
     };
     return navigator.mediaDevices.getUserMedia(constraints);
   }, [callType]);
@@ -203,6 +205,29 @@ export function useWebRTC({
     void cleanup();
   }, [cleanup]);
 
+  const switchCamera = useCallback(async () => {
+    const stream = localStreamRef.current;
+    if (!stream) return;
+    const next = facingRef.current === 'user' ? 'environment' : 'user';
+    const fresh = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: next },
+    });
+    const newTrack = fresh.getVideoTracks()[0];
+    if (!newTrack) return;
+    const old = stream.getVideoTracks()[0];
+    const pc = (peerRef.current as unknown as { _pc?: RTCPeerConnection } | null)?._pc;
+    const sender = pc?.getSenders().find((item) => item.track === old || item.track?.kind === 'video');
+    if (old) {
+      stream.removeTrack(old);
+      old.stop();
+    }
+    stream.addTrack(newTrack);
+    if (sender) await sender.replaceTrack(newTrack);
+    facingRef.current = next;
+    setLocalStream(new MediaStream(stream.getTracks()));
+  }, []);
+
   // Reset and clean up when the call identity changes (sequential family calls).
   useEffect(() => {
     if (!callId) {
@@ -281,6 +306,7 @@ export function useWebRTC({
     startCall,
     answerCall,
     endCall,
+    switchCamera,
     localStream,
     remoteStream,
     callStatus,

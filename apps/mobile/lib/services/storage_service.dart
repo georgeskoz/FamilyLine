@@ -10,10 +10,9 @@ class StorageService {
   final FirebaseStorage _storage;
   final _uuid = const Uuid();
 
-  Future<String> uploadProfilePhoto(String uid, File file) async {
-    final ref = _storage.ref().child('users/$uid/profile.jpg');
-    await ref.putFile(file);
-    return ref.getDownloadURL();
+  Future<String> uploadProfilePhoto(String uid, File file, {String extension = 'jpg'}) async {
+    final ref = _storage.ref().child('users/$uid/profile.$extension');
+    return _put(ref, file, extension);
   }
 
   Future<String> uploadMomentMedia({
@@ -24,8 +23,7 @@ class StorageService {
   }) async {
     final id = _uuid.v4();
     final ref = _storage.ref().child('moments/$groupId/$uid/$id.$extension');
-    await ref.putFile(file);
-    return ref.getDownloadURL();
+    return _put(ref, file, extension);
   }
 
   Future<String> uploadAnnouncementMedia({
@@ -37,8 +35,7 @@ class StorageService {
     final id = _uuid.v4();
     final ref =
         _storage.ref().child('announcements/$groupId/$uid/$id.$extension');
-    await ref.putFile(file);
-    return ref.getDownloadURL();
+    return _put(ref, file, extension);
   }
 
   Future<String> uploadGalleryMedia({
@@ -49,8 +46,7 @@ class StorageService {
   }) async {
     final id = _uuid.v4();
     final ref = _storage.ref().child('gallery/$groupId/$albumId/$id.$extension');
-    await ref.putFile(file);
-    return ref.getDownloadURL();
+    return _put(ref, file, extension);
   }
 
   Future<String> uploadChatVoice({
@@ -68,14 +64,40 @@ class StorageService {
     required String messageId,
     required File file,
     required String extension,
-    String? contentType,
   }) async {
     final ref = _storage.ref().child('chats/$chatId/media/$messageId.$extension');
-    await ref.putFile(
-      file,
-      contentType != null ? SettableMetadata(contentType: contentType) : null,
-    );
+    return _put(ref, file, extension);
+  }
+
+  Future<String> _put(Reference ref, File file, String extension) async {
+    final meta = SettableMetadata(contentType: _contentType(extension));
+    if (_contentType(extension).startsWith('video/')) {
+      await ref.putFile(file, meta);
+    } else {
+      await ref.putData(await file.readAsBytes(), meta);
+    }
     return ref.getDownloadURL();
+  }
+
+  String _contentType(String extension) {
+    switch (extension.toLowerCase()) {
+      case 'mp4':
+      case 'm4v':
+        return 'video/mp4';
+      case 'mov':
+        return 'video/quicktime';
+      case 'png':
+        return 'image/png';
+      case 'heic':
+      case 'heif':
+        return 'image/heic';
+      case 'webp':
+        return 'image/webp';
+      case 'gif':
+        return 'image/gif';
+      default:
+        return 'image/jpeg';
+    }
   }
 }
 

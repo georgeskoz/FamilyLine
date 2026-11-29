@@ -124,7 +124,7 @@ class FirestoreService {
     });
   }
 
-  Future<String> createFamilyGroup({
+  Future<({String id, String inviteCode})> createFamilyGroup({
     required String name,
     required UserModel user,
   }) async {
@@ -165,7 +165,21 @@ class FirestoreService {
     });
 
     await batch.commit();
-    return groupRef.id;
+    return (id: groupRef.id, inviteCode: inviteCode);
+  }
+
+  Future<void> deleteFamilyGroup({
+    required String groupId,
+    required String adminUid,
+    required String inviteCode,
+  }) async {
+    final batch = _db.batch();
+    batch.delete(_groups.doc(groupId));
+    batch.delete(_members.doc(familyMemberDocId(adminUid, groupId)));
+    if (inviteCode.trim().isNotEmpty) {
+      batch.delete(_inviteIndex.doc(inviteCode.trim().toUpperCase()));
+    }
+    await batch.commit();
   }
 
   Future<InviteLookup?> findGroupByInviteCode(String code) async {
@@ -472,6 +486,14 @@ class FirestoreService {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw Exception('Enter an album name.');
 
+    final existing = await _albums.where('groupId', isEqualTo: groupId).get();
+    final taken = existing.docs.any(
+      (doc) => (doc.data()['name'] as String? ?? '').trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (taken) {
+      throw Exception('An album named "$trimmed" already exists in this family.');
+    }
+
     final doc = await _albums.add({
       'groupId': groupId,
       'name': trimmed,
@@ -512,6 +534,16 @@ class FirestoreService {
       updates['coverUrl'] = url;
     }
     await _albums.doc(album.id).update(updates);
+  }
+
+  Future<void> deleteAlbum(AlbumModel album) async {
+    final media = await _media.where('albumId', isEqualTo: album.id).get();
+    final batch = _db.batch();
+    for (final item in media.docs) {
+      batch.delete(item.reference);
+    }
+    batch.delete(_albums.doc(album.id));
+    await batch.commit();
   }
 
   Stream<List<ConnectRequestModel>> watchConnectRequests(String groupId) {

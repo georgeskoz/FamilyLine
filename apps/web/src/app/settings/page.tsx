@@ -17,6 +17,7 @@ import {
   Bell,
   Camera,
   ChevronRight,
+  Image as ImageIcon,
   Images,
   LogOut,
   Phone,
@@ -38,6 +39,17 @@ export default function SettingsPage() {
   const authReady = !authLoading && !!firebaseUser;
   const { groups } = useFamilyGroups(firebaseUser?.uid, authReady);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [photoMenu, setPhotoMenu] = useState(false);
+
+  const openPhoto = (capture?: 'user') => {
+    const input = fileInputRef.current;
+    if (!input) return;
+    input.accept = 'image/*';
+    if (capture) input.setAttribute('capture', capture);
+    else input.removeAttribute('capture');
+    setPhotoMenu(false);
+    input.click();
+  };
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
@@ -128,13 +140,23 @@ export default function SettingsPage() {
             />
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => setPhotoMenu((open) => !open)}
               disabled={uploadingPhoto}
               className="absolute bottom-1 right-1 flex h-9 w-9 items-center justify-center rounded-full bg-brand text-white shadow"
-              aria-label="Upload profile photo"
+              aria-label="Change profile photo"
             >
               <Camera className="h-4 w-4" />
             </button>
+            {photoMenu && (
+              <div className="absolute left-1/2 top-full z-10 mt-2 w-44 -translate-x-1/2 rounded-xl bg-white p-1 text-left shadow-lg ring-1 ring-navy/10">
+                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5" onClick={() => openPhoto('user')}>
+                  <Camera className="h-4 w-4" /> Take photo
+                </button>
+                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5" onClick={() => openPhoto()}>
+                  <ImageIcon className="h-4 w-4" /> Photo library
+                </button>
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"

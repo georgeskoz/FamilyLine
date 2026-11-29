@@ -3,11 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
-
 import '../../core/constants.dart';
+import '../../widgets/media_source_sheet.dart';
 import '../../core/theme.dart';
 import '../../models/family_member_model.dart';
 import '../../providers/groups_provider.dart';
@@ -58,14 +55,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
 
-    final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
+    final choice = await showMediaSourceSheet(context, videos: false);
+    final picked = await pickFromChoice(choice);
     if (picked == null) return;
 
     setState(() => _saving = true);
     try {
       final url = await ref.read(storageServiceProvider).uploadProfilePhoto(
             user.uid,
-            File(picked.path),
+            File(picked.file.path),
+            extension: picked.extension,
           );
       await ref.read(firestoreServiceProvider).updateUser(user.uid, {'photoURL': url});
     } finally {
@@ -116,49 +115,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   void _showInviteSheet(String inviteCode, String groupName) {
-    final link = '$deepLinkScheme://join/$inviteCode';
-    showModalBottomSheet<void>(
+    showInviteFamilySheet(context, groupName: groupName, inviteCode: inviteCode);
+  }
+
+  Future<void> _confirmDeleteGroup(String groupId, String groupName, String inviteCode) async {
+    final profile = ref.read(currentUserProfileProvider).valueOrNull;
+    if (profile == null) return;
+
+    final confirmed = await showDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Invite to $groupName', style: Theme.of(ctx).textTheme.titleLarge),
-            const SizedBox(height: 16),
-            QrImageView(data: link, size: 180),
-            const SizedBox(height: 12),
-            SelectableText(
-              inviteCode,
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold, letterSpacing: 4),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {
-                      Share.share('Join $groupName on FamilyLine! Code: $inviteCode\n$link');
-                    },
-                    child: const Text('Share'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      Share.share(inviteCode);
-                    },
-                    child: const Text('Copy Code'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this group?'),
+        content: Text('$groupName will be removed for everyone in it. This cannot be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
       ),
     );
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await ref.read(firestoreServiceProvider).deleteFamilyGroup(
+            groupId: groupId,
+            adminUid: profile.uid,
+            inviteCode: inviteCode,
+          );
+      if (ref.read(selectedGroupIdProvider) == groupId) {
+        ref.read(selectedGroupIdProvider.notifier).state = null;
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$groupName deleted')));
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
+    }
   }
 
   @override
@@ -281,9 +279,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 subtitle: Text(
                   group.adminUid == profile?.uid ? 'Admin' : 'Member · ${group.inviteCode}',
                 ),
-                trailing: IconButton(
-                  icon: const Icon(Icons.qr_code),
-                  onPressed: () => _showInviteSheet(group.inviteCode, group.name),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Invite',
+                      icon: const Icon(Icons.qr_code),
+                      onPressed: () => _showInviteSheet(group.inviteCode, group.name),
+                    ),
+                    if (group.adminUid == profile?.uid)
+                      IconButton(
+                        tooltip: 'Delete group',
+                        icon: const Icon(Icons.delete_outline, color: AppColors.danger),
+                        onPressed: () => _confirmDeleteGroup(group.id, group.name, group.inviteCode),
+                      ),
+                  ],
                 ),
                 onTap: () => ref.read(selectedGroupIdProvider.notifier).state = group.id,
               ),

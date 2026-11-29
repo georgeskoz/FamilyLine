@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants.dart';
 import '../../../core/theme.dart';
@@ -26,6 +29,30 @@ Future<void> showJoinGroupSheet(
     isScrollControlled: true,
     builder: (_) => _JoinGroupSheet(initialCode: initialCode),
   );
+}
+
+String inviteMessage(String groupName, String inviteCode) {
+  return 'Join $groupName on FamilyLine. Your invite code is $inviteCode';
+}
+
+Future<void> showInviteFamilySheet(
+  BuildContext context, {
+  required String groupName,
+  required String inviteCode,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => _InviteFamilySheet(groupName: groupName, inviteCode: inviteCode),
+  );
+}
+
+Future<void> _sendInvite(String schemeUri, String fallbackMessage) async {
+  final uri = Uri.parse(schemeUri);
+  final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!opened) {
+    await Share.share(fallbackMessage);
+  }
 }
 
 Future<void> showConnectFamiliesSheet(BuildContext context, WidgetRef ref) {
@@ -67,15 +94,18 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
     });
 
     try {
-      final groupId = await ref.read(firestoreServiceProvider).createFamilyGroup(
+      final created = await ref.read(firestoreServiceProvider).createFamilyGroup(
             name: _nameController.text,
             user: profile,
           );
-      ref.read(selectedGroupIdProvider.notifier).state = groupId;
+      ref.read(selectedGroupIdProvider.notifier).state = created.id;
       if (!mounted) return;
+      final groupName = _nameController.text.trim();
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${_nameController.text.trim()} created')),
+      showInviteFamilySheet(
+        context,
+        groupName: groupName,
+        inviteCode: created.inviteCode,
       );
     } catch (err) {
       setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
@@ -127,6 +157,66 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
                 : const Text('Create Group'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InviteFamilySheet extends StatelessWidget {
+  const _InviteFamilySheet({required this.groupName, required this.inviteCode});
+
+  final String groupName;
+  final String inviteCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final message = inviteMessage(groupName, inviteCode);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + MediaQuery.viewPaddingOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Invite your family',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text('$groupName is ready. Send this code so they can join.'),
+          const SizedBox(height: 16),
+          Text(
+            inviteCode,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: 6),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: () => _sendInvite('sms:&body=${Uri.encodeComponent(message)}', message),
+            icon: const Icon(Icons.sms_outlined),
+            label: const Text('Text'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _sendInvite(
+              'mailto:?subject=${Uri.encodeComponent('Join $groupName on FamilyLine')}&body=${Uri.encodeComponent(message)}',
+              message,
+            ),
+            icon: const Icon(Icons.email_outlined),
+            label: const Text('Email'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: inviteCode));
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Code copied')),
+                );
+              }
+            },
+            child: const Text('Copy code'),
           ),
         ],
       ),

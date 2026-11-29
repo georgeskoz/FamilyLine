@@ -28,12 +28,18 @@ export default function GalleryPage() {
   const handleCreateAlbum = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firebaseUser || !activeGroupId || !albumName.trim()) return;
+    const trimmed = albumName.trim();
+    const taken = albums.some((album) => album.name.trim().toLowerCase() === trimmed.toLowerCase());
+    if (taken) {
+      window.alert(`An album named "${trimmed}" already exists in this family.`);
+      return;
+    }
 
     setCreating(true);
     try {
       await addDoc(collection(getDb(), 'albums'), {
         groupId: activeGroupId,
-        name: albumName.trim(),
+        name: trimmed,
         description: '',
         coverUrl: '',
         createdByUid: firebaseUser.uid,

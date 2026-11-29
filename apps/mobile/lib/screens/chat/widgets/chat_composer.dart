@@ -10,11 +10,10 @@ import 'package:record/record.dart';
 import 'package:uuid/uuid.dart';
 import 'package:video_player/video_player.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:image_picker/image_picker.dart';
-
 import '../../../core/constants.dart';
 import '../../../core/theme.dart';
 import '../../../models/chat_message_model.dart';
+import '../../../widgets/media_source_sheet.dart';
 
 typedef ChatSendText = Future<void> Function(String text, ChatReplyTo? replyTo);
 typedef ChatSendMedia = Future<void> Function({
@@ -51,7 +50,6 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
   final _controller = TextEditingController();
   final _focusNode = FocusNode();
   final _recorder = AudioRecorder();
-  final _picker = ImagePicker();
   final _uuid = const Uuid();
 
   bool _sending = false;
@@ -181,69 +179,23 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
   }
 
   Future<void> _pickAttachment() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Camera'),
-              onTap: () => Navigator.pop(ctx, 'camera'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Photo Library'),
-              onTap: () => Navigator.pop(ctx, 'photo'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Video'),
-              onTap: () => Navigator.pop(ctx, 'video'),
-            ),
-          ],
-        ),
-      ),
-    );
+    final choice = await showMediaSourceSheet(context);
     if (choice == null || !mounted) return;
+    final picked = await pickFromChoice(
+      choice,
+      maxVideo: const Duration(seconds: maxChatVideoSeconds),
+    );
+    if (picked == null || !mounted) return;
 
-    if (choice == 'video') {
-      final picked = await _picker.pickVideo(
-        source: ImageSource.gallery,
-        maxDuration: const Duration(seconds: maxChatVideoSeconds),
-      );
-      if (picked == null) return;
-      setState(() => _sending = true);
-      try {
-        final messageId = _uuid.v4();
-        await widget.onSendMedia(
-          type: ChatMessageType.video,
-          file: File(picked.path),
-          extension: 'mp4',
-          messageId: messageId,
-          duration: maxChatVideoSeconds,
-          replyTo: widget.replyTo,
-        );
-        widget.onCancelReply?.call();
-      } finally {
-        if (mounted) setState(() => _sending = false);
-      }
-      return;
-    }
-
-    final source = choice == 'camera' ? ImageSource.camera : ImageSource.gallery;
-    final picked = await _picker.pickImage(source: source, imageQuality: 85);
-    if (picked == null) return;
     setState(() => _sending = true);
     try {
       final messageId = _uuid.v4();
       await widget.onSendMedia(
-        type: ChatMessageType.photo,
-        file: File(picked.path),
-        extension: 'jpg',
+        type: picked.isVideo ? ChatMessageType.video : ChatMessageType.photo,
+        file: File(picked.file.path),
+        extension: picked.extension,
         messageId: messageId,
+        duration: picked.isVideo ? maxChatVideoSeconds : 0,
         replyTo: widget.replyTo,
       );
       widget.onCancelReply?.call();

@@ -4,14 +4,13 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
-
 import '../../core/theme.dart';
 import '../../models/album_model.dart';
 import '../../providers/gallery_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
+import '../../widgets/media_source_sheet.dart';
 
 class AlbumScreen extends ConsumerStatefulWidget {
   const AlbumScreen({super.key, required this.albumId});
@@ -49,15 +48,44 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     });
   }
 
-  Future<void> _upload({required bool isVideo}) async {
+  Future<void> _deleteAlbum() async {
+    final album = _album;
+    if (album == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this album?'),
+        content: Text('${album.name} and its photos will be removed.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      await ref.read(firestoreServiceProvider).deleteAlbum(album);
+      if (mounted) context.go('/gallery');
+    } catch (err) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  Future<void> _upload(MediaChoice choice) async {
     final album = _album;
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (album == null || profile == null) return;
 
-    final picker = ImagePicker();
-    final picked = isVideo
-        ? await picker.pickVideo(source: ImageSource.gallery)
-        : await picker.pickImage(source: ImageSource.gallery);
+    final picked = await pickFromChoice(
+      choice,
+      maxVideo: const Duration(minutes: 2),
+    );
     if (picked == null) return;
 
     setState(() => _uploading = true);
@@ -65,14 +93,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
       final url = await ref.read(storageServiceProvider).uploadGalleryMedia(
             groupId: album.groupId,
             albumId: album.id,
-            file: File(picked.path),
-            extension: isVideo ? 'mp4' : 'jpg',
+            file: File(picked.file.path),
+            extension: picked.extension,
           );
       await ref.read(firestoreServiceProvider).addAlbumMedia(
             album: album,
             user: profile,
             url: url,
-            type: isVideo ? 'video' : 'photo',
+            type: picked.isVideo ? 'video' : 'photo',
             caption: _captionController.text,
           );
       _captionController.clear();
@@ -87,6 +115,19 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     }
   }
 
+  Widget _mediaButton(String label, IconData icon, MediaChoice choice, {bool filled = false}) {
+    final onPressed = _uploading ? null : () => _upload(choice);
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
+      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+    );
+    final child = Text(label, textAlign: TextAlign.center);
+    if (filled) {
+      return ElevatedButton.icon(onPressed: onPressed, icon: Icon(icon), label: child, style: style);
+    }
+    return OutlinedButton.icon(onPressed: onPressed, icon: Icon(icon), label: child, style: style);
+  }
+
   @override
   Widget build(BuildContext context) {
     final mediaAsync = ref.watch(albumMediaProvider(widget.albumId));
@@ -99,6 +140,15 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/gallery'),
         ),
+        actions: [
+          if (_album != null &&
+              _album!.createdByUid == ref.watch(authStateProvider).valueOrNull?.uid)
+            IconButton(
+              tooltip: 'Delete album',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _deleteAlbum(),
+            ),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -115,25 +165,25 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_uploading) ...[
+              const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              const Text('Uploading...'),
+              const SizedBox(height: 8),
+            ],
             Row(
               children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: _uploading ? null : () => _upload(isVideo: false),
-                    icon: const Icon(Icons.photo),
-                    label: Text(_uploading ? 'Uploading...' : 'Photo'),
-                    style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48)),
-                  ),
-                ),
+                Expanded(child: _mediaButton('Take photo', Icons.photo_camera_outlined, MediaChoice.takePhoto, filled: true)),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _uploading ? null : () => _upload(isVideo: true),
-                    icon: const Icon(Icons.videocam),
-                    label: const Text('Video'),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
-                  ),
-                ),
+                Expanded(child: _mediaButton('Photo library', Icons.photo_library_outlined, MediaChoice.photoLibrary)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(child: _mediaButton('Record video', Icons.videocam_outlined, MediaChoice.recordVideo, filled: true)),
+                const SizedBox(width: 12),
+                Expanded(child: _mediaButton('Video library', Icons.video_library_outlined, MediaChoice.videoLibrary)),
               ],
             ),
           ],

@@ -223,6 +223,7 @@ export default function CallsPage() {
   const {
     startCall,
     endCall,
+    switchCamera,
     localStream,
     remoteStream,
     callStatus,
@@ -379,6 +380,7 @@ export default function CallsPage() {
             participantName={activeCall.participantName}
             participantPhotoURL={activeCall.participantPhotoURL}
             onEndCall={handleEndCall}
+            onFlipCamera={() => void switchCamera()}
           />
         )}
 

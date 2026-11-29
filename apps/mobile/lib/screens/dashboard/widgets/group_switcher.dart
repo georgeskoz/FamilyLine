@@ -48,6 +48,16 @@ class GroupSwitcher extends ConsumerWidget {
                       ],
                     ),
                   ),
+                  TextButton(
+                    onPressed: selected == null
+                        ? null
+                        : () => showInviteFamilySheet(
+                              context,
+                              groupName: selected.name,
+                              inviteCode: selected.inviteCode,
+                            ),
+                    child: const Text('Invite'),
+                  ),
                   const Icon(Icons.expand_more),
                 ],
               ),

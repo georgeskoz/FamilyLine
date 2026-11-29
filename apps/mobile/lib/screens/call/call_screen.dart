@@ -383,6 +383,19 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                           ),
                           if (isVideo)
                             _Control(
+                              icon: Icons.cameraswitch,
+                              label: 'Flip',
+                              onTap: () async {
+                                try {
+                                  await webrtc.switchCamera();
+                                } catch (e) {
+                                  // ignore: avoid_print
+                                  print('[CallScreen] flip camera: $e');
+                                }
+                              },
+                            ),
+                          if (isVideo)
+                            _Control(
                               icon: _cameraOn ? Icons.videocam : Icons.videocam_off,
                               label: 'Camera',
                               onTap: () async {

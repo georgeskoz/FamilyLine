@@ -204,7 +204,6 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         messageId: messageId,
         file: file,
         extension: extension,
-        contentType: type == ChatMessageType.photo ? 'image/jpeg' : 'video/mp4',
       );
     }
     final members = ref.read(groupMembersProvider).valueOrNull ?? const [];

@@ -106,6 +106,7 @@ export default function DashboardPage() {
   const {
     startCall,
     endCall,
+    switchCamera,
     localStream,
     remoteStream,
     callStatus,
@@ -264,6 +265,7 @@ export default function DashboardPage() {
       setGroupActionError('');
       setShowCreateGroupModal(false);
       setActiveGroupId(groupRef.id);
+      setShowInviteMemberModal(true);
     } catch (err) {
       console.error('Failed to create family group:', err);
       setGroupActionError(
@@ -448,6 +450,7 @@ export default function DashboardPage() {
             participantName={activeCall.participantName}
             participantPhotoURL={activeCall.participantPhotoURL}
             onEndCall={handleEndCall}
+            onFlipCamera={() => void switchCamera()}
           />
         )}
 
