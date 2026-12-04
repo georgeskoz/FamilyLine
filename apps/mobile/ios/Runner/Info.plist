@@ -22,7 +22,7 @@
 		</dict>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>FamilyLine needs access to your camera so you can make video calls with family members.</string>
+	<string>FamilyLine needs access to your camera so you can take family photos, selfies, and video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>FamilyLine needs access to your microphone so family members can hear you on voice and video calls.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

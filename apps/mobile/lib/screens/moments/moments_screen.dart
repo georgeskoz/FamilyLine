@@ -31,11 +31,28 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
     final user = ref.read(authStateProvider).valueOrNull;
     if (group == null || user == null) return;
 
-    final picked = await pickFromChoice(
-      choice,
-      maxVideo: const Duration(seconds: maxMomentDurationSeconds),
-    );
-    if (picked == null) return;
+    PickedMedia? picked;
+    while (mounted) {
+      try {
+        picked = await pickFromChoice(
+          choice,
+          maxVideo: const Duration(seconds: maxMomentDurationSeconds),
+        );
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not open the camera. $e')),
+          );
+        }
+        return;
+      }
+      if (picked == null) return;
+      if (choice != MediaChoice.takePhoto || picked.bytes == null) break;
+      final keep = await confirmCapturedPhoto(context, picked.bytes!);
+      if (keep == true) break;
+      if (keep == null) return;
+    }
+    if (picked == null || !mounted) return;
 
     setState(() => _uploading = true);
     try {
@@ -57,6 +74,12 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
         createdAt: DateTime.now().millisecondsSinceEpoch,
       );
       await ref.read(firestoreServiceProvider).addMoment(moment);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not save this moment. $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -115,7 +138,17 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                         ),
                       ),
                     ),
-                    if (moments.isEmpty)
+                    if (snap.hasError)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 24, 16, 88),
+                          child: Text(
+                            'Could not load moments. ${snap.error}',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      )
+                    else if (moments.isEmpty)
                       const SliverToBoxAdapter(
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(16, 24, 16, 88),
