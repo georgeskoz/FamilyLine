@@ -438,6 +438,9 @@ export default function CallsPage() {
         </section>
 
         <section className="mb-8">
+          <p className="mb-2 text-center text-sm text-navy/60">
+            FamilyLine calls stay in the app over Wi‑Fi or data. They do not dial the phone network or use minutes.
+          </p>
           <div className="mb-4 min-h-[3rem] rounded-2xl bg-white px-4 py-3 text-center text-2xl font-light tracking-widest text-navy shadow-sm">
             {dialDigits || '\u00A0'}
           </div>

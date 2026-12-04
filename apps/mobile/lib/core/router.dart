@@ -197,7 +197,7 @@ class _NavItem extends StatelessWidget {
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           decoration: BoxDecoration(
-            color: selected ? AppColors.accent : Colors.transparent,
+            color: selected ? AppColors.primary : Colors.transparent,
             borderRadius: BorderRadius.circular(24),
           ),
           child: Column(
@@ -205,7 +205,7 @@ class _NavItem extends StatelessWidget {
             children: [
               Badge(
                 isLabelVisible: badgeCount > 0,
-                backgroundColor: AppColors.primary,
+                backgroundColor: AppColors.accent,
                 label: Text(badgeCount > 9 ? '9+' : '$badgeCount'),
                 child: Icon(
                   icon,

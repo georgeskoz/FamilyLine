@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
@@ -129,7 +128,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         Text(selected == null ? 'People' : 'In ${selected.name}'),
         const SizedBox(height: 4),
         const Text(
-          'These people are saved in the app with your family group.',
+          'Tap call to ring them inside FamilyLine, like WhatsApp. This does not use phone minutes.',
           style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         const SizedBox(height: 8),
@@ -201,7 +200,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           ),
         ),
         title: Text(member.displayName),
-        subtitle: Text(phone.isEmpty ? 'In-app call' : phone),
+        subtitle: Text(
+          phone.isEmpty
+              ? 'FamilyLine internet call'
+              : 'FamilyLine call · $phone',
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -228,8 +231,16 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     return Column(
       children: [
         Text(
-          _number.isEmpty ? 'Enter a number' : _number,
+          _number.isEmpty ? 'Find family by number' : _number,
           style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(24, 4, 24, 8),
+          child: Text(
+            'Calls stay in FamilyLine over Wi‑Fi or data. This will not dial the Phone app or use long-distance minutes.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          ),
         ),
         if (match != null || named.isNotEmpty)
           SizedBox(
@@ -347,22 +358,15 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       await _startMemberCall(match, type);
       return;
     }
-    if (type == CallType.video) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Video calls are for people in your family groups.')),
-      );
-      return;
-    }
-    final digits = _digitsOnly(_number);
-    if (digits.length < 3) return;
-    final uri = Uri(scheme: 'tel', path: digits);
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This phone could not open the dialer.')),
-      );
-    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'FamilyLine only calls people in your family groups, over the internet. '
+          'It will not dial a regular phone number or use minutes.',
+        ),
+      ),
+    );
   }
 
   Future<void> _callBack(CallSessionModel session, List<FamilyMemberModel> contacts) async {
