@@ -149,17 +149,18 @@ class _CreateAnnouncementScreenState
       return;
     }
     if (picked == null || !mounted) return;
-    if (choice == MediaChoice.takePhoto && picked.bytes != null) {
-      final keep = await confirmCapturedPhoto(context, picked.bytes!);
+    final media = picked;
+    if (choice == MediaChoice.takePhoto && media.bytes != null) {
+      final keep = await confirmCapturedPhoto(context, media.bytes!);
       if (keep != true || !mounted) return;
     }
     setState(() {
       _media.add(
         _PendingMedia(
-          file: File(picked.file.path),
+          file: File(media.file.path),
           type: type,
-          extension: picked.extension,
-          bytes: picked.bytes,
+          extension: media.extension,
+          bytes: media.bytes,
         ),
       );
     });
