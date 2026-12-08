@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
@@ -26,7 +25,6 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
   final _search = TextEditingController();
   String _query = '';
   int _tab = 0;
-  String _number = '';
 
   @override
   void dispose() {
@@ -69,8 +67,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               showSelectedIcon: false,
               segments: const [
                 ButtonSegment(value: 0, label: Text('People')),
-                ButtonSegment(value: 1, label: Text('Keypad')),
-                ButtonSegment(value: 2, label: Text('Recent')),
+                ButtonSegment(value: 1, label: Text('Recent')),
               ],
               selected: {_tab},
               onSelectionChanged: (value) => setState(() => _tab = value.first),
@@ -78,11 +75,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: switch (_tab) {
-              1 => _keypad(contacts),
-              2 => _recent(historyAsync, contacts),
-              _ => _people(groups, selected, visible),
-            },
+            child: _tab == 1
+                ? _recent(historyAsync, contacts)
+                : _people(groups, selected, visible),
           ),
         ],
       ),
@@ -129,7 +124,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         Text(selected == null ? 'People' : 'In ${selected.name}'),
         const SizedBox(height: 4),
         const Text(
-          'These people are saved in the app with your family group.',
+          'Tap call to ring them inside FamilyLine, like WhatsApp. This does not use phone minutes.',
           style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
         ),
         const SizedBox(height: 8),
@@ -201,7 +196,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           ),
         ),
         title: Text(member.displayName),
-        subtitle: Text(phone.isEmpty ? 'In-app call' : phone),
+        subtitle: Text(
+          phone.isEmpty
+              ? 'Internet call · no minutes'
+              : 'Internet call · $phone',
+        ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -221,90 +220,12 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     );
   }
 
-  Widget _keypad(List<FamilyMemberModel> contacts) {
-    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
-    final match = _matchMember(contacts, _number);
-    final named = _query.isEmpty ? <FamilyMemberModel>[] : _filterPeople(contacts);
-    return Column(
-      children: [
-        Text(
-          _number.isEmpty ? 'Enter a number' : _number,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        if (match != null || named.isNotEmpty)
-          SizedBox(
-            height: 72,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: [
-                if (match != null) _matchChip(match),
-                for (final member in named.where((m) => m.uid != match?.uid)) _matchChip(member),
-              ],
-            ),
-          ),
-        Expanded(
-          child: GridView.count(
-            crossAxisCount: 3,
-            childAspectRatio: 1.7,
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            children: [
-              for (final key in keys)
-                TextButton(
-                  onPressed: () => setState(() => _number += key),
-                  child: Text(key, style: const TextStyle(fontSize: 28)),
-                ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              IconButton(
-                tooltip: 'Delete',
-                onPressed: _number.isEmpty
-                    ? null
-                    : () => setState(() => _number = _number.substring(0, _number.length - 1)),
-                icon: const Icon(Icons.backspace_outlined),
-              ),
-              FloatingActionButton(
-                heroTag: 'dial-voice',
-                backgroundColor: AppColors.voiceCall,
-                onPressed: _number.isEmpty ? null : () => _dial(contacts, CallType.voice),
-                child: const Icon(Icons.phone, color: Colors.white),
-              ),
-              FloatingActionButton(
-                heroTag: 'dial-video',
-                backgroundColor: AppColors.videoCall,
-                onPressed: _number.isEmpty ? null : () => _dial(contacts, CallType.video),
-                child: const Icon(Icons.videocam, color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _matchChip(FamilyMemberModel member) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: ActionChip(
-        avatar: const Icon(Icons.person, size: 18),
-        label: Text(member.displayName),
-        onPressed: () => _startMemberCall(member, CallType.voice),
-      ),
-    );
-  }
-
   Widget _recent(AsyncValue<List<CallSessionModel>> historyAsync, List<FamilyMemberModel> contacts) {
     return historyAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => const Padding(
         padding: EdgeInsets.all(24),
-        child: Text('Recent calls are still loading. You can call from People or the keypad.'),
+        child: Text('Recent calls are still loading. You can call someone from People.'),
       ),
       data: (calls) {
         final filtered = _query.isEmpty
@@ -341,30 +262,6 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     );
   }
 
-  Future<void> _dial(List<FamilyMemberModel> contacts, CallType type) async {
-    final match = _matchMember(contacts, _number);
-    if (match != null) {
-      await _startMemberCall(match, type);
-      return;
-    }
-    if (type == CallType.video) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Video calls are for people in your family groups.')),
-      );
-      return;
-    }
-    final digits = _digitsOnly(_number);
-    if (digits.length < 3) return;
-    final uri = Uri(scheme: 'tel', path: digits);
-    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('This phone could not open the dialer.')),
-      );
-    }
-  }
-
   Future<void> _callBack(CallSessionModel session, List<FamilyMemberModel> contacts) async {
     FamilyMemberModel? member;
     for (final contact in contacts) {
@@ -397,19 +294,6 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
 }
 
 String _digitsOnly(String value) => value.replaceAll(RegExp(r'\D'), '');
-
-FamilyMemberModel? _matchMember(List<FamilyMemberModel> members, String number) {
-  final digits = _digitsOnly(number);
-  if (digits.length < 7) return null;
-  final tail = digits.length > 10 ? digits.substring(digits.length - 10) : digits;
-  for (final member in members) {
-    final phone = _digitsOnly(member.phone ?? '');
-    if (phone.isEmpty) continue;
-    final phoneTail = phone.length > 10 ? phone.substring(phone.length - 10) : phone;
-    if (phoneTail == tail) return member;
-  }
-  return null;
-}
 
 class _CallEntry {
   _CallEntry({required this.sessions, required this.isFamilyQueue});

@@ -53,21 +53,6 @@ type HistoryEntry =
       callerName: string;
     };
 
-const DIAL_KEYS = [
-  ['1', ''],
-  ['2', 'ABC'],
-  ['3', 'DEF'],
-  ['4', 'GHI'],
-  ['5', 'JKL'],
-  ['6', 'MNO'],
-  ['7', 'PQRS'],
-  ['8', 'TUV'],
-  ['9', 'WXYZ'],
-  ['*', ''],
-  ['0', '+'],
-  ['#', ''],
-];
-
 function pinnedKey(uid: string) {
   return `familyline_pinned_${uid}`;
 }
@@ -210,7 +195,6 @@ export default function CallsPage() {
   const { members } = useFamilyMembers(activeGroupId);
   const [calls, setCalls] = useState<CallSession[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dialDigits, setDialDigits] = useState('');
   const [pinnedIds, setPinnedIds] = useState<string[]>([]);
   const [activeCall, setActiveCall] = useState<{
     callId: string;
@@ -437,37 +421,9 @@ export default function CallsPage() {
           </div>
         </section>
 
-        <section className="mb-8">
-          <div className="mb-4 min-h-[3rem] rounded-2xl bg-white px-4 py-3 text-center text-2xl font-light tracking-widest text-navy shadow-sm">
-            {dialDigits || '\u00A0'}
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            {DIAL_KEYS.map(([digit, letters]) => (
-              <button
-                key={digit}
-                type="button"
-                onClick={() => setDialDigits((d) => (d.length < 15 ? d + digit : d))}
-                className="flex min-h-[4rem] flex-col items-center justify-center rounded-2xl bg-white shadow-sm transition active:bg-surface"
-              >
-                <span className="text-2xl font-semibold text-navy">{digit}</span>
-                {letters && (
-                  <span className="text-[10px] font-bold tracking-wider text-navy/40">
-                    {letters}
-                  </span>
-                )}
-              </button>
-            ))}
-          </div>
-          {dialDigits && (
-            <button
-              type="button"
-              onClick={() => setDialDigits('')}
-              className="mt-3 w-full text-center text-sm text-brand"
-            >
-              Clear
-            </button>
-          )}
-        </section>
+        <p className="mb-4 text-sm text-navy/60">
+          Tap a family member to start an internet call in FamilyLine, like WhatsApp. This does not use phone minutes.
+        </p>
 
         <h2 className="mb-3 text-lg font-bold text-navy">Recent Calls</h2>
 

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,11 +18,13 @@ class _PendingMedia {
     required this.file,
     required this.type,
     required this.extension,
+    this.bytes,
   });
 
   final File file;
   final AnnouncementMediaType type;
   final String extension;
+  final Uint8List? bytes;
 }
 
 class CreateAnnouncementScreen extends ConsumerStatefulWidget {
@@ -135,14 +138,28 @@ class _CreateAnnouncementScreenState
     }
 
     final choice = await showMediaSourceSheet(context, videos: false);
-    final picked = await pickFromChoice(choice);
+    final PickedMedia? picked;
+    try {
+      picked = await pickFromChoice(choice);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open the camera. $e')),
+      );
+      return;
+    }
     if (picked == null || !mounted) return;
+    if (choice == MediaChoice.takePhoto && picked.bytes != null) {
+      final keep = await confirmCapturedPhoto(context, picked.bytes!);
+      if (keep != true || !mounted) return;
+    }
     setState(() {
       _media.add(
         _PendingMedia(
           file: File(picked.file.path),
           type: type,
           extension: picked.extension,
+          bytes: picked.bytes,
         ),
       );
     });
@@ -565,12 +582,19 @@ class _CreateAnnouncementScreenState
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(8),
-                        child: Image.file(
-                          item.file,
-                          width: 88,
-                          height: 88,
-                          fit: BoxFit.cover,
-                        ),
+                        child: item.bytes != null
+                            ? Image.memory(
+                                item.bytes!,
+                                width: 88,
+                                height: 88,
+                                fit: BoxFit.cover,
+                              )
+                            : Image.file(
+                                item.file,
+                                width: 88,
+                                height: 88,
+                                fit: BoxFit.cover,
+                              ),
                       ),
                       Positioned(
                         right: 0,
