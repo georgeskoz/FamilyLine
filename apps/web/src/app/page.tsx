@@ -23,16 +23,8 @@ import {
   updateCallSession,
   CALL_RING_TIMEOUT_MS,
   findGroupByInviteCode,
-  syncInviteCodeIndex,
 } from '@familyline/shared';
-import {
-  collection,
-  doc,
-  setDoc,
-  writeBatch,
-  getDoc,
-  onSnapshot,
-} from 'firebase/firestore';
+import { collection, doc, setDoc, writeBatch, getDoc, onSnapshot } from 'firebase/firestore';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { GroupSwitcher } from '@/components/GroupSwitcher';
@@ -53,10 +45,11 @@ import { useAuthContext } from '@/components/AuthProvider';
 export default function DashboardPage() {
   const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
   const authReady = !authLoading && !!firebaseUser;
-  const { groups, loading: groupsLoading, error: groupsError } = useFamilyGroups(
-    firebaseUser?.uid,
-    authReady
-  );
+  const {
+    groups,
+    loading: groupsLoading,
+    error: groupsError,
+  } = useFamilyGroups(firebaseUser?.uid, authReady);
   const [activeGroupId, setActiveGroupId] = useState('');
   const { members, loading: membersLoading } = useFamilyMembers(activeGroupId);
   const [newGroupName, setNewGroupName] = useState('');
@@ -103,14 +96,7 @@ export default function DashboardPage() {
     }
   }, [groups, activeGroupId]);
 
-  const {
-    startCall,
-    endCall,
-    switchCamera,
-    localStream,
-    remoteStream,
-    callStatus,
-  } = useWebRTC({
+  const { startCall, endCall, switchCamera, localStream, remoteStream, callStatus } = useWebRTC({
     callId: activeCall?.callId ?? '',
     uid: firebaseUser?.uid ?? '',
     isInitiator: activeCall?.isInitiator ?? false,
@@ -253,14 +239,14 @@ export default function DashboardPage() {
         role: 'admin',
         joinedAt: now,
       });
+      batch.set(doc(getDb(), 'inviteCodeIndex', inviteCode), {
+        groupId: groupRef.id,
+        groupName: name,
+        adminUid: firebaseUser.uid,
+        createdAt: now,
+      });
 
       await batch.commit();
-      await syncInviteCodeIndex({
-        id: groupRef.id,
-        name,
-        inviteCode,
-        adminUid: firebaseUser.uid,
-      });
       setNewGroupName('');
       setGroupActionError('');
       setShowCreateGroupModal(false);
@@ -287,7 +273,12 @@ export default function DashboardPage() {
   const openJoinGroupModal = (prefillCode = '') => {
     resetJoinFlow();
     if (prefillCode) {
-      setJoinModalCode(prefillCode.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6));
+      setJoinModalCode(
+        prefillCode
+          .replace(/[^A-Z0-9]/gi, '')
+          .toUpperCase()
+          .slice(0, 6)
+      );
     }
     setShowJoinGroupModal(true);
   };
@@ -295,7 +286,10 @@ export default function DashboardPage() {
   const validateJoinCode = async (code: string) => {
     if (!firebaseUser) return;
 
-    const normalized = code.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6);
+    const normalized = code
+      .replace(/[^A-Z0-9]/gi, '')
+      .toUpperCase()
+      .slice(0, 6);
     if (normalized.length !== 6) {
       setGroupActionError('Invalid code');
       return;
@@ -395,9 +389,7 @@ export default function DashboardPage() {
         setJoinCode('');
         setShowJoinGroupModal(false);
         resetJoinFlow();
-        setSuccessToast(
-          `Request sent! An admin will review your request to join ${groupName}.`
-        );
+        setSuccessToast(`Request sent! An admin will review your request to join ${groupName}.`);
         return;
       }
 
@@ -542,7 +534,10 @@ export default function DashboardPage() {
                 value={joinCode}
                 onChange={(e) => {
                   setJoinCode(
-                    e.target.value.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6)
+                    e.target.value
+                      .replace(/[^A-Z0-9]/gi, '')
+                      .toUpperCase()
+                      .slice(0, 6)
                   );
                   if (groupActionError) setGroupActionError('');
                 }}

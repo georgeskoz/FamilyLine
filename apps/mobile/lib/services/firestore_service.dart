@@ -186,30 +186,40 @@ class FirestoreService {
     final normalized = normalizeInviteCode(code);
     if (normalized.length != 6) return null;
 
-    final indexSnap = await _inviteIndex.doc(normalized).get();
-    if (indexSnap.exists) {
-      final data = indexSnap.data()!;
-      return InviteLookup(
-        groupId: data['groupId'] as String? ?? '',
-        groupName: data['groupName'] as String? ?? 'this family',
+    try {
+      final indexSnap = await _inviteIndex.doc(normalized).get();
+      if (indexSnap.exists) {
+        final data = indexSnap.data()!;
+        return InviteLookup(
+          groupId: data['groupId'] as String? ?? '',
+          groupName: data['groupName'] as String? ?? 'this family',
+          adminUid: data['adminUid'] as String? ?? '',
+          inviteCode: normalized,
+        );
+      }
+    } on FirebaseException catch (err) {
+      if (err.code != 'permission-denied') rethrow;
+    }
+
+    try {
+      final legacy =
+          await _groups.where('inviteCode', isEqualTo: normalized).limit(1).get();
+      if (legacy.docs.isEmpty) return null;
+
+      final doc = legacy.docs.first;
+      final data = doc.data();
+      final lookup = InviteLookup(
+        groupId: doc.id,
+        groupName: data['name'] as String? ?? 'this family',
         adminUid: data['adminUid'] as String? ?? '',
         inviteCode: normalized,
       );
+      await syncInviteCodeIndex(lookup);
+      return lookup;
+    } on FirebaseException catch (err) {
+      if (err.code == 'permission-denied') return null;
+      rethrow;
     }
-
-    final legacy = await _groups.where('inviteCode', isEqualTo: normalized).limit(1).get();
-    if (legacy.docs.isEmpty) return null;
-
-    final doc = legacy.docs.first;
-    final data = doc.data();
-    final lookup = InviteLookup(
-      groupId: doc.id,
-      groupName: data['name'] as String? ?? 'this family',
-      adminUid: data['adminUid'] as String? ?? '',
-      inviteCode: normalized,
-    );
-    await syncInviteCodeIndex(lookup);
-    return lookup;
   }
 
   Future<void> syncInviteCodeIndex(InviteLookup lookup) async {
