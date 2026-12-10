@@ -13,6 +13,7 @@ interface CallOverlayProps {
   participantName: string;
   participantPhotoURL?: string;
   familyCallBanner?: string;
+  isCallee?: boolean;
   onEndCall: () => void;
   onFlipCamera?: () => void;
 }
@@ -25,6 +26,7 @@ export function CallOverlay({
   participantName,
   participantPhotoURL,
   familyCallBanner,
+  isCallee = false,
   onEndCall,
   onFlipCamera,
 }: CallOverlayProps) {
@@ -65,7 +67,9 @@ export function CallOverlay({
 
   const statusLabel =
     callStatus === 'ringing'
-      ? 'Calling...'
+      ? isCallee
+        ? 'Connecting...'
+        : 'Calling...'
       : callStatus === 'active'
         ? 'Connected'
         : 'Call ended';

@@ -9,6 +9,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../core/constants.dart';
 import '../models/call_session_model.dart';
 import 'call_permissions.dart';
+import 'call_signaling.dart';
 
 enum WebRtcCallStatus { idle, connecting, ringing, active, ended, failed }
 
@@ -23,8 +24,13 @@ class WebRtcService {
   final _remoteStreamController = StreamController<MediaStream?>.broadcast();
   final _statusController = StreamController<WebRtcCallStatus>.broadcast();
   final List<StreamSubscription<DatabaseEvent>> _rtdbSubscriptions = [];
+  final Set<String> _appliedCandidateKeys = {};
+  final List<RTCIceCandidate> _pendingRemoteCandidates = [];
   bool _pluginReady = false;
+  bool _remoteDescriptionSet = false;
+  bool _answerApplied = false;
   String? _lastError;
+  String? _activeCallId;
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
@@ -32,6 +38,8 @@ class WebRtcService {
   MediaStream? get localStream => _localStream;
   MediaStream? get remoteStreamValue => _remoteStream;
   String? get lastError => _lastError;
+  String? get activeCallId => _activeCallId;
+  bool get hasPeer => _peerConnection != null;
 
   String _callPath(String callId) => 'calls/$callId';
 
@@ -72,6 +80,14 @@ class WebRtcService {
     _pluginReady = true;
   }
 
+  Future<void> _configureAudioSession() async {
+    try {
+      await Helper.setSpeakerphoneOn(true);
+    } catch (e) {
+      _log('setSpeakerphoneOn non-fatal', e);
+    }
+  }
+
   Future<MediaStream> _getUserMedia(CallType type) async {
     return _step('getUserMedia(${type.name})', () async {
       final constraints = <String, dynamic>{
@@ -94,26 +110,6 @@ class WebRtcService {
     });
   }
 
-  Map<String, dynamic>? _decodeSignalPayload(Object? value) {
-    if (value == null) return null;
-    try {
-      if (value is String) {
-        if (value.isEmpty) return null;
-        final decoded = jsonDecode(value);
-        if (decoded is Map) {
-          return Map<String, dynamic>.from(decoded);
-        }
-        return null;
-      }
-      if (value is Map) {
-        return Map<String, dynamic>.from(value);
-      }
-    } catch (e) {
-      _log('RTDB decode failed', e);
-    }
-    return null;
-  }
-
   /// Caller path: permissions must already be granted by the UI.
   Future<void> startCall({
     required String callId,
@@ -133,14 +129,19 @@ class WebRtcService {
         throw StateError('Call connection was not created.');
       }
 
-      final offer = await _step('createOffer', () => pc.createOffer());
-      await _step('setLocalDescription(offer)', () => pc.setLocalDescription(offer));
-      await _step('write offer to RTDB', () => _writeSignal('${_callPath(callId)}/offer', {
-            'type': offer.type,
-            'sdp': offer.sdp,
-          }));
       _listenForAnswer(callId);
       _listenForRemoteCandidates(callId, uid);
+
+      final offer = await _step('createOffer', () => pc.createOffer());
+      await _step('setLocalDescription(offer)', () => pc.setLocalDescription(offer));
+      await _step(
+        'write offer to RTDB',
+        () => _writeSignal('${_callPath(callId)}/offer', {
+          'type': offer.type,
+          'sdp': offer.sdp,
+        }),
+      );
+      _activeCallId = callId;
       _statusController.add(WebRtcCallStatus.ringing);
       _log('startCall complete');
     } catch (e, stack) {
@@ -172,13 +173,14 @@ class WebRtcService {
         throw StateError('Call connection was not created.');
       }
 
+      // Listen for caller ICE before the offer arrives so early candidates
+      // are buffered instead of dropped.
+      _listenForRemoteCandidates(callId, uid);
+
       final offerSnap = await _step(
-        'read offer from RTDB',
-        () => _readSignal('${_callPath(callId)}/offer'),
+        'wait for offer from RTDB',
+        () => _waitForSignal('${_callPath(callId)}/offer'),
       );
-      if (offerSnap == null) {
-        throw StateError('Call offer is no longer available.');
-      }
       final sdp = offerSnap['sdp'] as String?;
       final type = offerSnap['type'] as String?;
       if (sdp == null || type == null) {
@@ -187,19 +189,21 @@ class WebRtcService {
 
       await _step(
         'setRemoteDescription(offer)',
-        () => pc.setRemoteDescription(RTCSessionDescription(sdp, type)),
+        () => _setRemoteDescription(RTCSessionDescription(sdp, type)),
       );
       final answer = await _step('createAnswer', () => pc.createAnswer());
       await _step(
         'setLocalDescription(answer)',
         () => pc.setLocalDescription(answer),
       );
-      await _step('write answer to RTDB', () => _writeSignal('${_callPath(callId)}/answer', {
-            'type': answer.type,
-            'sdp': answer.sdp,
-          }));
-      _listenForRemoteCandidates(callId, uid);
-      _statusController.add(WebRtcCallStatus.ringing);
+      await _step(
+        'write answer to RTDB',
+        () => _writeSignal('${_callPath(callId)}/answer', {
+          'type': answer.type,
+          'sdp': answer.sdp,
+        }),
+      );
+      _activeCallId = callId;
       _log('answerCall complete');
     } catch (e, stack) {
       _lastError = e.toString();
@@ -250,11 +254,13 @@ class WebRtcService {
     }
 
     _localStream = await _getUserMedia(callType);
+    await _configureAudioSession();
 
     _peerConnection = await _step('createPeerConnection', () async {
       return createPeerConnection({
         'iceServers': stunServers,
         'sdpSemantics': 'unified-plan',
+        'iceCandidatePoolSize': 10,
       });
     });
 
@@ -273,11 +279,12 @@ class WebRtcService {
 
     pc.onIceCandidate = (candidate) {
       try {
-        if (candidate.candidate == null) return;
+        final value = candidate.candidate;
+        if (value == null || value.isEmpty) return;
         unawaited(_writeSignal(
           '${_callPath(callId)}/candidates/$uid',
           {
-            'candidate': candidate.candidate,
+            'candidate': value,
             'sdpMid': candidate.sdpMid,
             'sdpMLineIndex': candidate.sdpMLineIndex,
           },
@@ -307,13 +314,27 @@ class WebRtcService {
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
           _statusController.add(WebRtcCallStatus.active);
         }
-        if (state == RTCPeerConnectionState.RTCPeerConnectionStateDisconnected ||
-            state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
             state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
           _statusController.add(WebRtcCallStatus.ended);
         }
       } catch (e) {
         _log('onConnectionState handler', e);
+      }
+    };
+
+    pc.onIceConnectionState = (state) {
+      try {
+        _log('onIceConnectionState', state);
+        if (state == RTCIceConnectionState.RTCIceConnectionStateConnected ||
+            state == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
+          _statusController.add(WebRtcCallStatus.active);
+        }
+        if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
+          _statusController.add(WebRtcCallStatus.failed);
+        }
+      } catch (e) {
+        _log('onIceConnectionState handler', e);
       }
     };
   }
@@ -336,10 +357,85 @@ class WebRtcService {
     try {
       final snap = await _rtdb.ref(path).get();
       if (!snap.exists || snap.value == null) return null;
-      return _decodeSignalPayload(snap.value);
+      return decodeCallSignalPayload(snap.value);
     } catch (e) {
       _log('RTDB read $path', e);
       return null;
+    }
+  }
+
+  Future<Map<String, dynamic>> _waitForSignal(String path) async {
+    final existing = await _readSignal(path);
+    if (existing != null) return existing;
+
+    final completer = Completer<Map<String, dynamic>>();
+    late final StreamSubscription<DatabaseEvent> sub;
+    sub = _rtdb.ref(path).onValue.listen(
+      (event) {
+        if (completer.isCompleted) return;
+        final data = decodeCallSignalPayload(event.snapshot.value);
+        if (data == null) return;
+        completer.complete(data);
+      },
+      onError: (Object e) {
+        if (!completer.isCompleted) {
+          completer.completeError(e);
+        }
+      },
+    );
+    _rtdbSubscriptions.add(sub);
+
+    try {
+      return await completer.future.timeout(
+        const Duration(seconds: 25),
+        onTimeout: () => throw StateError('Call offer is no longer available.'),
+      );
+    } finally {
+      await sub.cancel();
+      _rtdbSubscriptions.remove(sub);
+    }
+  }
+
+  Future<void> _setRemoteDescription(RTCSessionDescription description) async {
+    final pc = _peerConnection;
+    if (pc == null) return;
+    await pc.setRemoteDescription(description);
+    _remoteDescriptionSet = true;
+    if (description.type == 'answer') {
+      _answerApplied = true;
+    }
+    await _flushPendingRemoteCandidates();
+  }
+
+  Future<void> _flushPendingRemoteCandidates() async {
+    final pc = _peerConnection;
+    if (pc == null || !_remoteDescriptionSet) return;
+    final pending = List<RTCIceCandidate>.from(_pendingRemoteCandidates);
+    _pendingRemoteCandidates.clear();
+    for (final candidate in pending) {
+      try {
+        await pc.addCandidate(candidate);
+      } catch (e) {
+        _log('flush remote candidate', e);
+      }
+    }
+  }
+
+  Future<void> _addRemoteIce(IceCandidatePayload ice) async {
+    final candidate = RTCIceCandidate(
+      ice.candidate,
+      ice.sdpMid,
+      ice.sdpMLineIndex,
+    );
+    if (!_remoteDescriptionSet || _peerConnection == null) {
+      _pendingRemoteCandidates.add(candidate);
+      _log('buffered remote ICE', _pendingRemoteCandidates.length);
+      return;
+    }
+    try {
+      await _peerConnection!.addCandidate(candidate);
+    } catch (e) {
+      _log('add remote ICE', e);
     }
   }
 
@@ -348,14 +444,15 @@ class WebRtcService {
       final sub = _rtdb.ref('${_callPath(callId)}/answer').onValue.listen(
         (event) async {
           try {
+            if (_answerApplied || _remoteDescriptionSet) return;
             final pc = _peerConnection;
             if (event.snapshot.value == null || pc == null) return;
-            final answerData = _decodeSignalPayload(event.snapshot.value);
+            final answerData = decodeCallSignalPayload(event.snapshot.value);
             if (answerData == null) return;
             final sdp = answerData['sdp'] as String?;
             final type = answerData['type'] as String?;
             if (sdp == null || type == null) return;
-            await pc.setRemoteDescription(RTCSessionDescription(sdp, type));
+            await _setRemoteDescription(RTCSessionDescription(sdp, type));
             _log('remote answer applied');
           } catch (e) {
             _log('RTDB answer handler', e);
@@ -371,37 +468,29 @@ class WebRtcService {
 
   void _listenForRemoteCandidates(String callId, String localUid) {
     try {
-      final sub = _rtdb.ref('${_callPath(callId)}/candidates').onChildAdded.listen(
-        (uidEvent) {
+      final sub = _rtdb.ref('${_callPath(callId)}/candidates').onValue.listen(
+        (event) async {
           try {
-            final remoteUid = uidEvent.snapshot.key;
-            if (remoteUid == null || remoteUid == localUid) return;
-
-            final childSub = uidEvent.snapshot.ref.onChildAdded.listen(
-              (candEvent) async {
-                try {
-                  final pc = _peerConnection;
-                  if (pc == null) return;
-                  final data = _decodeSignalPayload(candEvent.snapshot.value);
-                  if (data == null) return;
-                  final candidate = data['candidate'] as String?;
-                  if (candidate == null || candidate.isEmpty) return;
-                  await pc.addCandidate(
-                    RTCIceCandidate(
-                      candidate,
-                      data['sdpMid'] as String?,
-                      (data['sdpMLineIndex'] as num?)?.toInt(),
-                    ),
-                  );
-                } catch (e) {
-                  _log('RTDB remote candidate', e);
-                }
-              },
-              onError: (Object e) => _log('RTDB candidate child', e),
-            );
-            _rtdbSubscriptions.add(childSub);
+            final value = event.snapshot.value;
+            if (value is! Map) return;
+            for (final uidEntry in value.entries) {
+              final remoteUid = uidEntry.key?.toString();
+              if (remoteUid == null || remoteUid == localUid) continue;
+              final candidates = uidEntry.value;
+              if (candidates is! Map) continue;
+              for (final candEntry in candidates.entries) {
+                final key = '$remoteUid/${candEntry.key}';
+                if (_appliedCandidateKeys.contains(key)) continue;
+                final data = decodeCallSignalPayload(candEntry.value);
+                if (data == null) continue;
+                final ice = iceCandidateFromSignal(data);
+                if (ice == null) continue;
+                _appliedCandidateKeys.add(key);
+                await _addRemoteIce(ice);
+              }
+            }
           } catch (e) {
-            _log('RTDB candidate uid', e);
+            _log('RTDB candidates tree', e);
           }
         },
         onError: (Object e) => _log('RTDB candidates listen', e),
@@ -442,6 +531,14 @@ class WebRtcService {
     }
   }
 
+  Future<void> setSpeakerphone(bool enabled) async {
+    try {
+      await Helper.setSpeakerphoneOn(enabled);
+    } catch (e) {
+      _log('setSpeakerphone', e);
+    }
+  }
+
   Future<void> _cleanupLocalMedia() async {
     try {
       await _cancelRtdbSubscriptions();
@@ -461,6 +558,11 @@ class WebRtcService {
     _localStream = null;
     _remoteStream = null;
     _peerConnection = null;
+    _activeCallId = null;
+    _remoteDescriptionSet = false;
+    _answerApplied = false;
+    _appliedCandidateKeys.clear();
+    _pendingRemoteCandidates.clear();
   }
 
   Future<void> _cancelRtdbSubscriptions() async {

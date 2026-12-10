@@ -36,7 +36,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   bool _cameraOn = true;
   bool _speaker = true;
   bool _connecting = true;
-  String _statusLabel = 'Calling…';
+  String _statusLabel = 'Connecting…';
   Timer? _durationTimer;
   int _elapsed = 0;
   Offset _localOffset = const Offset(16, 80);
@@ -47,7 +47,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   void initState() {
     super.initState();
-    // Show Calling UI immediately; only then attempt WebRTC.
+    _statusLabel = widget.isCaller ? 'Calling…' : 'Connecting…';
+    // Show Calling/Connecting UI immediately; only then attempt WebRTC.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_bootstrapCall());
     });
@@ -198,7 +199,19 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     });
 
     try {
-      if (widget.isCaller) {
+      final alreadyLive =
+          webrtc.activeCallId == widget.callId && webrtc.hasPeer;
+      if (alreadyLive) {
+        // ignore: avoid_print
+        print('[CallScreen] reusing live WebRTC peer');
+        if (webrtc.remoteStreamValue != null && mounted) {
+          _remoteRenderer.srcObject = webrtc.remoteStreamValue;
+          setState(() {
+            _connecting = false;
+            _statusLabel = 'Connected';
+          });
+        }
+      } else if (widget.isCaller) {
         // ignore: avoid_print
         print('[CallScreen] starting WebRTC as caller');
         await webrtc.startCall(
@@ -294,6 +307,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         final displayName = widget.isCaller
             ? (call?.receiverName ?? 'Family member')
             : (call?.callerName ?? 'Family member');
+        final answered = call?.status == CallSessionStatus.active;
+        final statusText = _connecting && answered && widget.isCaller
+            ? 'Connecting…'
+            : _statusLabel;
 
         return Scaffold(
           backgroundColor: Colors.black,
@@ -326,7 +343,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _statusLabel,
+                        statusText,
                         style: const TextStyle(color: Colors.white70, fontSize: 16),
                       ),
                       if (_connecting) ...[
@@ -359,7 +376,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   children: [
                     const SizedBox(height: 8),
                     Text(
-                      _connecting ? _statusLabel : formatDuration(_elapsed),
+                      _connecting ? statusText : formatDuration(_elapsed),
                       style: const TextStyle(color: Colors.white70, fontSize: 16),
                     ),
                     const Spacer(),
@@ -411,7 +428,15 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                           _Control(
                             icon: _speaker ? Icons.volume_up : Icons.volume_off,
                             label: 'Speaker',
-                            onTap: () => setState(() => _speaker = !_speaker),
+                            onTap: () async {
+                              try {
+                                setState(() => _speaker = !_speaker);
+                                await webrtc.setSpeakerphone(_speaker);
+                              } catch (e) {
+                                // ignore: avoid_print
+                                print('[CallScreen] speaker: $e');
+                              }
+                            },
                           ),
                           _Control(
                             icon: Icons.call_end,

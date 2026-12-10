@@ -4,7 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'models/call_session_model.dart';
 import 'models/doorbell_event_model.dart';
+import 'providers/call_provider.dart';
 import 'providers/doorbell_provider.dart';
 import 'services/auth_service.dart';
 import 'services/notification_service.dart';
@@ -18,6 +20,8 @@ class FamilyLineApp extends ConsumerStatefulWidget {
 
 class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
+  ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
+  String? _presentedIncomingCallId;
 
   @override
   void initState() {
@@ -33,13 +37,48 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
         },
         fireImmediately: true,
       );
+      _incomingCallSub = ref.listenManual(
+        incomingCallsProvider,
+        (previous, next) {
+          final calls = next.valueOrNull;
+          if (calls == null || calls.isEmpty) {
+            _presentedIncomingCallId = null;
+            ref.read(notificationServiceProvider).cancelIncomingCallAlert();
+            return;
+          }
+          _alertIncomingCall(calls.first);
+        },
+        fireImmediately: true,
+      );
     });
   }
 
   @override
   void dispose() {
     _doorbellSub?.close();
+    _incomingCallSub?.close();
     super.dispose();
+  }
+
+  Future<void> _alertIncomingCall(CallSessionModel call) async {
+    if (_presentedIncomingCallId == call.id) return;
+    _presentedIncomingCallId = call.id;
+
+    final router = ref.read(routerProvider);
+    final path = router.routerDelegate.currentConfiguration.uri.path;
+    if (path == '/incoming/${call.id}' || path == '/call/${call.id}') return;
+
+    final enabled =
+        ref.read(currentUserProfileProvider).valueOrNull?.notificationsEnabled ??
+            true;
+    if (enabled) {
+      await ref.read(notificationServiceProvider).showIncomingCallAlert(
+            title: 'Incoming call',
+            body: '${call.callerName} is calling you on FamilyLine',
+          );
+    }
+
+    router.push('/incoming/${call.id}');
   }
 
   @override

@@ -9,6 +9,7 @@ import {
 export const STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
 ];
 
 export const MAX_MOMENT_DURATION_SECONDS = 30;
@@ -84,7 +85,8 @@ export const DEFAULT_NOTIFICATION_TEMPLATES = {
   connectRequest: '{fromGroupName} wants to connect families with {toGroupName}.',
   doorbell: '{ringerName} rang the doorbell in {groupName}.',
   welcomeEmail: 'Welcome to FamilyLine! We are glad to have you join our family community.',
-  inviteEmail: 'You have been invited to join {groupName} on FamilyLine. Use invite code {inviteCode} to get started.',
+  inviteEmail:
+    'You have been invited to join {groupName} on FamilyLine. Use invite code {inviteCode} to get started.',
 };
 
 export function generateInviteCode(): string {

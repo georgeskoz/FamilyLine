@@ -4,8 +4,13 @@ import '../models/family_member_model.dart';
 import '../models/user_model.dart';
 
 const stunServers = [
-  {'urls': 'stun:stun.l.google.com:19302'},
-  {'urls': 'stun:stun1.l.google.com:19302'},
+  {
+    'urls': [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302',
+      'stun:stun2.l.google.com:19302',
+    ],
+  },
 ];
 
 const maxMomentDurationSeconds = 30;

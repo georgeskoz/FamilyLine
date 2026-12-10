@@ -6,6 +6,7 @@ import { ref, set, onValue, push, remove, update } from 'firebase/database';
 import { getRtdb } from './firebaseConfig';
 import { STUN_SERVERS } from './constants';
 import { CallStatus, CallType } from './types';
+import { decodeCallSignal, flattenIceCandidate, toSimplePeerIceSignal } from './callSignaling';
 
 export interface UseWebRTCOptions {
   callId: string;
@@ -25,6 +26,27 @@ export interface UseWebRTCReturn {
   error: string | null;
 }
 
+type SimplePeerSignal = Parameters<Peer.Instance['signal']>[0];
+
+function applySignal(peer: Peer.Instance, raw: unknown): boolean {
+  const data = decodeCallSignal(raw);
+  if (!data || peer.destroyed) return false;
+  try {
+    if (data.type === 'offer' || data.type === 'answer') {
+      peer.signal(data as SimplePeerSignal);
+      return true;
+    }
+    const ice = flattenIceCandidate(data);
+    if (ice) {
+      peer.signal(toSimplePeerIceSignal(ice) as SimplePeerSignal);
+      return true;
+    }
+  } catch {
+    // Invalid or out-of-order signal — wait for the next update.
+  }
+  return false;
+}
+
 export function useWebRTC({
   callId,
   uid,
@@ -39,11 +61,14 @@ export function useWebRTC({
   const peerRef = useRef<Peer.Instance | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const facingRef = useRef<'user' | 'environment'>('user');
+  const pendingSignalsRef = useRef<unknown[]>([]);
+  const remoteReadyRef = useRef(false);
+  const answerAppliedRef = useRef(false);
+  const appliedIceRef = useRef(new Set<string>());
 
   const callPath = `calls/${callId}`;
   const offerRef = ref(getRtdb(), `${callPath}/offer`);
   const answerRef = ref(getRtdb(), `${callPath}/answer`);
-  const candidatesRef = ref(getRtdb(), `${callPath}/candidates/${uid}`);
 
   const getMediaStream = useCallback(async (): Promise<MediaStream> => {
     const constraints: MediaStreamConstraints = {
@@ -53,29 +78,59 @@ export function useWebRTC({
     return navigator.mediaDevices.getUserMedia(constraints);
   }, [callType]);
 
+  const flushPendingSignals = useCallback((peer: Peer.Instance) => {
+    const pending = pendingSignalsRef.current;
+    pendingSignalsRef.current = [];
+    for (const raw of pending) {
+      applySignal(peer, raw);
+    }
+  }, []);
+
+  const queueOrApplySignal = useCallback(
+    (raw: unknown, { isSdp }: { isSdp: boolean }) => {
+      const peer = peerRef.current;
+      if (!peer || peer.destroyed) {
+        pendingSignalsRef.current.push(raw);
+        return;
+      }
+      if (!isSdp && !remoteReadyRef.current) {
+        pendingSignalsRef.current.push(raw);
+        return;
+      }
+      const applied = applySignal(peer, raw);
+      if (applied && isSdp) {
+        remoteReadyRef.current = true;
+        flushPendingSignals(peer);
+      }
+    },
+    [flushPendingSignals]
+  );
+
   const createPeer = useCallback(
     (initiator: boolean, stream: MediaStream): Peer.Instance => {
       const peer = new Peer({
         initiator,
         trickle: true,
         stream,
-        config: { iceServers: STUN_SERVERS },
+        config: { iceServers: STUN_SERVERS, iceCandidatePoolSize: 10 },
       });
 
       peer.on('signal', async (data) => {
-        const signalData = JSON.stringify(data);
-        if (initiator) {
+        try {
           if (data.type === 'offer') {
-            await set(offerRef, signalData);
+            await set(offerRef, JSON.stringify({ type: 'offer', sdp: data.sdp }));
+            return;
           }
-        } else {
           if (data.type === 'answer') {
-            await set(answerRef, signalData);
+            await set(answerRef, JSON.stringify({ type: 'answer', sdp: data.sdp }));
+            return;
           }
-        }
-        if ('candidate' in data && data.candidate) {
+          const ice = flattenIceCandidate(data);
+          if (!ice) return;
           const candidateRef = push(ref(getRtdb(), `${callPath}/candidates/${uid}`));
-          await set(candidateRef, signalData);
+          await set(candidateRef, JSON.stringify(ice));
+        } catch (err) {
+          console.error('[webrtc] signal write failed', err);
         }
       });
 
@@ -102,23 +157,32 @@ export function useWebRTC({
     [callPath, offerRef, answerRef, uid]
   );
 
-  const cleanup = useCallback(async () => {
-    if (peerRef.current) {
-      peerRef.current.destroy();
-      peerRef.current = null;
-    }
-    if (localStreamRef.current) {
-      localStreamRef.current.getTracks().forEach((track) => track.stop());
-      localStreamRef.current = null;
-    }
-    setLocalStream(null);
-    setRemoteStream(null);
-    try {
-      await remove(ref(getRtdb(), callPath));
-    } catch {
-      // RTDB path may already be removed
-    }
-  }, [callPath]);
+  const cleanup = useCallback(
+    async (removeSignaling: boolean) => {
+      if (peerRef.current) {
+        peerRef.current.destroy();
+        peerRef.current = null;
+      }
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach((track) => track.stop());
+        localStreamRef.current = null;
+      }
+      pendingSignalsRef.current = [];
+      remoteReadyRef.current = false;
+      answerAppliedRef.current = false;
+      appliedIceRef.current = new Set();
+      setLocalStream(null);
+      setRemoteStream(null);
+      if (removeSignaling && callId) {
+        try {
+          await remove(ref(getRtdb(), `calls/${callId}`));
+        } catch {
+          // RTDB path may already be removed
+        }
+      }
+    },
+    [callId]
+  );
 
   const startCall = useCallback(async () => {
     if (!callId) return;
@@ -131,6 +195,13 @@ export function useWebRTC({
 
       const peer = createPeer(true, stream);
       peerRef.current = peer;
+      const pending = pendingSignalsRef.current;
+      pendingSignalsRef.current = [];
+      for (const raw of pending) {
+        const data = decodeCallSignal(raw);
+        const isSdp = data?.type === 'offer' || data?.type === 'answer';
+        queueOrApplySignal(raw, { isSdp });
+      }
 
       await set(ref(getRtdb(), `${callPath}/status`), {
         callerUid: uid,
@@ -142,7 +213,7 @@ export function useWebRTC({
       setError(message);
       setCallStatus('ended');
     }
-  }, [callId, callPath, createPeer, getMediaStream, uid]);
+  }, [callId, callPath, createPeer, getMediaStream, queueOrApplySignal, uid]);
 
   const answerCall = useCallback(async () => {
     if (!callId) return;
@@ -158,36 +229,26 @@ export function useWebRTC({
 
       const offerUnsub = onValue(offerRef, (snapshot) => {
         const offer = snapshot.val();
-        if (offer && peerRef.current && !peerRef.current.destroyed) {
-          try {
-            peerRef.current.signal(JSON.parse(offer));
-          } catch {
-            // Invalid signal payload — wait for next update
-          }
-        }
+        if (!offer || remoteReadyRef.current) return;
+        queueOrApplySignal(offer, { isSdp: true });
       });
 
-      const candidatesUnsub = onValue(
-        ref(getRtdb(), `${callPath}/candidates`),
-        (snapshot) => {
-          const allCandidates = snapshot.val();
-          if (!allCandidates || !peerRef.current) return;
-          Object.entries(allCandidates).forEach(([candidateUid, candidates]) => {
+      const candidatesUnsub = onValue(ref(getRtdb(), `${callPath}/candidates`), (snapshot) => {
+        const allCandidates = snapshot.val();
+        if (!allCandidates || typeof allCandidates !== 'object') return;
+        Object.entries(allCandidates as Record<string, unknown>).forEach(
+          ([candidateUid, candidates]) => {
             if (candidateUid === uid) return;
-            if (typeof candidates === 'object' && candidates !== null) {
-              Object.values(candidates).forEach((candidate) => {
-                if (typeof candidate === 'string' && peerRef.current && !peerRef.current.destroyed) {
-                  try {
-                    peerRef.current.signal(JSON.parse(candidate));
-                  } catch {
-                    // ignore malformed ICE
-                  }
-                }
-              });
-            }
-          });
-        }
-      );
+            if (typeof candidates !== 'object' || candidates === null) return;
+            Object.entries(candidates as Record<string, unknown>).forEach(([key, candidate]) => {
+              const id = `${candidateUid}/${key}`;
+              if (appliedIceRef.current.has(id)) return;
+              appliedIceRef.current.add(id);
+              queueOrApplySignal(candidate, { isSdp: false });
+            });
+          }
+        );
+      });
 
       peer.on('close', () => {
         offerUnsub();
@@ -198,11 +259,11 @@ export function useWebRTC({
       setError(message);
       setCallStatus('ended');
     }
-  }, [callId, callPath, createPeer, getMediaStream, offerRef, uid]);
+  }, [callId, callPath, createPeer, getMediaStream, offerRef, queueOrApplySignal, uid]);
 
   const endCall = useCallback(() => {
     setCallStatus('ended');
-    void cleanup();
+    void cleanup(true);
   }, [cleanup]);
 
   const switchCamera = useCallback(async () => {
@@ -217,7 +278,9 @@ export function useWebRTC({
     if (!newTrack) return;
     const old = stream.getVideoTracks()[0];
     const pc = (peerRef.current as unknown as { _pc?: RTCPeerConnection } | null)?._pc;
-    const sender = pc?.getSenders().find((item) => item.track === old || item.track?.kind === 'video');
+    const sender = pc
+      ?.getSenders()
+      .find((item) => item.track === old || item.track?.kind === 'video');
     if (old) {
       stream.removeTrack(old);
       old.stop();
@@ -228,7 +291,9 @@ export function useWebRTC({
     setLocalStream(new MediaStream(stream.getTracks()));
   }, []);
 
-  // Reset and clean up when the call identity changes (sequential family calls).
+  // Reset local media when the call identity changes. Do not delete RTDB
+  // signaling here — React Strict Mode and incoming-UI remounts would wipe
+  // the offer/answer/ICE the other side is still using.
   useEffect(() => {
     if (!callId) {
       setCallStatus('ended');
@@ -241,6 +306,10 @@ export function useWebRTC({
     setCallStatus('ringing');
     setError(null);
     setRemoteStream(null);
+    pendingSignalsRef.current = [];
+    remoteReadyRef.current = false;
+    answerAppliedRef.current = false;
+    appliedIceRef.current = new Set();
 
     return () => {
       if (peerRef.current) {
@@ -253,7 +322,6 @@ export function useWebRTC({
       }
       setLocalStream(null);
       setRemoteStream(null);
-      void remove(ref(getRtdb(), `calls/${callId}`)).catch(() => undefined);
     };
   }, [callId]);
 
@@ -262,34 +330,33 @@ export function useWebRTC({
 
     const unsubscribeAnswer = onValue(answerRef, (snapshot) => {
       const answer = snapshot.val();
-      if (answer && peerRef.current && !peerRef.current.destroyed) {
-        peerRef.current.signal(JSON.parse(answer));
-      }
+      if (!answer || answerAppliedRef.current) return;
+      answerAppliedRef.current = true;
+      queueOrApplySignal(answer, { isSdp: true });
     });
 
-    const unsubscribeCandidates = onValue(
-      ref(getRtdb(), `${callPath}/candidates`),
-      (snapshot) => {
-        const allCandidates = snapshot.val();
-        if (!allCandidates || !peerRef.current) return;
-        Object.entries(allCandidates).forEach(([candidateUid, candidates]) => {
+    const unsubscribeCandidates = onValue(ref(getRtdb(), `${callPath}/candidates`), (snapshot) => {
+      const allCandidates = snapshot.val();
+      if (!allCandidates || typeof allCandidates !== 'object') return;
+      Object.entries(allCandidates as Record<string, unknown>).forEach(
+        ([candidateUid, candidates]) => {
           if (candidateUid === uid) return;
-          if (typeof candidates === 'object' && candidates !== null) {
-            Object.values(candidates).forEach((candidate) => {
-              if (typeof candidate === 'string' && peerRef.current && !peerRef.current.destroyed) {
-                peerRef.current.signal(JSON.parse(candidate));
-              }
-            });
-          }
-        });
-      }
-    );
+          if (typeof candidates !== 'object' || candidates === null) return;
+          Object.entries(candidates as Record<string, unknown>).forEach(([key, candidate]) => {
+            const id = `${candidateUid}/${key}`;
+            if (appliedIceRef.current.has(id)) return;
+            appliedIceRef.current.add(id);
+            queueOrApplySignal(candidate, { isSdp: false });
+          });
+        }
+      );
+    });
 
     return () => {
       unsubscribeAnswer();
       unsubscribeCandidates();
     };
-  }, [answerRef, callPath, callId, isInitiator, uid]);
+  }, [answerRef, callPath, callId, isInitiator, queueOrApplySignal, uid]);
 
   useEffect(() => {
     return () => {
@@ -329,9 +396,6 @@ export async function createCallSession(
   });
 }
 
-export async function updateCallStatus(
-  callId: string,
-  status: CallStatus
-): Promise<void> {
+export async function updateCallStatus(callId: string, status: CallStatus): Promise<void> {
   await update(ref(getRtdb(), `calls/${callId}`), { status });
 }

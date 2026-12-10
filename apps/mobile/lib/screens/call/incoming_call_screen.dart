@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../models/call_session_model.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
+import '../../services/notification_service.dart';
 
 class IncomingCallScreen extends ConsumerStatefulWidget {
   const IncomingCallScreen({super.key, required this.callId});
@@ -20,6 +25,8 @@ class IncomingCallScreen extends ConsumerStatefulWidget {
 class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
+  Timer? _ringTimer;
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -28,10 +35,18 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
+    _ring();
+    _ringTimer = Timer.periodic(const Duration(seconds: 2), (_) => _ring());
+  }
+
+  void _ring() {
+    unawaited(SystemSound.play(SystemSoundType.alert));
+    unawaited(HapticFeedback.heavyImpact());
   }
 
   @override
   void dispose() {
+    _ringTimer?.cancel();
     _pulse.dispose();
     super.dispose();
   }
@@ -55,7 +70,9 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
         'answeredAt': DateTime.now().millisecondsSinceEpoch,
       });
 
-      // Navigate first so Calling/Connecting UI is visible, then WebRTC starts.
+      await ref.read(notificationServiceProvider).cancelIncomingCallAlert();
+
+      // Navigate first so Connecting UI is visible, then WebRTC starts.
       if (mounted) {
         context.go('/call/${widget.callId}?role=callee');
       }
@@ -87,7 +104,22 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       'status': 'ended',
       'endedAt': DateTime.now().millisecondsSinceEpoch,
     });
+    await ref.read(notificationServiceProvider).cancelIncomingCallAlert();
     if (mounted) context.pop();
+  }
+
+  void _leaveIfCallGone(CallSessionModel? call) {
+    if (_leaving || call == null) return;
+    if (call.status == CallSessionStatus.ringing ||
+        call.status == CallSessionStatus.active) {
+      return;
+    }
+    _leaving = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref.read(notificationServiceProvider).cancelIncomingCallAlert();
+      if (context.canPop()) context.pop();
+    });
   }
 
   @override
@@ -96,9 +128,16 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       stream: ref.read(firestoreServiceProvider).watchCallSession(widget.callId),
       builder: (context, snap) {
         final call = snap.data;
+        _leaveIfCallGone(call);
         final name = call?.callerName ?? 'Unknown';
 
-        return Scaffold(
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            unawaited(_decline());
+          },
+          child: Scaffold(
           backgroundColor: AppColors.primary,
           body: SafeArea(
             child: Column(
@@ -178,6 +217,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
               ],
             ),
           ),
+        ),
         );
       },
     );

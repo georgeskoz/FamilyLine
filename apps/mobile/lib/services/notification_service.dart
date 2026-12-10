@@ -8,6 +8,7 @@ const familyLineAlertChannelName = 'FamilyLine Alerts';
 const familyLineAlertChannelDescription =
     'Call, doorbell, and family activity alerts';
 const doorbellNotificationId = 4101;
+const incomingCallNotificationId = 4102;
 
 class NotificationService {
   NotificationService(this._plugin);
@@ -93,6 +94,43 @@ class NotificationService {
   Future<void> cancelDoorbellAlert() async {
     if (kIsWeb) return;
     await _plugin.cancel(doorbellNotificationId);
+  }
+
+  Future<void> showIncomingCallAlert({
+    required String title,
+    required String body,
+  }) async {
+    if (kIsWeb) return;
+    await init();
+    await _plugin.show(
+      incomingCallNotificationId,
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          familyLineAlertChannelId,
+          familyLineAlertChannelName,
+          channelDescription: familyLineAlertChannelDescription,
+          importance: Importance.max,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.call,
+          playSound: true,
+          enableVibration: true,
+          ongoing: true,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+          presentBadge: true,
+          interruptionLevel: InterruptionLevel.timeSensitive,
+        ),
+      ),
+    );
+  }
+
+  Future<void> cancelIncomingCallAlert() async {
+    if (kIsWeb) return;
+    await _plugin.cancel(incomingCallNotificationId);
   }
 }
 

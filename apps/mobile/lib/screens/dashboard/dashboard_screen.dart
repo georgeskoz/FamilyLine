@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/router.dart';
 import '../../core/theme.dart';
-import '../../providers/call_provider.dart';
 import 'widgets/contact_list.dart';
 
 class DashboardScreen extends ConsumerWidget {
@@ -12,13 +11,6 @@ class DashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(incomingCallsProvider, (_, next) {
-      final calls = next.valueOrNull;
-      if (calls != null && calls.isNotEmpty && context.mounted) {
-        context.push('/incoming/${calls.first.id}');
-      }
-    });
-
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(

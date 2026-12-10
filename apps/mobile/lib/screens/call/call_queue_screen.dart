@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,9 +7,11 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/call_permissions.dart';
+import '../../services/firestore_service.dart';
 import '../../services/webrtc_service.dart';
 
 class CallQueueScreen extends ConsumerStatefulWidget {
@@ -19,11 +23,48 @@ class CallQueueScreen extends ConsumerStatefulWidget {
 
 class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
   String? _webrtcStartedForCallId;
+  String? _openedCallScreenFor;
+  StreamSubscription<WebRtcCallStatus>? _statusSub;
+  StreamSubscription<CallSessionModel?>? _sessionSub;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureWebRtcForCurrent());
+    _statusSub = ref.read(webRtcServiceProvider).status.listen((status) {
+      if (status == WebRtcCallStatus.active) {
+        _goToActiveCall();
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _watchSession(ref.read(callQueueProvider).currentCallId);
+      unawaited(_ensureWebRtcForCurrent());
+    });
+  }
+
+  @override
+  void dispose() {
+    _statusSub?.cancel();
+    _sessionSub?.cancel();
+    super.dispose();
+  }
+
+  void _watchSession(String? callId) {
+    unawaited(_sessionSub?.cancel());
+    _sessionSub = null;
+    if (callId == null) return;
+    _sessionSub = ref.read(firestoreServiceProvider).watchCallSession(callId).listen((session) {
+      if (session?.status == CallSessionStatus.active) {
+        _goToActiveCall();
+      }
+    });
+  }
+
+  void _goToActiveCall() {
+    final callId = ref.read(callQueueProvider).currentCallId;
+    if (callId == null || _openedCallScreenFor == callId) return;
+    _openedCallScreenFor = callId;
+    unawaited(ref.read(callQueueProvider.notifier).markAnswered());
+    if (mounted) context.push('/call/$callId?role=caller');
   }
 
   Future<void> _ensureWebRtcForCurrent() async {
@@ -82,6 +123,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
   Widget build(BuildContext context) {
     ref.listen(callQueueProvider, (prev, next) {
       if (prev?.currentCallId != next.currentCallId) {
+        _watchSession(next.currentCallId);
         WidgetsBinding.instance
             .addPostFrameCallback((_) => _ensureWebRtcForCurrent());
       }

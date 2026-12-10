@@ -13,6 +13,14 @@ export * from './types';
 export * from './constants';
 export { useWebRTC, createCallSession, updateCallStatus } from './useWebRTC';
 export type { UseWebRTCOptions, UseWebRTCReturn } from './useWebRTC';
+export {
+  decodeCallSignal,
+  flattenIceCandidate,
+  toSimplePeerIceSignal,
+  isFreshIncomingCall,
+  INCOMING_CALL_MAX_AGE_MS,
+} from './callSignaling';
+export type { IceCandidatePayload } from './callSignaling';
 export { useAuth } from './hooks/useAuth';
 export { useFamilyGroups, useFamilyMembers, formatFirestoreError } from './hooks/useFamilyGroups';
 export { useAlbums, useAlbumMedia } from './hooks/useGallery';
@@ -30,11 +38,7 @@ export {
   approveMinorJoinRequest,
   rejectMinorJoinRequest,
 } from './minorJoin';
-export {
-  updateCallSession,
-  endCallSession,
-  CALL_RING_TIMEOUT_MS,
-} from './callSession';
+export { updateCallSession, endCallSession, CALL_RING_TIMEOUT_MS } from './callSession';
 export { useIncomingConnectRequests } from './hooks/useConnectRequests';
 export { useCallQueue, orderMembersForQueue, listFamilyCallCandidates } from './hooks/useCallQueue';
 export type {
