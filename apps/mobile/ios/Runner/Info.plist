@@ -25,6 +25,14 @@
 	<string>FamilyLine needs access to your camera so you can take family photos, selfies, and video calls.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>FamilyLine needs access to your microphone so family members can hear you on voice and video calls.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>FamilyLine uses the local network to connect family voice and video calls.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_rtc._udp</string>
+		<string>_stun._udp</string>
+		<string>_turn._udp</string>
+	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>FamilyLine needs photo library access to share moments</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

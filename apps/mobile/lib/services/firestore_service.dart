@@ -13,6 +13,7 @@ import '../models/conversation_model.dart';
 import '../models/doorbell_event_model.dart';
 import '../models/moment_model.dart';
 import '../models/user_model.dart';
+import 'call_signaling.dart';
 
 class InviteLookup {
   const InviteLookup({
@@ -434,13 +435,15 @@ class FirestoreService {
   }
 
   Stream<List<CallSessionModel>> watchIncomingCalls(String uid) {
-    return _calls
-        .where('receiverUid', isEqualTo: uid)
-        .where('status', isEqualTo: 'ringing')
-        .snapshots()
-        .map((snap) => snap.docs
-            .map((d) => CallSessionModel.fromFirestore(d.data(), d.id))
-            .toList());
+    return _calls.where('receiverUid', isEqualTo: uid).snapshots().map((snap) {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      final calls = snap.docs
+          .map((d) => CallSessionModel.fromFirestore(d.data(), d.id))
+          .where((call) => isFreshIncomingCall(call, uid, nowMs: now))
+          .toList()
+        ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      return calls;
+    });
   }
 
   Future<String> createCallSession(CallSessionModel session) async {

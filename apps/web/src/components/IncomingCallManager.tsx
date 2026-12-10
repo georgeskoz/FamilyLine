@@ -1,19 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import {
-  collection,
-  limit,
-  onSnapshot,
-  query,
-  where,
-} from 'firebase/firestore';
+import { collection, limit, onSnapshot, query, where } from 'firebase/firestore';
 import {
   CallSession,
   getDb,
   useWebRTC,
   endCallSession,
   updateCallSession,
+  isFreshIncomingCall,
 } from '@familyline/shared';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { useAuthContext } from '@/components/AuthProvider';
@@ -27,36 +22,40 @@ import { CallOverlay } from '@/components/CallOverlay';
 export function IncomingCallManager() {
   const { firebaseUser } = useAuthContext();
   const [incoming, setIncoming] = useState<CallSession | null>(null);
-  const [acceptedId, setAcceptedId] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState<CallSession | null>(null);
 
   useEffect(() => {
     if (!firebaseUser?.uid) {
       setIncoming(null);
-      setAcceptedId(null);
+      setAccepted(null);
       return;
     }
 
+    const uid = firebaseUser.uid;
     const q = query(
       collection(getDb(), 'callSessions'),
-      where('receiverUid', '==', firebaseUser.uid),
-      where('status', '==', 'ringing'),
-      limit(5)
+      where('receiverUid', '==', uid),
+      limit(20)
     );
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        const now = Date.now();
         const sessions = snapshot.docs
           .map((d) => ({ id: d.id, ...d.data() }) as CallSession)
+          .filter((session) =>
+            isFreshIncomingCall({
+              status: session.status,
+              callerUid: session.callerUid,
+              receiverUid: session.receiverUid,
+              receiverUids: session.receiverUids,
+              startedAt: session.startedAt,
+              localUid: uid,
+              nowMs: now,
+            })
+          )
           .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
-
-        if (acceptedId) {
-          const stillThere = sessions.find((s) => s.id === acceptedId);
-          if (stillThere) {
-            setIncoming(stillThere);
-            return;
-          }
-        }
 
         setIncoming(sessions[0] ?? null);
       },
@@ -67,29 +66,31 @@ export function IncomingCallManager() {
     );
 
     return unsubscribe;
-  }, [firebaseUser?.uid, acceptedId]);
+  }, [firebaseUser?.uid]);
 
   if (!firebaseUser) return null;
 
-  if (acceptedId && incoming?.id === acceptedId) {
+  // Keep the in-call overlay even after Firestore status leaves `ringing`.
+  // Filtering the ringing query used to unmount this and delete RTDB signaling.
+  if (accepted) {
     return (
       <ActiveIncomingCall
-        session={incoming}
+        session={accepted}
         uid={firebaseUser.uid}
         onEnd={() => {
-          setAcceptedId(null);
+          setAccepted(null);
           setIncoming(null);
         }}
       />
     );
   }
 
-  if (!incoming || acceptedId) return null;
+  if (!incoming) return null;
 
   return (
     <IncomingCallRingScreen
       session={incoming}
-      onAccept={() => setAcceptedId(incoming.id)}
+      onAccept={() => setAccepted(incoming)}
       onDecline={async () => {
         try {
           await endCallSession(incoming.id, 'skipped');
@@ -113,6 +114,32 @@ function IncomingCallRingScreen({
 }) {
   const isFamily = Boolean(session.queueSessionId || session.sequentialFamilyCall);
   const Icon = session.type === 'video' ? Video : Phone;
+
+  useEffect(() => {
+    let ctx: AudioContext | null = null;
+    const ding = () => {
+      try {
+        ctx = ctx ?? new AudioContext();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.18);
+      } catch {
+        // Autoplay may be blocked until a user gesture.
+      }
+    };
+    ding();
+    const interval = window.setInterval(ding, 2000);
+    return () => {
+      window.clearInterval(interval);
+      void ctx?.close();
+    };
+  }, []);
 
   return (
     <div className="fixed inset-0 z-[110] flex flex-col bg-navy-dark text-white">
@@ -208,6 +235,7 @@ function ActiveIncomingCall({
       callStatus={webrtc.callStatus}
       callType={session.type}
       participantName={session.callerName}
+      isCallee
       onEndCall={handleEnd}
       onFlipCamera={() => void webrtc.switchCamera()}
       familyCallBanner={
