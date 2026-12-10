@@ -19,21 +19,30 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    function familyMemberUids(data) {
+      return data.get('memberUids', []) is list
+        ? data.get('memberUids', [])
+        : [];
+    }
+
+    function isJoiningFamilyGroup() {
+      return request.auth.uid in familyMemberUids(request.resource.data) &&
+        !(request.auth.uid in familyMemberUids(resource.data)) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberUids']);
+    }
+
     match /familyGroups/{groupId} {
-      allow read: if isSignedIn() && (
-        request.auth.uid == resource.data.adminUid ||
-        request.auth.uid in resource.data.memberUids ||
-        isSuperAdmin()
-      );
+      // Join-by-invite-code looks up `where inviteCode == CODE` before the
+      // caller is a member. Firestore cannot limit list rules to that filter,
+      // so any signed-in user may read familyGroups — the same bar as
+      // familyMembers. Create/update/delete stay membership-gated.
+      allow read: if isSignedIn();
       allow create: if isSignedIn() && request.resource.data.adminUid == request.auth.uid;
       allow update: if isSignedIn() && (
         request.auth.uid == resource.data.adminUid ||
-        request.auth.uid in resource.data.memberUids ||
+        request.auth.uid in familyMemberUids(resource.data) ||
         isSuperAdmin() ||
-        (
-          request.auth.uid in request.resource.data.memberUids &&
-          !(request.auth.uid in resource.data.memberUids)
-        )
+        isJoiningFamilyGroup()
       );
       allow delete: if isSignedIn() && (
         request.auth.uid == resource.data.adminUid ||
@@ -102,7 +111,10 @@ service cloud.firestore {
     }
 
     match /inviteCodeIndex/{code} {
-      allow read: if isSignedIn();
+      // Get-by-document-id so a caller who already knows the code can
+      // resolve it. Do not allow listing every invite code.
+      allow get: if isSignedIn();
+      allow list: if isSuperAdmin();
       allow create: if isSignedIn();
       allow update, delete: if isSignedIn() && (
         resource.data.adminUid == request.auth.uid || isSuperAdmin()
