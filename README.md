@@ -12,9 +12,10 @@ familyline/
 │   └── mobile/       # Flutter iOS app (FamilyLine)
 ├── packages/
 │   └── shared/       # Firebase config, types, WebRTC hook
-├── firestore.rules   # Firestore security rules
-├── CLAUDE.md         # Architecture handoff document
-└── turbo.json        # Turborepo pipeline
+├── firestore.rules        # Firestore security rules
+├── database.rules.json    # RTDB WebRTC signaling rules
+├── CLAUDE.md              # Architecture handoff document
+└── turbo.json             # Turborepo pipeline
 ```
 
 ## Quick Start
@@ -33,9 +34,9 @@ familyline/
      cp apps/admin/.env.example apps/admin/.env.local
      ```
 
-3. **Deploy Firestore rules**
+3. **Deploy Firestore and Realtime Database rules**
    ```bash
-   firebase deploy --only firestore:rules
+   firebase deploy --only firestore:rules,database --project familyline-51af8
    ```
 
 4. **Create a super-admin user**

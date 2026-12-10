@@ -128,21 +128,56 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // Clients treat familyMembers/{uid}__{groupId} as membership. Join writes
+    // that doc and familyGroups.memberUids together, but rules must accept
+    // either so a lagging roster still allows chat after invite-join.
     function isGroupMember(groupId, uid) {
-      return exists(/databases/$(database)/documents/familyGroups/$(groupId)) &&
-        uid in get(/databases/$(database)/documents/familyGroups/$(groupId)).data.memberUids;
+      return exists(/databases/$(database)/documents/familyMembers/$(uid + '__' + groupId)) ||
+        (
+          exists(/databases/$(database)/documents/familyGroups/$(groupId)) &&
+          uid in familyMemberUids(get(/databases/$(database)/documents/familyGroups/$(groupId)).data)
+        );
     }
 
     function isConversationParticipant(conv) {
-      return isSignedIn() && request.auth.uid in conv.participantUids;
+      return isSignedIn() &&
+        conv.keys().hasAny(['participantUids']) &&
+        conv.participantUids is list &&
+        request.auth.uid in conv.participantUids;
+    }
+
+    // Deterministic ids are `{uidA}__{uidB}` (sorted). Used so a signed-in
+    // member can get/list an as-yet-uncreated 1:1 thread without leaking
+    // other people's conversations.
+    function convIdIncludesUid(convId, uid) {
+      let prefix = uid + '__';
+      let suffix = '__' + uid;
+      return (convId.size() >= prefix.size() &&
+          convId[0:prefix.size()] == prefix) ||
+        (convId.size() >= suffix.size() &&
+          convId[convId.size() - suffix.size():convId.size()] == suffix);
+    }
+
+    function conversationExists(convId) {
+      return exists(/databases/$(database)/documents/conversations/$(convId));
     }
 
     match /conversations/{convId} {
-      allow read: if isConversationParticipant(resource.data) || isSuperAdmin();
+      // Opening a new thread get()s a missing doc, then listens to
+      // messages/. Denying missing docs surfaces as permission-denied.
+      allow get: if isSuperAdmin() ||
+        (conversationExists(convId) && isConversationParticipant(resource.data)) ||
+        (!conversationExists(convId) && isSignedIn() &&
+          convIdIncludesUid(convId, request.auth.uid));
+
+      allow list: if isConversationParticipant(resource.data) || isSuperAdmin();
 
       allow create: if isSignedIn()
+        && request.resource.data.participantUids is list
         && request.resource.data.participantUids.size() == 2
         && request.auth.uid in request.resource.data.participantUids
+        && request.resource.data.groupId is string
+        && isGroupMember(request.resource.data.groupId, request.auth.uid)
         && isGroupMember(request.resource.data.groupId, request.resource.data.participantUids[0])
         && isGroupMember(request.resource.data.groupId, request.resource.data.participantUids[1]);
 
@@ -156,8 +191,12 @@ service cloud.firestore {
         allow read: if isSignedIn() && (
           isSuperAdmin() ||
           (
-            exists(/databases/$(database)/documents/conversations/$(convId)) &&
+            conversationExists(convId) &&
             request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids
+          ) ||
+          (
+            !conversationExists(convId) &&
+            convIdIncludesUid(convId, request.auth.uid)
           )
         );
 

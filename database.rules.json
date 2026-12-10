@@ -3,25 +3,7 @@
     "calls": {
       "$callId": {
         ".read": "auth != null",
-        ".write": "auth != null",
-        "offer": {
-          ".read": "auth != null",
-          ".write": "auth != null"
-        },
-        "answer": {
-          ".read": "auth != null",
-          ".write": "auth != null"
-        },
-        "candidates": {
-          "$uid": {
-            ".read": "auth != null",
-            ".write": "auth != null"
-          }
-        },
-        "status": {
-          ".read": "auth != null",
-          ".write": "auth != null"
-        }
+        ".write": "auth != null"
       }
     }
   }
