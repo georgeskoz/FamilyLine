@@ -13,8 +13,9 @@ familyline/
 │   └── admin/        # Super-admin dashboard (Next.js 14 + shadcn/ui)
 ├── packages/
 │   └── shared/       # Firebase init, TypeScript types, WebRTC hook
-├── firestore.rules   # Security rules (deploy to Firebase)
-└── turbo.json        # Turborepo pipeline
+├── firestore.rules        # Firestore security rules
+├── database.rules.json    # RTDB WebRTC signaling rules
+└── turbo.json             # Turborepo pipeline
 ```
 
 All apps share a single Firebase project:
@@ -108,7 +109,7 @@ npm run format       # Prettier format all files
 
 - **Web**: Vercel or Firebase Hosting — set env vars, deploy `apps/web`
 - **Admin**: Separate Vercel project or subdomain — deploy `apps/admin`
-- **Firebase rules**: `firebase deploy --only firestore:rules`
+- **Firebase rules**: `firebase deploy --only firestore:rules,database --project familyline-51af8`
 
 ## Design Tokens
 
