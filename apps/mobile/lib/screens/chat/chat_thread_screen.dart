@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
@@ -15,6 +14,7 @@ import '../../providers/chat_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
@@ -251,12 +251,13 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     // ignore: avoid_print
     print('[ChatThread] call tapped type=${type.name}');
     try {
-      final cameraStatus = await Permission.camera.request();
-      final micStatus = await Permission.microphone.request();
+      final granted = await requestCallMediaPermissions(
+        video: type == CallType.video,
+      );
       // ignore: avoid_print
-      print('[ChatThread] camera=$cameraStatus mic=$micStatus');
+      print('[ChatThread] media permissions granted=$granted');
 
-      if (cameraStatus.isDenied || micStatus.isDenied) {
+      if (!granted) {
         if (mounted) await showCallPermissionDeniedDialog(context);
         return;
       }
@@ -279,7 +280,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('Call Error'),
-            content: Text('$e'),
+            content: Text(describeCallError(e)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),

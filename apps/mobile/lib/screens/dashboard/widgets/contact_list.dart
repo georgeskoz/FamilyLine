@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/theme.dart';
 import '../../../models/call_session_model.dart';
@@ -10,6 +9,7 @@ import '../../../providers/call_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../providers/members_provider.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/call_diagnostics.dart';
 import '../../../services/call_permissions.dart';
 import 'connect_requests_inbox.dart';
 import 'doorbell_button.dart';
@@ -160,12 +160,13 @@ class ContactList extends ConsumerWidget {
     // ignore: avoid_print
     print('[ContactList] call tapped type=${type.name} peer=${member.uid}');
     try {
-      final cameraStatus = await Permission.camera.request();
-      final micStatus = await Permission.microphone.request();
+      final granted = await requestCallMediaPermissions(
+        video: type == CallType.video,
+      );
       // ignore: avoid_print
-      print('[ContactList] camera=$cameraStatus mic=$micStatus');
+      print('[ContactList] media permissions granted=$granted');
 
-      if (cameraStatus.isDenied || micStatus.isDenied) {
+      if (!granted) {
         if (context.mounted) await showCallPermissionDeniedDialog(context);
         return;
       }
@@ -189,7 +190,7 @@ class ContactList extends ConsumerWidget {
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('Call Error'),
-            content: Text('$e'),
+            content: Text(describeCallError(e)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),

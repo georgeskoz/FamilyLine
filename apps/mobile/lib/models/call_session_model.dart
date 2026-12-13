@@ -21,6 +21,7 @@ class CallSessionModel {
     this.queueSessionId,
     this.receiverUid,
     this.receiverName,
+    this.deliveredAt,
     this.answeredAt,
     this.endedAt,
     this.sequentialFamilyCall,
@@ -39,6 +40,7 @@ class CallSessionModel {
   final CallType type;
   final CallSessionStatus status;
   final int startedAt;
+  final int? deliveredAt;
   final int? answeredAt;
   final int? endedAt;
   final bool? sequentialFamilyCall;
@@ -58,6 +60,7 @@ class CallSessionModel {
       type: data['type'] == 'video' ? CallType.video : CallType.voice,
       status: _parseStatus(data['status'] as String?),
       startedAt: (data['startedAt'] as num?)?.toInt() ?? 0,
+      deliveredAt: (data['deliveredAt'] as num?)?.toInt(),
       answeredAt: (data['answeredAt'] as num?)?.toInt(),
       endedAt: (data['endedAt'] as num?)?.toInt(),
       sequentialFamilyCall: data['sequentialFamilyCall'] as bool?,
@@ -77,6 +80,7 @@ class CallSessionModel {
         'type': type == CallType.video ? 'video' : 'voice',
         'status': _statusToString(status),
         'startedAt': startedAt,
+        if (deliveredAt != null) 'deliveredAt': deliveredAt,
         if (answeredAt != null) 'answeredAt': answeredAt,
         if (endedAt != null) 'endedAt': endedAt,
         if (sequentialFamilyCall != null)

@@ -13,6 +13,29 @@ const stunServers = [
   },
 ];
 
+const turnUrl = String.fromEnvironment('TURN_URL');
+const turnUsername = String.fromEnvironment('TURN_USERNAME');
+const turnCredential = String.fromEnvironment('TURN_CREDENTIAL');
+
+/// STUN always; TURN only when built with --dart-define=TURN_URL=turn:host:3478
+/// (plus TURN_USERNAME / TURN_CREDENTIAL). Without TURN, two phones behind
+/// strict or cellular NATs cannot connect.
+List<Map<String, dynamic>> buildIceServers({
+  String turn = turnUrl,
+  String username = turnUsername,
+  String credential = turnCredential,
+}) {
+  return [
+    ...stunServers,
+    if (turn.isNotEmpty)
+      {
+        'urls': turn.split(',').map((u) => u.trim()).where((u) => u.isNotEmpty).toList(),
+        'username': username,
+        'credential': credential,
+      },
+  ];
+}
+
 const maxMomentDurationSeconds = 30;
 const maxChatMessageLength = 2000;
 const maxChatVoiceSeconds = 120;

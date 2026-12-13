@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/webrtc_service.dart';
@@ -35,234 +35,271 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   bool _muted = false;
   bool _cameraOn = true;
   bool _speaker = true;
-  bool _connecting = true;
-  String _statusLabel = 'Connecting…';
   Timer? _durationTimer;
+  Timer? _ringTimer;
+  Timer? _connectTimer;
+  Timer? _setupTimer;
   int _elapsed = 0;
   Offset _localOffset = const Offset(16, 80);
   StreamSubscription<MediaStream?>? _remoteSub;
   StreamSubscription<WebRtcCallStatus>? _statusSub;
+  StreamSubscription<String>? _stageSub;
+  StreamSubscription<CallSessionModel?>? _sessionSub;
   bool _started = false;
+  bool _leaving = false;
+  bool _ringTimedOut = false;
+  WebRtcCallStatus? _rtc;
+  CallSessionModel? _session;
+  String? _failure;
+  String? _stage;
+
+  void _log(String message) {
+    // ignore: avoid_print
+    print('[CallScreen ${widget.callId.substring(0, 8)}] $message');
+  }
 
   @override
   void initState() {
     super.initState();
-    _statusLabel = widget.isCaller ? 'Calling…' : 'Connecting…';
-    // Show Calling/Connecting UI immediately; only then attempt WebRTC.
+    _watchSession();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_bootstrapCall());
     });
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && !_connecting) setState(() => _elapsed++);
+      if (mounted && _rtc == WebRtcCallStatus.active) {
+        setState(() => _elapsed++);
+      }
     });
   }
 
-  Future<void> _bootstrapCall() async {
-    // ignore: avoid_print
-    print('[CallScreen] bootstrap start callId=${widget.callId} isCaller=${widget.isCaller}');
+  void _watchSession() {
+    _sessionSub = ref
+        .read(firestoreServiceProvider)
+        .watchCallSession(widget.callId)
+        .listen(
+      (session) {
+        if (!mounted) return;
+        _log('session status=${session?.status.name} '
+            'delivered=${session?.deliveredAt} answered=${session?.answeredAt}');
+        setState(() => _session = session);
+        _syncTimers();
+      },
+      onError: (Object e) {
+        _log('session listen error: $e');
+        _setFailure(describeCallError(e));
+      },
+    );
+  }
+
+  /// Timers that guarantee the screen can never sit on a spinner forever.
+  void _syncTimers() {
+    final status = _session?.status;
+
+    if (widget.isCaller &&
+        status == CallSessionStatus.ringing &&
+        _ringTimer == null &&
+        _failure == null) {
+      _ringTimer = Timer(const Duration(milliseconds: callRingTimeoutMs), () {
+        if (!mounted || _rtc == WebRtcCallStatus.active) return;
+        if (_session?.status != CallSessionStatus.ringing) return;
+        _log('ring timeout after ${callRingTimeoutMs}ms with no answer');
+        setState(() => _ringTimedOut = true);
+        unawaited(_markSession('no_answer'));
+        unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
+      });
+    }
+
+    if (status == CallSessionStatus.active &&
+        _rtc != WebRtcCallStatus.active &&
+        _connectTimer == null &&
+        _failure == null) {
+      _connectTimer = Timer(signalingTimeouts.connect, () {
+        if (!mounted || _rtc == WebRtcCallStatus.active) return;
+        final summary = ref.read(webRtcServiceProvider).candidateSummary;
+        _log('connect timeout, candidates: $summary');
+        _setFailure(connectTimeoutMessage(candidateSummary: summary));
+      });
+    }
+
+    if (status != null && status != CallSessionStatus.ringing) {
+      _ringTimer?.cancel();
+      _ringTimer = null;
+    }
+    if (_rtc == WebRtcCallStatus.active) {
+      _connectTimer?.cancel();
+      _connectTimer = null;
+    }
+  }
+
+  void _setFailure(String message) {
+    _log('FAILURE: $message');
+    _ringTimer?.cancel();
+    _connectTimer?.cancel();
+    _setupTimer?.cancel();
+    final status = _session?.status;
+    if (status == CallSessionStatus.ringing ||
+        status == CallSessionStatus.active) {
+      // Stop the other phone from ringing for a call that can never connect.
+      unawaited(_markSession('ended'));
+    }
+    if (!mounted) return;
+    setState(() => _failure ??= message);
+  }
+
+  Future<void> _markSession(String status) async {
     try {
-      // ignore: avoid_print
-      print('[CallScreen] requesting camera permission');
-      final cameraStatus = await Permission.camera.request();
-      // ignore: avoid_print
-      print('[CallScreen] camera=$cameraStatus');
+      await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
+        'status': status,
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+    } catch (e) {
+      _log('update session status=$status failed: $e');
+    }
+  }
 
-      // ignore: avoid_print
-      print('[CallScreen] requesting microphone permission');
-      final micStatus = await Permission.microphone.request();
-      // ignore: avoid_print
-      print('[CallScreen] microphone=$micStatus');
+  Future<void> _bootstrapCall() async {
+    _log('bootstrap start isCaller=${widget.isCaller}');
+    try {
+      final session = await ref
+          .read(firestoreServiceProvider)
+          .watchCallSession(widget.callId)
+          .first
+          .timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => throw CallSetupException(
+              'load call session',
+              'Could not load the call from Firestore. Check your internet '
+                  'connection and try again.',
+            ),
+          );
+      if (session == null) {
+        throw CallSetupException(
+          'load call session',
+          'This call is no longer available.',
+        );
+      }
 
-      if (cameraStatus.isDenied ||
-          micStatus.isDenied ||
-          cameraStatus.isPermanentlyDenied ||
-          micStatus.isPermanentlyDenied) {
+      final granted = await requestCallMediaPermissions(
+        video: session.type == CallType.video,
+      );
+      _log('media permissions granted=$granted');
+      if (!granted) {
         if (!mounted) return;
         await showCallPermissionDeniedDialog(context);
         if (mounted) context.pop();
         return;
       }
 
-      if (!cameraStatus.isGranted || !micStatus.isGranted) {
-        throw StateError(
-          'Camera/mic not granted (camera=$cameraStatus mic=$micStatus)',
-        );
-      }
-
-      if (mounted) {
-        setState(() {
-          _connecting = true;
-          _statusLabel = widget.isCaller ? 'Calling…' : 'Connecting…';
-        });
-      }
-
       await _initRenderersSafely();
-      await _startWebRtcSafely();
+      await _startWebRtcSafely(session);
     } catch (e, stack) {
-      // ignore: avoid_print
-      print('Call error: $e');
-      // ignore: avoid_print
-      print('Stack: $stack');
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Call Error'),
-          content: Text('$e'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
+      _log('call error: $e\n$stack');
+      _setFailure(
+        ref.read(webRtcServiceProvider).failureReason ?? describeCallError(e),
       );
-      await _safeEndAndLeave();
     }
   }
 
   Future<void> _initRenderersSafely() async {
-    try {
-      // ignore: avoid_print
-      print('[CallScreen] initialize local renderer');
-      await _localRenderer.initialize();
-      // ignore: avoid_print
-      print('[CallScreen] initialize remote renderer');
-      await _remoteRenderer.initialize();
-    } catch (e, stack) {
-      // ignore: avoid_print
-      print('[CallScreen] renderer init failed: $e\n$stack');
-      rethrow;
-    }
+    await _localRenderer.initialize();
+    await _remoteRenderer.initialize();
   }
 
-  Future<void> _startWebRtcSafely() async {
+  Future<void> _startWebRtcSafely(CallSessionModel session) async {
     if (_started) return;
     _started = true;
 
     final webrtc = ref.read(webRtcServiceProvider);
     final authUid = ref.read(authStateProvider).valueOrNull?.uid;
     if (authUid == null || authUid.isEmpty) {
-      throw StateError('Not signed in.');
-    }
-
-    // ignore: avoid_print
-    print('[CallScreen] loading call session');
-    final session = await ref
-        .read(firestoreServiceProvider)
-        .watchCallSession(widget.callId)
-        .first;
-    if (session == null) {
-      throw StateError('This call is no longer available.');
+      throw CallSetupException('auth', 'You are signed out. Sign in and retry.');
     }
 
     _remoteSub = webrtc.remoteStream.listen((stream) {
-      try {
-        // ignore: avoid_print
-        print('[CallScreen] remote stream update: ${stream != null}');
-        if (stream != null && mounted) {
-          _remoteRenderer.srcObject = stream;
-          setState(() {
-            _connecting = false;
-            _statusLabel = 'Connected';
-          });
-        }
-      } catch (e) {
-        // ignore: avoid_print
-        print('[CallScreen] remote stream handler: $e');
+      if (stream != null && mounted) {
+        _remoteRenderer.srcObject = stream;
+        setState(() {});
       }
+    });
+
+    _stageSub = webrtc.stageStream.listen((stage) {
+      if (!mounted) return;
+      setState(() => _stage = stage);
     });
 
     _statusSub = webrtc.status.listen((status) {
       if (!mounted) return;
-      // ignore: avoid_print
-      print('[CallScreen] webrtc status=$status');
-      setState(() {
-        switch (status) {
-          case WebRtcCallStatus.connecting:
-            _statusLabel = 'Connecting…';
-            _connecting = true;
-          case WebRtcCallStatus.ringing:
-            _statusLabel = widget.isCaller ? 'Ringing…' : 'Connecting…';
-            _connecting = true;
-          case WebRtcCallStatus.active:
-            _statusLabel = 'Connected';
-            _connecting = false;
-          case WebRtcCallStatus.failed:
-            _statusLabel = 'Call failed';
-          case WebRtcCallStatus.ended:
-            _statusLabel = 'Call ended';
-          case WebRtcCallStatus.idle:
-            _statusLabel = 'Ready';
-        }
-      });
+      _log('webrtc status=$status');
+      setState(() => _rtc = status);
+      if (status == WebRtcCallStatus.failed) {
+        _setFailure(
+          webrtc.failureReason ?? 'The call connection failed. Please retry.',
+        );
+      }
+      _syncTimers();
     });
 
-    try {
-      final alreadyLive =
-          webrtc.activeCallId == widget.callId && webrtc.hasPeer;
-      if (alreadyLive) {
-        // ignore: avoid_print
-        print('[CallScreen] reusing live WebRTC peer');
-        if (webrtc.remoteStreamValue != null && mounted) {
+    // Backstop in case a native call never returns and no step timeout fires.
+    _setupTimer = Timer(const Duration(seconds: 60), () {
+      if (!mounted) return;
+      if (_rtc == null ||
+          _rtc == WebRtcCallStatus.connecting ||
+          _rtc == WebRtcCallStatus.idle) {
+        _setFailure(
+          'Call setup got stuck at "${webrtc.currentStage ?? 'starting'}". '
+          'Please close and try again.',
+        );
+      }
+    });
+
+    final alreadyLive = webrtc.activeCallId == widget.callId && webrtc.hasPeer;
+    if (alreadyLive) {
+      _log('reusing live WebRTC peer');
+      if (mounted) {
+        setState(() => _rtc = WebRtcCallStatus.ringing);
+        if (webrtc.remoteStreamValue != null) {
           _remoteRenderer.srcObject = webrtc.remoteStreamValue;
-          setState(() {
-            _connecting = false;
-            _statusLabel = 'Connected';
-          });
+          _rtc = WebRtcCallStatus.active;
         }
-      } else if (widget.isCaller) {
-        // ignore: avoid_print
-        print('[CallScreen] starting WebRTC as caller');
-        await webrtc.startCall(
-          callId: widget.callId,
-          uid: authUid,
-          callType: session.type,
-        );
-      } else {
-        // ignore: avoid_print
-        print('[CallScreen] answering WebRTC as callee');
-        await webrtc.answerCall(
-          callId: widget.callId,
-          uid: authUid,
-          callType: session.type,
-        );
       }
-    } catch (e) {
-      // ignore: avoid_print
-      print('[CallScreen] WebRTC start/answer failed: $e');
-      rethrow;
+    } else if (widget.isCaller) {
+      _log('starting WebRTC as caller');
+      await webrtc.startCall(
+        callId: widget.callId,
+        uid: authUid,
+        callType: session.type,
+      );
+    } else {
+      _log('answering WebRTC as callee');
+      await webrtc.answerCall(
+        callId: widget.callId,
+        uid: authUid,
+        callType: session.type,
+      );
     }
+    _setupTimer?.cancel();
 
-    try {
-      if (webrtc.localStream != null) {
-        // ignore: avoid_print
-        print('[CallScreen] attach local stream to renderer');
-        _localRenderer.srcObject = webrtc.localStream;
-      }
-    } catch (e) {
-      // ignore: avoid_print
-      print('[CallScreen] attach local stream failed: $e');
+    if (webrtc.localStream != null) {
+      _localRenderer.srcObject = webrtc.localStream;
     }
-
     if (mounted) setState(() {});
+    _syncTimers();
   }
 
   Future<void> _safeEndAndLeave() async {
-    try {
-      await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
-        'status': 'ended',
-        'endedAt': DateTime.now().millisecondsSinceEpoch,
-      });
-    } catch (e) {
-      // ignore: avoid_print
-      print('[CallScreen] update ended status: $e');
+    if (_leaving) return;
+    _leaving = true;
+    final session = _session;
+    final alreadyTerminal = session != null &&
+        session.status != CallSessionStatus.ringing &&
+        session.status != CallSessionStatus.active;
+    if (!alreadyTerminal) {
+      await _markSession('ended');
     }
     try {
       await ref.read(webRtcServiceProvider).endCall(widget.callId);
     } catch (e) {
-      // ignore: avoid_print
-      print('[CallScreen] endCall: $e');
+      _log('endCall: $e');
     }
     ref.read(activeCallProvider.notifier).state = null;
     if (mounted) context.pop();
@@ -271,8 +308,13 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   void dispose() {
     _durationTimer?.cancel();
+    _ringTimer?.cancel();
+    _connectTimer?.cancel();
+    _setupTimer?.cancel();
     _remoteSub?.cancel();
     _statusSub?.cancel();
+    _stageSub?.cancel();
+    _sessionSub?.cancel();
     try {
       _localRenderer.dispose();
     } catch (_) {}
@@ -295,36 +337,44 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         _localRenderer.srcObject = webrtc.localStream;
       }
     } catch (e) {
-      // ignore: avoid_print
-      print('[CallScreen] build attach local: $e');
+      _log('build attach local: $e');
     }
 
-    return StreamBuilder<CallSessionModel?>(
-      stream: ref.read(firestoreServiceProvider).watchCallSession(widget.callId),
-      builder: (context, snap) {
-        final call = snap.data;
-        final isVideo = call?.type == CallType.video;
-        final displayName = widget.isCaller
-            ? (call?.receiverName ?? 'Family member')
-            : (call?.callerName ?? 'Family member');
-        final answered = call?.status == CallSessionStatus.active;
-        final statusText = _connecting && answered && widget.isCaller
-            ? 'Connecting…'
-            : _statusLabel;
+    final call = _session;
+    final isVideo = call?.type == CallType.video;
+    final displayName = widget.isCaller
+        ? (call?.receiverName ?? 'Family member')
+        : (call?.callerName ?? 'Family member');
+    final ui = resolveCallUiState(
+      isCaller: widget.isCaller,
+      peerName: displayName,
+      rtc: _rtc,
+      session: call,
+      failure: _failure,
+      stage: _stage,
+      ringTimedOut: _ringTimedOut,
+    );
 
-        return Scaffold(
-          backgroundColor: Colors.black,
-          body: Stack(
-            children: [
-              if (isVideo && !_connecting)
-                Positioned.fill(
-                  child: RTCVideoView(
-                    _remoteRenderer,
-                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
-                  ),
-                )
-              else
-                Center(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_safeEndAndLeave());
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: Stack(
+          children: [
+            if (isVideo && ui.phase == CallPhase.connected)
+              Positioned.fill(
+                child: RTCVideoView(
+                  _remoteRenderer,
+                  objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                ),
+              )
+            else
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -333,7 +383,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         backgroundColor: AppColors.primary,
                         child: Text(
                           initialsFromName(displayName),
-                          style: const TextStyle(fontSize: 32, color: Colors.white),
+                          style:
+                              const TextStyle(fontSize: 32, color: Colors.white),
                         ),
                       ),
                       const SizedBox(height: 16),
@@ -343,117 +394,126 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        statusText,
-                        style: const TextStyle(color: Colors.white70, fontSize: 16),
+                        ui.title,
+                        key: const Key('call-status-title'),
+                        style: TextStyle(
+                          color: ui.phase == CallPhase.failed
+                              ? Colors.redAccent
+                              : Colors.white70,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                      if (_connecting) ...[
+                      if (ui.detail != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          ui.detail!,
+                          key: const Key('call-status-detail'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                      if (ui.showSpinner) ...[
                         const SizedBox(height: 20),
                         const CircularProgressIndicator(color: Colors.white70),
                       ],
                     ],
                   ),
                 ),
-              if (isVideo && webrtc.localStream != null)
-                Positioned(
-                  left: _localOffset.dx,
-                  top: _localOffset.dy,
-                  child: GestureDetector(
-                    onPanUpdate: (d) => setState(() => _localOffset += d.delta),
-                    child: Container(
-                      width: 100,
-                      height: 140,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.white54),
-                      ),
-                      clipBehavior: Clip.hardEdge,
-                      child: RTCVideoView(_localRenderer, mirror: true),
+              ),
+            if (isVideo && webrtc.localStream != null && !ui.isTerminal)
+              Positioned(
+                left: _localOffset.dx,
+                top: _localOffset.dy,
+                child: GestureDetector(
+                  onPanUpdate: (d) => setState(() => _localOffset += d.delta),
+                  child: Container(
+                    width: 100,
+                    height: 140,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.white54),
                     ),
+                    clipBehavior: Clip.hardEdge,
+                    child: RTCVideoView(_localRenderer, mirror: true),
                   ),
                 ),
-              SafeArea(
-                child: Column(
-                  children: [
-                    const SizedBox(height: 8),
-                    Text(
-                      _connecting ? statusText : formatDuration(_elapsed),
-                      style: const TextStyle(color: Colors.white70, fontSize: 16),
-                    ),
-                    const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                        children: [
-                          _Control(
-                            icon: _muted ? Icons.mic_off : Icons.mic,
-                            label: 'Mute',
-                            onTap: () async {
-                              try {
-                                setState(() => _muted = !_muted);
-                                await webrtc.toggleMute(_muted);
-                              } catch (e) {
-                                // ignore: avoid_print
-                                print('[CallScreen] mute: $e');
-                              }
-                            },
-                          ),
-                          if (isVideo)
-                            _Control(
-                              icon: Icons.cameraswitch,
-                              label: 'Flip',
-                              onTap: () async {
-                                try {
-                                  await webrtc.switchCamera();
-                                } catch (e) {
-                                  // ignore: avoid_print
-                                  print('[CallScreen] flip camera: $e');
-                                }
-                              },
-                            ),
-                          if (isVideo)
-                            _Control(
-                              icon: _cameraOn ? Icons.videocam : Icons.videocam_off,
-                              label: 'Camera',
-                              onTap: () async {
-                                try {
-                                  setState(() => _cameraOn = !_cameraOn);
-                                  await webrtc.toggleCamera(_cameraOn);
-                                } catch (e) {
-                                  // ignore: avoid_print
-                                  print('[CallScreen] camera toggle: $e');
-                                }
-                              },
-                            ),
-                          _Control(
-                            icon: _speaker ? Icons.volume_up : Icons.volume_off,
-                            label: 'Speaker',
-                            onTap: () async {
-                              try {
-                                setState(() => _speaker = !_speaker);
-                                await webrtc.setSpeakerphone(_speaker);
-                              } catch (e) {
-                                // ignore: avoid_print
-                                print('[CallScreen] speaker: $e');
-                              }
-                            },
-                          ),
-                          _Control(
-                            icon: Icons.call_end,
-                            label: 'End',
-                            color: AppColors.danger,
-                            onTap: _endCall,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
               ),
-            ],
-          ),
-        );
-      },
+            SafeArea(
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  Text(
+                    ui.phase == CallPhase.connected
+                        ? formatDuration(_elapsed)
+                        : ui.title,
+                    style: const TextStyle(color: Colors.white70, fontSize: 16),
+                  ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ui.isTerminal
+                        ? FilledButton(
+                            key: const Key('call-close'),
+                            onPressed: _endCall,
+                            child: const Text('Close'),
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                            children: [
+                              _Control(
+                                icon: _muted ? Icons.mic_off : Icons.mic,
+                                label: 'Mute',
+                                onTap: () async {
+                                  setState(() => _muted = !_muted);
+                                  await webrtc.toggleMute(_muted);
+                                },
+                              ),
+                              if (isVideo)
+                                _Control(
+                                  icon: Icons.cameraswitch,
+                                  label: 'Flip',
+                                  onTap: () => webrtc.switchCamera(),
+                                ),
+                              if (isVideo)
+                                _Control(
+                                  icon: _cameraOn
+                                      ? Icons.videocam
+                                      : Icons.videocam_off,
+                                  label: 'Camera',
+                                  onTap: () async {
+                                    setState(() => _cameraOn = !_cameraOn);
+                                    await webrtc.toggleCamera(_cameraOn);
+                                  },
+                                ),
+                              _Control(
+                                icon: _speaker
+                                    ? Icons.volume_up
+                                    : Icons.volume_off,
+                                label: 'Speaker',
+                                onTap: () async {
+                                  setState(() => _speaker = !_speaker);
+                                  await webrtc.setSpeakerphone(_speaker);
+                                },
+                              ),
+                              _Control(
+                                icon: Icons.call_end,
+                                label: 'End',
+                                color: AppColors.danger,
+                                onTap: _endCall,
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

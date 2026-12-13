@@ -8,10 +8,11 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../core/constants.dart';
 import '../models/call_session_model.dart';
+import 'call_diagnostics.dart';
 import 'call_permissions.dart';
 import 'call_signaling.dart';
 
-enum WebRtcCallStatus { idle, connecting, ringing, active, ended, failed }
+export 'call_diagnostics.dart' show WebRtcCallStatus;
 
 class WebRtcService {
   WebRtcService(this._rtdb);
@@ -26,6 +27,14 @@ class WebRtcService {
   final List<StreamSubscription<DatabaseEvent>> _rtdbSubscriptions = [];
   final Set<String> _appliedCandidateKeys = {};
   final List<RTCIceCandidate> _pendingRemoteCandidates = [];
+  final List<Map<String, Object?>> _pendingLocalCandidates = [];
+  final _stageController = StreamController<String>.broadcast();
+  final IceCandidateStats _iceStats = IceCandidateStats();
+  bool _signalingReady = false;
+  String? _signalCallId;
+  String? _signalUid;
+  String? _failureReason;
+  String? _stage;
   bool _pluginReady = false;
   bool _remoteDescriptionSet = false;
   bool _answerApplied = false;
@@ -34,10 +43,14 @@ class WebRtcService {
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
+  Stream<String> get stageStream => _stageController.stream;
 
   MediaStream? get localStream => _localStream;
   MediaStream? get remoteStreamValue => _remoteStream;
   String? get lastError => _lastError;
+  String? get failureReason => _failureReason;
+  String? get currentStage => _stage;
+  String get candidateSummary => _iceStats.summary;
   String? get activeCallId => _activeCallId;
   bool get hasPeer => _peerConnection != null;
 
@@ -50,10 +63,36 @@ class WebRtcService {
     print(msg);
   }
 
-  Future<T> _step<T>(String name, Future<T> Function() action) async {
+  void _setStage(String label) {
+    _stage = label;
+    if (!_stageController.isClosed) _stageController.add(label);
+  }
+
+  void _fail(String reason) {
+    if (_failureReason != null) return;
+    _failureReason = reason;
+    _lastError = reason;
+    _log('FAILED', reason);
+    if (!_statusController.isClosed) {
+      _statusController.add(WebRtcCallStatus.failed);
+    }
+  }
+
+  Future<T> _step<T>(
+    String name,
+    Future<T> Function() action, {
+    String? stageLabel,
+    Duration? timeout,
+    String? timeoutMessage,
+  }) async {
     _log('START: $name');
+    if (stageLabel != null) _setStage(stageLabel);
     try {
-      final result = await action();
+      var future = action();
+      if (timeout != null) {
+        future = withStepTimeout(name, future, timeout, message: timeoutMessage);
+      }
+      final result = await future;
       _log('OK: $name');
       return result;
     } catch (e, stack) {
@@ -62,6 +101,25 @@ class WebRtcService {
       _log('STACK: $name', stack);
       rethrow;
     }
+  }
+
+  /// RTDB `set()` never completes while the client is offline, which used to
+  /// leave the caller on "Connecting…" forever. Prove the socket is up first.
+  Future<void> _ensureSignalingOnline() async {
+    await _step(
+      'connect to call server',
+      () async {
+        _rtdb.goOnline();
+        await _rtdb
+            .ref('.info/connected')
+            .onValue
+            .map((event) => event.snapshot.value == true)
+            .firstWhere((connected) => connected);
+      },
+      stageLabel: 'Reaching call server…',
+      timeout: signalingTimeouts.signalingOnline,
+      timeoutMessage: callServerUnreachableMessage,
+    );
   }
 
   Future<void> _ensurePluginReady() async {
@@ -82,7 +140,7 @@ class WebRtcService {
 
   Future<void> _configureAudioSession() async {
     try {
-      await Helper.setSpeakerphoneOn(true);
+      await Helper.setSpeakerphoneOn(true).timeout(const Duration(seconds: 3));
     } catch (e) {
       _log('setSpeakerphoneOn non-fatal', e);
     }
@@ -107,7 +165,11 @@ class WebRtcService {
         'audio=${stream.getAudioTracks().length} video=${stream.getVideoTracks().length}',
       );
       return stream;
-    });
+    },
+        stageLabel: 'Starting microphone…',
+        timeout: signalingTimeouts.userMedia,
+        timeoutMessage:
+            'The microphone/camera did not start within 20 seconds. Close other apps using them and try again.');
   }
 
   /// Caller path: permissions must already be granted by the UI.
@@ -116,6 +178,7 @@ class WebRtcService {
     required String uid,
     required CallType callType,
   }) async {
+    _resetCallState();
     _statusController.add(WebRtcCallStatus.connecting);
     try {
       await _initWebRTC(
@@ -129,25 +192,42 @@ class WebRtcService {
         throw StateError('Call connection was not created.');
       }
 
+      await _ensureSignalingOnline();
+      _signalCallId = callId;
+      _signalUid = uid;
       _listenForAnswer(callId);
       _listenForRemoteCandidates(callId, uid);
 
-      final offer = await _step('createOffer', () => pc.createOffer());
-      await _step('setLocalDescription(offer)', () => pc.setLocalDescription(offer));
+      final offer = await _step(
+        'createOffer',
+        () => pc.createOffer(),
+        stageLabel: 'Preparing call…',
+        timeout: signalingTimeouts.sdp,
+      );
+      await _step(
+        'setLocalDescription(offer)',
+        () => pc.setLocalDescription(offer),
+        timeout: signalingTimeouts.sdp,
+      );
       await _step(
         'write offer to RTDB',
         () => _writeSignal('${_callPath(callId)}/offer', {
           'type': offer.type,
           'sdp': offer.sdp,
         }),
+        stageLabel: 'Sending call request…',
+        timeout: signalingTimeouts.signalingWrite,
+        timeoutMessage: callServerUnreachableMessage,
       );
       _activeCallId = callId;
+      await _markSignalingReady();
       _statusController.add(WebRtcCallStatus.ringing);
       _log('startCall complete');
     } catch (e, stack) {
       _lastError = e.toString();
       _log('startCall failed', e);
       _log('startCall stack', stack);
+      _failureReason ??= describeCallError(e);
       _statusController.add(WebRtcCallStatus.failed);
       await _cleanupLocalMedia();
       rethrow;
@@ -160,6 +240,7 @@ class WebRtcService {
     required String uid,
     required CallType callType,
   }) async {
+    _resetCallState();
     _statusController.add(WebRtcCallStatus.connecting);
     try {
       await _initWebRTC(
@@ -173,6 +254,10 @@ class WebRtcService {
         throw StateError('Call connection was not created.');
       }
 
+      await _ensureSignalingOnline();
+      _signalCallId = callId;
+      _signalUid = uid;
+
       // Listen for caller ICE before the offer arrives so early candidates
       // are buffered instead of dropped.
       _listenForRemoteCandidates(callId, uid);
@@ -180,21 +265,32 @@ class WebRtcService {
       final offerSnap = await _step(
         'wait for offer from RTDB',
         () => _waitForSignal('${_callPath(callId)}/offer'),
+        stageLabel: 'Waiting for the caller…',
       );
       final sdp = offerSnap['sdp'] as String?;
       final type = offerSnap['type'] as String?;
       if (sdp == null || type == null) {
-        throw StateError('Call offer is missing SDP data.');
+        throw CallSetupException(
+          'wait for offer from RTDB',
+          'The caller\'s call request was empty. Ask them to call again.',
+        );
       }
 
       await _step(
         'setRemoteDescription(offer)',
         () => _setRemoteDescription(RTCSessionDescription(sdp, type)),
+        stageLabel: 'Connecting…',
+        timeout: signalingTimeouts.sdp,
       );
-      final answer = await _step('createAnswer', () => pc.createAnswer());
+      final answer = await _step(
+        'createAnswer',
+        () => pc.createAnswer(),
+        timeout: signalingTimeouts.sdp,
+      );
       await _step(
         'setLocalDescription(answer)',
         () => pc.setLocalDescription(answer),
+        timeout: signalingTimeouts.sdp,
       );
       await _step(
         'write answer to RTDB',
@@ -202,17 +298,62 @@ class WebRtcService {
           'type': answer.type,
           'sdp': answer.sdp,
         }),
+        stageLabel: 'Sending answer…',
+        timeout: signalingTimeouts.signalingWrite,
+        timeoutMessage: callServerUnreachableMessage,
       );
       _activeCallId = callId;
+      await _markSignalingReady();
       _log('answerCall complete');
     } catch (e, stack) {
       _lastError = e.toString();
       _log('answerCall failed', e);
       _log('answerCall stack', stack);
+      _failureReason ??= describeCallError(e);
       _statusController.add(WebRtcCallStatus.failed);
       await _cleanupLocalMedia();
       rethrow;
     }
+  }
+
+  void _resetCallState() {
+    _failureReason = null;
+    _stage = null;
+    _signalingReady = false;
+    _signalCallId = null;
+    _signalUid = null;
+    _pendingLocalCandidates.clear();
+    _iceStats.reset();
+  }
+
+  /// ICE candidates are held back until the SDP (offer/answer) is in RTDB so
+  /// the peer always sees the description first.
+  Future<void> _markSignalingReady() async {
+    _signalingReady = true;
+    final callId = _signalCallId;
+    final uid = _signalUid;
+    if (callId == null || uid == null) return;
+    final pending = List<Map<String, Object?>>.from(_pendingLocalCandidates);
+    _pendingLocalCandidates.clear();
+    for (final payload in pending) {
+      _sendLocalCandidate(callId, uid, payload);
+    }
+  }
+
+  void _sendLocalCandidate(
+    String callId,
+    String uid,
+    Map<String, Object?> payload,
+  ) {
+    unawaited(
+      _writeSignal(
+        '${_callPath(callId)}/candidates/$uid',
+        payload,
+        push: true,
+      ).catchError((Object e) {
+        _log('send ICE candidate failed', e);
+      }),
+    );
   }
 
   Future<void> _initWebRTC({
@@ -224,7 +365,8 @@ class WebRtcService {
     if (!skipPermissionCheck) {
       final granted = await _step(
         'requestCallMediaPermissions',
-        requestCallMediaPermissions,
+        () => requestCallMediaPermissions(video: callType == CallType.video),
+        stageLabel: 'Checking permissions…',
       );
       if (!granted) {
         throw CallPermissionDeniedException();
@@ -254,49 +396,73 @@ class WebRtcService {
     }
 
     _localStream = await _getUserMedia(callType);
-    await _configureAudioSession();
 
-    _peerConnection = await _step('createPeerConnection', () async {
-      return createPeerConnection({
-        'iceServers': stunServers,
+    final pc = await _step(
+      'createPeerConnection',
+      () => createPeerConnection({
+        'iceServers': buildIceServers(),
         'sdpSemantics': 'unified-plan',
         'iceCandidatePoolSize': 10,
-      });
-    });
+      }),
+      stageLabel: 'Creating connection…',
+      timeout: signalingTimeouts.peerConnection,
+    );
+    _peerConnection = pc;
 
     final stream = _localStream;
-    final pc = _peerConnection;
-    if (stream == null || pc == null) {
+    if (stream == null) {
       throw StateError('Unable to create the call connection.');
     }
 
-    await _step('addLocalTracks', () async {
-      for (final track in stream.getTracks()) {
-        _log('addTrack', '${track.kind}:${track.id}');
-        await pc.addTrack(track, stream);
-      }
-    });
+    await _step(
+      'addLocalTracks',
+      () async {
+        for (final track in stream.getTracks()) {
+          _log('addTrack', '${track.kind}:${track.id}');
+          await pc.addTrack(track, stream);
+        }
+      },
+      timeout: signalingTimeouts.addTracks,
+    );
+    unawaited(_configureAudioSession());
+
+    // Callbacks from a previous (closed) peer must never touch this call.
+    bool isCurrent() => identical(_peerConnection, pc);
 
     pc.onIceCandidate = (candidate) {
       try {
+        if (!isCurrent()) return;
         final value = candidate.candidate;
         if (value == null || value.isEmpty) return;
-        unawaited(_writeSignal(
-          '${_callPath(callId)}/candidates/$uid',
-          {
-            'candidate': value,
-            'sdpMid': candidate.sdpMid,
-            'sdpMLineIndex': candidate.sdpMLineIndex,
-          },
-          push: true,
-        ));
+        _iceStats.add(value);
+        final payload = <String, Object?>{
+          'candidate': value,
+          'sdpMid': candidate.sdpMid,
+          'sdpMLineIndex': candidate.sdpMLineIndex,
+        };
+        if (_signalingReady) {
+          _sendLocalCandidate(callId, uid, payload);
+        } else {
+          _pendingLocalCandidates.add(payload);
+        }
       } catch (e) {
         _log('onIceCandidate handler', e);
       }
     };
 
+    pc.onIceGatheringState = (state) {
+      if (!isCurrent()) return;
+      _log('onIceGatheringState', '$state ${_iceStats.summary}');
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+          _iceStats.srflx == 0 &&
+          _iceStats.relay == 0) {
+        _log('WARNING', 'No STUN (srflx) candidates; STUN may be blocked.');
+      }
+    };
+
     pc.onTrack = (event) {
       try {
+        if (!isCurrent()) return;
         _log('onTrack', 'streams=${event.streams.length}');
         if (event.streams.isNotEmpty) {
           _remoteStream = event.streams.first;
@@ -310,13 +476,13 @@ class WebRtcService {
 
     pc.onConnectionState = (state) {
       try {
+        if (!isCurrent()) return;
         _log('onConnectionState', state);
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
           _statusController.add(WebRtcCallStatus.active);
         }
-        if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
-            state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
-          _statusController.add(WebRtcCallStatus.ended);
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+          _fail(connectTimeoutMessage(candidateSummary: _iceStats.summary));
         }
       } catch (e) {
         _log('onConnectionState handler', e);
@@ -325,13 +491,14 @@ class WebRtcService {
 
     pc.onIceConnectionState = (state) {
       try {
+        if (!isCurrent()) return;
         _log('onIceConnectionState', state);
         if (state == RTCIceConnectionState.RTCIceConnectionStateConnected ||
             state == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
           _statusController.add(WebRtcCallStatus.active);
         }
         if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
-          _statusController.add(WebRtcCallStatus.failed);
+          _fail(connectTimeoutMessage(candidateSummary: _iceStats.summary));
         }
       } catch (e) {
         _log('onIceConnectionState handler', e);
@@ -387,8 +554,12 @@ class WebRtcService {
 
     try {
       return await completer.future.timeout(
-        const Duration(seconds: 25),
-        onTimeout: () => throw StateError('Call offer is no longer available.'),
+        signalingTimeouts.offerWait,
+        onTimeout: () => throw CallSetupException(
+          'wait for offer from RTDB',
+          'The caller\'s call request never arrived. They may have lost '
+              'connection or hung up. Ask them to call again.',
+        ),
       );
     } finally {
       await sub.cancel();
@@ -458,7 +629,10 @@ class WebRtcService {
             _log('RTDB answer handler', e);
           }
         },
-        onError: (Object e) => _log('RTDB answer listen', e),
+        onError: (Object e) {
+          _log('RTDB answer listen', e);
+          _fail(describeCallError(e));
+        },
       );
       _rtdbSubscriptions.add(sub);
     } catch (e) {
@@ -493,7 +667,10 @@ class WebRtcService {
             _log('RTDB candidates tree', e);
           }
         },
-        onError: (Object e) => _log('RTDB candidates listen', e),
+        onError: (Object e) {
+          _log('RTDB candidates listen', e);
+          _fail(describeCallError(e));
+        },
       );
       _rtdbSubscriptions.add(sub);
     } catch (e) {
@@ -563,6 +740,8 @@ class WebRtcService {
     _answerApplied = false;
     _appliedCandidateKeys.clear();
     _pendingRemoteCandidates.clear();
+    _pendingLocalCandidates.clear();
+    _signalingReady = false;
   }
 
   Future<void> _cancelRtdbSubscriptions() async {
@@ -590,6 +769,7 @@ class WebRtcService {
     unawaited(_cancelRtdbSubscriptions());
     _remoteStreamController.close();
     _statusController.close();
+    _stageController.close();
   }
 }
 

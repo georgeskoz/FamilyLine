@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
+import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
@@ -55,12 +55,20 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     // ignore: avoid_print
     print('[IncomingCall] answer tapped');
     try {
-      final cameraStatus = await Permission.camera.request();
-      final micStatus = await Permission.microphone.request();
+      final session = await ref
+          .read(firestoreServiceProvider)
+          .watchCallSession(widget.callId)
+          .first;
+      if (session == null || session.status != CallSessionStatus.ringing) {
+        throw StateError('This call has already ended.');
+      }
+      final granted = await requestCallMediaPermissions(
+        video: session.type == CallType.video,
+      );
       // ignore: avoid_print
-      print('[IncomingCall] camera=$cameraStatus mic=$micStatus');
+      print('[IncomingCall] media permissions granted=$granted');
 
-      if (cameraStatus.isDenied || micStatus.isDenied) {
+      if (!granted) {
         if (mounted) await showCallPermissionDeniedDialog(context);
         return;
       }
@@ -86,7 +94,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           context: context,
           builder: (_) => AlertDialog(
             title: const Text('Call Error'),
-            content: Text('$e'),
+            content: Text(describeCallError(e)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),

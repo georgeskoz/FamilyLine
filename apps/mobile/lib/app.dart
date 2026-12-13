@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +11,7 @@ import 'models/doorbell_event_model.dart';
 import 'providers/call_provider.dart';
 import 'providers/doorbell_provider.dart';
 import 'services/auth_service.dart';
+import 'services/firestore_service.dart';
 import 'services/notification_service.dart';
 
 class FamilyLineApp extends ConsumerStatefulWidget {
@@ -40,6 +43,10 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
       _incomingCallSub = ref.listenManual(
         incomingCallsProvider,
         (previous, next) {
+          if (next.hasError) {
+            // ignore: avoid_print
+            print('[IncomingCalls] listener error: ${next.error}');
+          }
           final calls = next.valueOrNull;
           if (calls == null || calls.isEmpty) {
             _presentedIncomingCallId = null;
@@ -63,6 +70,17 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
   Future<void> _alertIncomingCall(CallSessionModel call) async {
     if (_presentedIncomingCallId == call.id) return;
     _presentedIncomingCallId = call.id;
+
+    // Tell the caller this phone received the call so their screen can say
+    // "Ringing" instead of guessing.
+    unawaited(
+      ref.read(firestoreServiceProvider).updateCallSession(call.id, {
+        'deliveredAt': DateTime.now().millisecondsSinceEpoch,
+      }).catchError((Object e) {
+        // ignore: avoid_print
+        print('[IncomingCalls] could not mark call ${call.id} delivered: $e');
+      }),
+    );
 
     final router = ref.read(routerProvider);
     final path = router.routerDelegate.currentConfiguration.uri.path;
