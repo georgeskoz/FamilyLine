@@ -11,6 +11,7 @@ import '../models/call_session_model.dart';
 import 'call_diagnostics.dart';
 import 'call_permissions.dart';
 import 'call_signaling.dart';
+import 'media_diagnostics.dart';
 
 export 'call_diagnostics.dart' show WebRtcCallStatus;
 
@@ -40,10 +41,56 @@ class WebRtcService {
   bool _answerApplied = false;
   String? _lastError;
   String? _activeCallId;
+  final _mediaFlowController = StreamController<MediaFlowSnapshot>.broadcast();
+  final _remoteTrackController = StreamController<MediaStreamTrack>.broadcast();
+  Timer? _statsTimer;
+  bool _statsInFlight = false;
+  MediaFlowSnapshot _mediaFlow = MediaFlowSnapshot.empty;
+  String? _lastFlowLog;
+  String _iceState = 'new';
+  String _connectionState = 'new';
+  String _localSdpSummary = 'none';
+  String _remoteSdpSummary = 'none';
+  String _transceiverSummary = 'none';
+  final List<MediaStreamTrack> _remoteTracks = [];
+  DateTime? _mediaConnectedAt;
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
   Stream<String> get stageStream => _stageController.stream;
+  Stream<MediaFlowSnapshot> get mediaFlowStream => _mediaFlowController.stream;
+
+  /// Fires for every remote track (audio and video) as it arrives.
+  Stream<MediaStreamTrack> get remoteTrackStream =>
+      _remoteTrackController.stream;
+
+  MediaFlowSnapshot get mediaFlow => _mediaFlow;
+  String get iceState => _iceState;
+  String get connectionState => _connectionState;
+  String get localSdpSummary => _localSdpSummary;
+  String get remoteSdpSummary => _remoteSdpSummary;
+  String get transceiverSummary => _transceiverSummary;
+  bool get iceConnected =>
+      _iceState == 'connected' ||
+      _iceState == 'completed' ||
+      _connectionState == 'connected';
+  int get secondsSinceMediaConnected {
+    final at = _mediaConnectedAt;
+    return at == null ? 0 : DateTime.now().difference(at).inSeconds;
+  }
+
+  List<MediaStreamTrack> get remoteTracks => List.unmodifiable(_remoteTracks);
+  MediaStreamTrack? get remoteVideoTrack {
+    for (final t in _remoteTracks) {
+      if (t.kind == 'video') return t;
+    }
+    return null;
+  }
+
+  MediaStreamTrack? get localVideoTrack {
+    final tracks = _localStream?.getVideoTracks() ?? const [];
+    return tracks.isEmpty ? null : tracks.first;
+  }
 
   MediaStream? get localStream => _localStream;
   MediaStream? get remoteStreamValue => _remoteStream;
@@ -204,6 +251,8 @@ class WebRtcService {
         stageLabel: 'Preparing call…',
         timeout: signalingTimeouts.sdp,
       );
+      _localSdpSummary = summarizeSdp(offer.sdp);
+      _log('local offer m-lines', _localSdpSummary);
       await _step(
         'setLocalDescription(offer)',
         () => pc.setLocalDescription(offer),
@@ -287,11 +336,14 @@ class WebRtcService {
         () => pc.createAnswer(),
         timeout: signalingTimeouts.sdp,
       );
+      _localSdpSummary = summarizeSdp(answer.sdp);
+      _log('local answer m-lines', _localSdpSummary);
       await _step(
         'setLocalDescription(answer)',
         () => pc.setLocalDescription(answer),
         timeout: signalingTimeouts.sdp,
       );
+      unawaited(_refreshTransceiverSummary());
       await _step(
         'write answer to RTDB',
         () => _writeSignal('${_callPath(callId)}/answer', {
@@ -324,6 +376,15 @@ class WebRtcService {
     _signalUid = null;
     _pendingLocalCandidates.clear();
     _iceStats.reset();
+    _mediaFlow = MediaFlowSnapshot.empty;
+    _lastFlowLog = null;
+    _iceState = 'new';
+    _connectionState = 'new';
+    _localSdpSummary = 'none';
+    _remoteSdpSummary = 'none';
+    _transceiverSummary = 'none';
+    _remoteTracks.clear();
+    _mediaConnectedAt = null;
   }
 
   /// ICE candidates are held back until the SDP (offer/answer) is in RTDB so
@@ -425,6 +486,8 @@ class WebRtcService {
       timeout: signalingTimeouts.addTracks,
     );
     unawaited(_configureAudioSession());
+    unawaited(_refreshTransceiverSummary());
+    _startStatsPolling(pc);
 
     // Callbacks from a previous (closed) peer must never touch this call.
     bool isCurrent() => identical(_peerConnection, pc);
@@ -463,12 +526,27 @@ class WebRtcService {
     pc.onTrack = (event) {
       try {
         if (!isCurrent()) return;
-        _log('onTrack', 'streams=${event.streams.length}');
+        final track = event.track;
+        _log(
+          'onTrack',
+          'kind=${track.kind} id=${track.id} enabled=${track.enabled} '
+              'streams=${event.streams.length}',
+        );
+        _remoteTracks.removeWhere((t) => t.id == track.id);
+        _remoteTracks.add(track);
+        if (!_remoteTrackController.isClosed) {
+          _remoteTrackController.add(track);
+        }
+        // Emitted for every track, not just the first: the video track
+        // normally arrives after audio, and the renderer must be re-pointed
+        // at the stream once it exists.
         if (event.streams.isNotEmpty) {
           _remoteStream = event.streams.first;
           _remoteStreamController.add(_remoteStream);
-          _statusController.add(WebRtcCallStatus.active);
+        } else {
+          _log('WARNING', 'onTrack ${track.kind} had no stream attached');
         }
+        unawaited(_refreshTransceiverSummary());
       } catch (e) {
         _log('onTrack handler', e);
       }
@@ -478,8 +556,9 @@ class WebRtcService {
       try {
         if (!isCurrent()) return;
         _log('onConnectionState', state);
+        _connectionState = _shortState(state);
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
-          _statusController.add(WebRtcCallStatus.active);
+          _markMediaConnected();
         }
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
           _fail(connectTimeoutMessage(candidateSummary: _iceStats.summary));
@@ -493,9 +572,10 @@ class WebRtcService {
       try {
         if (!isCurrent()) return;
         _log('onIceConnectionState', state);
+        _iceState = _shortState(state);
         if (state == RTCIceConnectionState.RTCIceConnectionStateConnected ||
             state == RTCIceConnectionState.RTCIceConnectionStateCompleted) {
-          _statusController.add(WebRtcCallStatus.active);
+          _markMediaConnected();
         }
         if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
           _fail(connectTimeoutMessage(candidateSummary: _iceStats.summary));
@@ -504,6 +584,86 @@ class WebRtcService {
         _log('onIceConnectionState handler', e);
       }
     };
+  }
+
+  static String _shortState(Object state) {
+    final text = state.toString();
+    final dot = text.lastIndexOf('.');
+    var name = dot >= 0 ? text.substring(dot + 1) : text;
+    for (final prefix in [
+      'RTCIceConnectionState',
+      'RTCPeerConnectionState',
+    ]) {
+      if (name.startsWith(prefix)) name = name.substring(prefix.length);
+    }
+    return name.isEmpty ? name : name[0].toLowerCase() + name.substring(1);
+  }
+
+  /// "Connected" is only declared once ICE (or the DTLS connection) is up.
+  /// Receiving tracks only proves the SDP exchange worked, not that any media
+  /// can flow, so it must not flip the UI to Connected on its own.
+  void _markMediaConnected() {
+    _mediaConnectedAt ??= DateTime.now();
+    if (!_statusController.isClosed) {
+      _statusController.add(WebRtcCallStatus.active);
+    }
+  }
+
+  static String _dirName(Object? direction) =>
+      direction == null ? 'null' : direction.toString().split('.').last;
+
+  Future<void> _refreshTransceiverSummary() async {
+    final pc = _peerConnection;
+    if (pc == null) return;
+    try {
+      final transceivers = await pc.getTransceivers();
+      final parts = <String>[];
+      for (final t in transceivers) {
+        final kind = t.sender.track?.kind ?? t.receiver.track?.kind ?? '?';
+        final current = await t.getCurrentDirection();
+        final desired = await t.getDirection();
+        final senderTrack = t.sender.track;
+        parts.add(
+          '$kind(mid=${t.mid} want=${_dirName(desired)} now=${_dirName(current)} '
+          'sendTrack=${senderTrack == null ? 'none' : 'enabled=${senderTrack.enabled}'})',
+        );
+      }
+      _transceiverSummary = parts.isEmpty ? 'none' : parts.join(' ');
+      _log('transceivers', _transceiverSummary);
+    } catch (e) {
+      _log('getTransceivers non-fatal', e);
+    }
+  }
+
+  void _startStatsPolling(RTCPeerConnection pc) {
+    _statsTimer?.cancel();
+    _statsTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
+      if (_statsInFlight || !identical(_peerConnection, pc)) return;
+      _statsInFlight = true;
+      try {
+        final reports = await pc.getStats();
+        final flow = parseMediaFlow(
+          reports.map((r) => (id: r.id, type: r.type, values: r.values)),
+        );
+        _mediaFlow = flow;
+        if (!_mediaFlowController.isClosed) _mediaFlowController.add(flow);
+        final line = '${flow.summary} | ice=$_iceState';
+        if (line != _lastFlowLog) {
+          _lastFlowLog = line;
+          _log('media flow', line);
+        }
+      } catch (e) {
+        _log('getStats non-fatal', e);
+      } finally {
+        _statsInFlight = false;
+      }
+    });
+  }
+
+  void _stopStatsPolling() {
+    _statsTimer?.cancel();
+    _statsTimer = null;
+    _statsInFlight = false;
   }
 
   Future<void> _writeSignal(
@@ -570,8 +730,11 @@ class WebRtcService {
   Future<void> _setRemoteDescription(RTCSessionDescription description) async {
     final pc = _peerConnection;
     if (pc == null) return;
+    _remoteSdpSummary = summarizeSdp(description.sdp);
+    _log('remote ${description.type} m-lines', _remoteSdpSummary);
     await pc.setRemoteDescription(description);
     _remoteDescriptionSet = true;
+    unawaited(_refreshTransceiverSummary());
     if (description.type == 'answer') {
       _answerApplied = true;
     }
@@ -717,6 +880,7 @@ class WebRtcService {
   }
 
   Future<void> _cleanupLocalMedia() async {
+    _stopStatsPolling();
     try {
       await _cancelRtdbSubscriptions();
     } catch (e) {
@@ -734,6 +898,7 @@ class WebRtcService {
     }
     _localStream = null;
     _remoteStream = null;
+    _remoteTracks.clear();
     _peerConnection = null;
     _activeCallId = null;
     _remoteDescriptionSet = false;
@@ -770,6 +935,9 @@ class WebRtcService {
     _remoteStreamController.close();
     _statusController.close();
     _stageController.close();
+    _mediaFlowController.close();
+    _remoteTrackController.close();
+    _stopStatsPolling();
   }
 }
 

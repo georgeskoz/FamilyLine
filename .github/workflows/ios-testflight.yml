@@ -153,7 +153,11 @@ jobs:
 
       - name: Build IPA
         working-directory: apps/mobile
-        run: flutter build ipa --release --verbose --no-pub --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist
+        env:
+          TURN_URL: ${{ secrets.TURN_URL }}
+          TURN_USERNAME: ${{ secrets.TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.TURN_CREDENTIAL }}
+        run: flutter build ipa --release --verbose --no-pub --build-number=${{ github.run_number }} --export-options-plist=ios/ExportOptions.plist --dart-define=TURN_URL="$TURN_URL" --dart-define=TURN_USERNAME="$TURN_USERNAME" --dart-define=TURN_CREDENTIAL="$TURN_CREDENTIAL"
 
       - name: Resolve IPA path
         id: ipa
