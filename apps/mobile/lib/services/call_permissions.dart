@@ -7,15 +7,20 @@ class CallPermissionDeniedException implements Exception {
       'Camera and microphone permission are required to start a call.';
 }
 
-/// Requests camera and microphone access. Returns true only if both are granted.
-Future<bool> requestCallMediaPermissions() async {
-  final camera = await Permission.camera.request();
+/// Requests microphone access, plus camera access for video calls only.
+/// Voice calls must not be blocked by a denied camera permission.
+Future<bool> requestCallMediaPermissions({bool video = true}) async {
   final microphone = await Permission.microphone.request();
+  if (!video) return microphone.isGranted;
+  final camera = await Permission.camera.request();
   return camera.isGranted && microphone.isGranted;
 }
 
-Future<bool> ensureCallMediaPermissions(BuildContext context) async {
-  final granted = await requestCallMediaPermissions();
+Future<bool> ensureCallMediaPermissions(
+  BuildContext context, {
+  bool video = true,
+}) async {
+  final granted = await requestCallMediaPermissions(video: video);
   if (!granted && context.mounted) {
     await showCallPermissionDeniedDialog(context);
   }
@@ -28,7 +33,7 @@ Future<void> showCallPermissionDeniedDialog(BuildContext context) {
     builder: (_) => AlertDialog(
       title: const Text('Permissions needed'),
       content: const Text(
-        'FamilyLine needs camera and microphone access to start a call. '
+        'FamilyLine needs microphone (and camera for video) access to start a call. '
         'Please allow both permissions in Settings and try again.',
       ),
       actions: [

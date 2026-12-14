@@ -59,7 +59,7 @@ void main() {
       CallSessionStatus status = CallSessionStatus.ringing,
       String caller = 'caller',
       String receiver = 'me',
-      int startedAt = 1_000,
+      int startedAt = 1000,
     }) {
       return CallSessionModel(
         id: 'c1',
@@ -76,7 +76,7 @@ void main() {
 
     test('accepts a recent ringing call for the local receiver', () {
       expect(
-        isFreshIncomingCall(call(), 'me', nowMs: 1_000 + callRingTimeoutMs),
+        isFreshIncomingCall(call(), 'me', nowMs: 1000 + callRingTimeoutMs),
         isTrue,
       );
     });
@@ -86,23 +86,23 @@ void main() {
         isFreshIncomingCall(
           call(status: CallSessionStatus.active),
           'me',
-          nowMs: 1_500,
+          nowMs: 1500,
         ),
         isFalse,
       );
       expect(
-        isFreshIncomingCall(call(caller: 'me'), 'me', nowMs: 1_500),
+        isFreshIncomingCall(call(caller: 'me'), 'me', nowMs: 1500),
         isFalse,
       );
       expect(
-        isFreshIncomingCall(call(receiver: 'other'), 'me', nowMs: 1_500),
+        isFreshIncomingCall(call(receiver: 'other'), 'me', nowMs: 1500),
         isFalse,
       );
       expect(
         isFreshIncomingCall(
           call(),
           'me',
-          nowMs: 1_000 + callRingTimeoutMs + 1,
+          nowMs: 1000 + callRingTimeoutMs + 1,
         ),
         isFalse,
       );

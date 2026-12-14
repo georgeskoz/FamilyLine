@@ -437,11 +437,21 @@ class FirestoreService {
   Stream<List<CallSessionModel>> watchIncomingCalls(String uid) {
     return _calls.where('receiverUid', isEqualTo: uid).snapshots().map((snap) {
       final now = DateTime.now().millisecondsSinceEpoch;
-      final calls = snap.docs
+      final all = snap.docs
           .map((d) => CallSessionModel.fromFirestore(d.data(), d.id))
+          .toList();
+      final calls = all
           .where((call) => isFreshIncomingCall(call, uid, nowMs: now))
           .toList()
         ..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+      final ringing =
+          all.where((c) => c.status == CallSessionStatus.ringing).toList();
+      if (ringing.isNotEmpty) {
+        // ignore: avoid_print
+        print('[IncomingCalls] uid=$uid ringing=${ringing.length} '
+            'fresh=${calls.length} '
+            'ageMs=${ringing.map((c) => now - c.startedAt).toList()}');
+      }
       return calls;
     });
   }

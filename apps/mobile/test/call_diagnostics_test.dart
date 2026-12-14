@@ -1,0 +1,287 @@
+import 'dart:async';
+
+import 'package:familyline/core/constants.dart';
+import 'package:familyline/models/call_session_model.dart';
+import 'package:familyline/services/call_diagnostics.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+CallSessionModel session({
+  CallSessionStatus status = CallSessionStatus.ringing,
+  int? deliveredAt,
+  int? answeredAt,
+}) {
+  return CallSessionModel(
+    id: 'call-1',
+    groupId: 'g1',
+    callerUid: 'caller',
+    callerName: 'Caller',
+    receiverUid: 'callee',
+    receiverName: 'Grandma',
+    receiverUids: const ['callee'],
+    type: CallType.voice,
+    status: status,
+    startedAt: 1000,
+    deliveredAt: deliveredAt,
+    answeredAt: answeredAt,
+  );
+}
+
+CallUiState caller({
+  WebRtcCallStatus? rtc,
+  CallSessionModel? s,
+  String? failure,
+  String? stage,
+  bool ringTimedOut = false,
+}) {
+  return resolveCallUiState(
+    isCaller: true,
+    peerName: 'Grandma',
+    rtc: rtc,
+    session: s,
+    failure: failure,
+    stage: stage,
+    ringTimedOut: ringTimedOut,
+  );
+}
+
+void main() {
+  group('resolveCallUiState (caller)', () {
+    test('shows setup stage while preparing instead of a bare spinner', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.connecting,
+        s: session(),
+        stage: 'Reaching call server…',
+      );
+      expect(ui.phase, CallPhase.preparing);
+      expect(ui.title, 'Calling…');
+      expect(ui.detail, 'Reaching call server…');
+      expect(ui.showSpinner, isTrue);
+    });
+
+    test('says the callee phone has not been reached until delivered', () {
+      final ui = caller(rtc: WebRtcCallStatus.ringing, s: session());
+      expect(ui.phase, CallPhase.ringing);
+      expect(ui.title, 'Calling…');
+      expect(ui.detail, contains('only rings while FamilyLine is open'));
+    });
+
+    test('says Ringing once the callee device acknowledged the call', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.ringing,
+        s: session(deliveredAt: 1500),
+      );
+      expect(ui.title, 'Ringing…');
+      expect(ui.detail, contains('is ringing'));
+    });
+
+    test('answered but not yet connected is Connecting with detail', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.ringing,
+        s: session(status: CallSessionStatus.active, answeredAt: 2000),
+      );
+      expect(ui.phase, CallPhase.connecting);
+      expect(ui.title, 'Connecting…');
+      expect(ui.showSpinner, isTrue);
+    });
+
+    test('a failure always wins and is terminal, never a spinner', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.failed,
+        s: session(status: CallSessionStatus.active, answeredAt: 2000),
+        failure: 'Could not reach the call server',
+      );
+      expect(ui.phase, CallPhase.failed);
+      expect(ui.title, 'Call failed');
+      expect(ui.detail, 'Could not reach the call server');
+      expect(ui.isTerminal, isTrue);
+      expect(ui.showSpinner, isFalse);
+    });
+
+    test('webrtc failed without a reason is still terminal', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.failed,
+        s: session(status: CallSessionStatus.active, answeredAt: 2000),
+      );
+      expect(ui.phase, CallPhase.failed);
+      expect(ui.isTerminal, isTrue);
+    });
+
+    test('ring timeout becomes No answer', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.ringing,
+        s: session(),
+        ringTimedOut: true,
+      );
+      expect(ui.phase, CallPhase.noAnswer);
+      expect(ui.title, 'No answer');
+      expect(ui.isTerminal, isTrue);
+    });
+
+    test('callee declining before answer is Call declined', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.ringing,
+        s: session(status: CallSessionStatus.ended),
+      );
+      expect(ui.phase, CallPhase.declined);
+    });
+
+    test('connected wins over a stale ringing session', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.active,
+        s: session(status: CallSessionStatus.active, answeredAt: 2000),
+      );
+      expect(ui.phase, CallPhase.connected);
+      expect(ui.isTerminal, isFalse);
+    });
+  });
+
+  group('resolveCallUiState (callee)', () {
+    test('callee shows Connecting while answering', () {
+      final ui = resolveCallUiState(
+        isCaller: false,
+        peerName: 'Caller',
+        rtc: WebRtcCallStatus.connecting,
+        session: session(status: CallSessionStatus.active, answeredAt: 2000),
+        stage: 'Waiting for the caller…',
+      );
+      expect(ui.phase, CallPhase.connecting);
+      expect(ui.title, 'Connecting…');
+    });
+
+    test('callee sees Call ended if the caller hangs up', () {
+      final ui = resolveCallUiState(
+        isCaller: false,
+        peerName: 'Caller',
+        rtc: WebRtcCallStatus.connecting,
+        session: session(status: CallSessionStatus.ended, answeredAt: 2000),
+      );
+      expect(ui.phase, CallPhase.ended);
+    });
+  });
+
+  group('describeCallError', () {
+    test('explains RTDB permission-denied', () {
+      final text = describeCallError(
+        FirebaseException(plugin: 'firebase_database', code: 'permission-denied'),
+      );
+      expect(text, contains('Realtime Database'));
+      expect(text, contains('rules'));
+    });
+
+    test('explains Firestore permission-denied', () {
+      final text = describeCallError(
+        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+      );
+      expect(text, contains('Firestore'));
+      expect(text, contains('callSessions'));
+    });
+
+    test('maps unavailable to the unreachable-server message', () {
+      expect(
+        describeCallError(
+          FirebaseException(plugin: 'firebase_database', code: 'unavailable'),
+        ),
+        callServerUnreachableMessage,
+      );
+    });
+
+    test('uses CallSetupException message and strips Exception prefixes', () {
+      expect(describeCallError(CallSetupException('x', 'boom')), 'boom');
+      expect(describeCallError(StateError('nope')), 'nope');
+    });
+  });
+
+  group('withStepTimeout', () {
+    test('turns a hung step into a named CallSetupException', () async {
+      final never = Completer<void>().future;
+      await expectLater(
+        withStepTimeout(
+          'write offer to RTDB',
+          never,
+          const Duration(milliseconds: 20),
+          message: callServerUnreachableMessage,
+        ),
+        throwsA(
+          isA<CallSetupException>()
+              .having((e) => e.step, 'step', 'write offer to RTDB')
+              .having((e) => e.message, 'message', callServerUnreachableMessage),
+        ),
+      );
+    });
+
+    test('default message names the step and duration', () async {
+      await expectLater(
+        withStepTimeout(
+          'createOffer',
+          Completer<void>().future,
+          const Duration(milliseconds: 20),
+        ),
+        throwsA(isA<CallSetupException>().having(
+          (e) => e.message,
+          'message',
+          contains('createOffer'),
+        )),
+      );
+    });
+
+    test('passes through results that finish in time', () async {
+      expect(
+        await withStepTimeout('ok', Future.value(7), const Duration(seconds: 1)),
+        7,
+      );
+    });
+  });
+
+  group('IceCandidateStats', () {
+    test('counts candidate types and summarises them', () {
+      final stats = IceCandidateStats()
+        ..add('candidate:1 1 udp 1 10.0.0.2 5000 typ host')
+        ..add('candidate:2 1 udp 1 1.2.3.4 5000 typ srflx raddr 10.0.0.2')
+        ..add('candidate:3 1 udp 1 5.6.7.8 5000 typ relay');
+      expect(stats.summary, 'host=1 srflx=1 relay=1');
+      stats.reset();
+      expect(stats.summary, 'host=0 srflx=0 relay=0');
+    });
+
+    test('connect timeout message includes the network check', () {
+      final message = connectTimeoutMessage(candidateSummary: 'host=2 srflx=0 relay=0');
+      expect(message, contains('host=2 srflx=0 relay=0'));
+      expect(message, contains('STUN'));
+    });
+  });
+
+  group('buildIceServers', () {
+    test('is STUN only by default', () {
+      expect(buildIceServers(turn: ''), stunServers);
+    });
+
+    test('adds TURN when configured', () {
+      final servers = buildIceServers(
+        turn: 'turn:t.example.com:3478, turns:t.example.com:5349',
+        username: 'u',
+        credential: 'p',
+      );
+      expect(servers.length, stunServers.length + 1);
+      expect(servers.last['urls'], [
+        'turn:t.example.com:3478',
+        'turns:t.example.com:5349',
+      ]);
+      expect(servers.last['username'], 'u');
+      expect(servers.last['credential'], 'p');
+    });
+  });
+
+  group('CallSessionModel deliveredAt', () {
+    test('round-trips through Firestore map', () {
+      final model = session(deliveredAt: 1234);
+      final map = model.toFirestore();
+      expect(map['deliveredAt'], 1234);
+      expect(CallSessionModel.fromFirestore(map, 'call-1').deliveredAt, 1234);
+    });
+
+    test('is omitted until the callee device acknowledges', () {
+      expect(session().toFirestore().containsKey('deliveredAt'), isFalse);
+    });
+  });
+}

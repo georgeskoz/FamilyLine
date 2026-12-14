@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/webrtc_service.dart';
@@ -77,12 +77,13 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
     print('[CallQueue] starting WebRTC for $callId');
 
     try {
-      final cameraStatus = await Permission.camera.request();
-      final micStatus = await Permission.microphone.request();
+      final granted = await requestCallMediaPermissions(
+        video: queue.callType == CallType.video,
+      );
       // ignore: avoid_print
-      print('[CallQueue] camera=$cameraStatus mic=$micStatus');
+      print('[CallQueue] media permissions granted=$granted');
 
-      if (cameraStatus.isDenied || micStatus.isDenied) {
+      if (!granted) {
         if (mounted) await showCallPermissionDeniedDialog(context);
         return;
       }
@@ -107,7 +108,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
         context: context,
         builder: (_) => AlertDialog(
           title: const Text('Call Error'),
-          content: Text('$e'),
+          content: Text(describeCallError(e)),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),

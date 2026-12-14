@@ -11,6 +11,7 @@ import '../../providers/call_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
 
@@ -275,7 +276,10 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
   }
 
   Future<void> _startMemberCall(FamilyMemberModel member, CallType type) async {
-    final granted = await ensureCallMediaPermissions(context);
+    final granted = await ensureCallMediaPermissions(
+      context,
+      video: type == CallType.video,
+    );
     if (!granted || !mounted) return;
     try {
       await ref.read(callQueueProvider.notifier).startDirectCall(member: member, type: type);
@@ -286,7 +290,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not start the call. $e')),
+          SnackBar(content: Text('Could not start the call. ${describeCallError(e)}')),
         );
       }
     }
