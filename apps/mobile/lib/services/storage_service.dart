@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+
+import 'storage_errors.dart';
 
 class StorageService {
   StorageService(this._storage);
@@ -55,8 +58,11 @@ class StorageService {
     required File file,
   }) async {
     final ref = _storage.ref().child('chats/$chatId/voice/$messageId.m4a');
-    await ref.putFile(file, SettableMetadata(contentType: 'audio/mp4'));
-    return ref.getDownloadURL();
+    await _guard(
+      ref,
+      () => ref.putFile(file, SettableMetadata(contentType: 'audio/mp4')),
+    );
+    return _downloadUrl(ref);
   }
 
   Future<String> uploadChatMedia({
@@ -72,11 +78,65 @@ class StorageService {
   Future<String> _put(Reference ref, File file, String extension) async {
     final meta = SettableMetadata(contentType: _contentType(extension));
     if (_contentType(extension).startsWith('video/')) {
-      await ref.putFile(file, meta);
+      await _guard(ref, () => ref.putFile(file, meta));
     } else {
-      await ref.putData(await file.readAsBytes(), meta);
+      final Uint8List bytes;
+      try {
+        bytes = await file.readAsBytes();
+      } on FileSystemException {
+        throw const StorageUploadException(
+          'Upload failed: the selected file is no longer available on this '
+          'device. Please pick it again.',
+        );
+      }
+      if (bytes.isEmpty) {
+        throw const StorageUploadException(
+          'Upload failed: the selected file is empty. Please pick it again.',
+        );
+      }
+      await _guard(ref, () => ref.putData(bytes, meta));
     }
-    return ref.getDownloadURL();
+    return _downloadUrl(ref);
+  }
+
+  Future<void> _guard(Reference ref, UploadTask Function() start) async {
+    try {
+      final snapshot = await start();
+      if (snapshot.state != TaskState.success) {
+        throw StorageUploadException(
+          'Upload failed: Firebase Storage reported "${snapshot.state.name}" '
+          'for ${ref.fullPath}.',
+          stage: StorageStage.upload,
+        );
+      }
+    } on FirebaseException catch (e) {
+      throw _wrap(e, ref, StorageStage.upload);
+    }
+  }
+
+  Future<String> _downloadUrl(Reference ref) async {
+    try {
+      return await ref.getDownloadURL();
+    } on FirebaseException catch (e) {
+      throw _wrap(e, ref, StorageStage.downloadUrl);
+    }
+  }
+
+  StorageUploadException _wrap(
+    FirebaseException e,
+    Reference ref,
+    StorageStage stage,
+  ) {
+    return StorageUploadException(
+      storageErrorMessage(
+        code: e.code,
+        stage: stage,
+        bucket: ref.bucket,
+        detail: e.message,
+      ),
+      code: e.code,
+      stage: stage,
+    );
   }
 
   String _contentType(String extension) {

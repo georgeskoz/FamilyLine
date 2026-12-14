@@ -10,6 +10,7 @@ import '../../models/announcement_model.dart';
 import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../services/storage_errors.dart';
 import '../../services/storage_service.dart';
 import 'widgets/announcement_card.dart';
 
@@ -259,8 +260,14 @@ class _CreateAnnouncementScreenState
       if (mounted) context.pop();
     } catch (err) {
       if (mounted) {
+        final message = err is StorageUploadException
+            ? '${err.message} Your announcement was not posted.'
+            : err.toString().replaceFirst('Exception: ', '');
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 10),
+          ),
         );
       }
     } finally {
