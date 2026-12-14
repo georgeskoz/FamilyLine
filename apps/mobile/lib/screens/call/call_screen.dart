@@ -13,6 +13,7 @@ import '../../services/auth_service.dart';
 import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
+import '../../services/media_diagnostics.dart';
 import '../../services/webrtc_service.dart';
 
 class CallScreen extends ConsumerStatefulWidget {
@@ -45,6 +46,12 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   StreamSubscription<WebRtcCallStatus>? _statusSub;
   StreamSubscription<String>? _stageSub;
   StreamSubscription<CallSessionModel?>? _sessionSub;
+  StreamSubscription<MediaStreamTrack>? _trackSub;
+  StreamSubscription<MediaFlowSnapshot>? _flowSub;
+  Timer? _videoWatchdog;
+  bool _remoteFrameRendered = false;
+  int _remoteReattachCount = 0;
+  bool _showDiagnostics = false;
   bool _started = false;
   bool _leaving = false;
   bool _ringTimedOut = false;
@@ -203,6 +210,62 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   Future<void> _initRenderersSafely() async {
     await _localRenderer.initialize();
     await _remoteRenderer.initialize();
+    _remoteRenderer.onFirstFrameRendered = () {
+      _log('remote video: first frame rendered');
+      _markRemoteFrame();
+    };
+    _remoteRenderer.onResize = () {
+      if (_remoteRenderer.videoWidth > 0) _markRemoteFrame();
+    };
+  }
+
+  void _markRemoteFrame() {
+    if (_remoteFrameRendered || !mounted) return;
+    setState(() => _remoteFrameRendered = true);
+  }
+
+  /// Point the remote renderer at the stream and its video track explicitly.
+  /// Called when the stream arrives, when the video track arrives (it follows
+  /// audio), once media is connected, and by the watchdog if no frame shows.
+  Future<void> _attachRemoteVideo(String reason) async {
+    final webrtc = ref.read(webRtcServiceProvider);
+    final stream = webrtc.remoteStreamValue;
+    if (stream == null || !mounted) return;
+    final videoTrack = webrtc.remoteVideoTrack ??
+        (stream.getVideoTracks().isEmpty ? null : stream.getVideoTracks().first);
+    try {
+      await _remoteRenderer.setSrcObject(
+        stream: stream,
+        trackId: videoTrack?.id,
+      );
+      _log('remote renderer attached ($reason) stream=${stream.id} '
+          'videoTrack=${videoTrack?.id} tracks=${stream.getTracks().length}');
+    } catch (e) {
+      _log('remote renderer attach failed ($reason): $e');
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _startVideoWatchdog() {
+    _videoWatchdog?.cancel();
+    _videoWatchdog = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted || _rtc != WebRtcCallStatus.active) return;
+      final webrtc = ref.read(webRtcServiceProvider);
+      final secs = webrtc.secondsSinceMediaConnected;
+      final hasRemoteVideo = webrtc.remoteVideoTrack != null;
+      if (_session?.type == CallType.video &&
+          hasRemoteVideo &&
+          !_remoteFrameRendered &&
+          secs >= 3 &&
+          (secs - 3) % 3 == 0 &&
+          _remoteReattachCount < 5) {
+        _remoteReattachCount++;
+        unawaited(_attachRemoteVideo('watchdog #$_remoteReattachCount'));
+      }
+      if (_showDiagnostics || _session?.type == CallType.video) {
+        setState(() {});
+      }
+    });
   }
 
   Future<void> _startWebRtcSafely(CallSessionModel session) async {
@@ -217,10 +280,20 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
     _remoteSub = webrtc.remoteStream.listen((stream) {
       if (stream != null && mounted) {
-        _remoteRenderer.srcObject = stream;
-        setState(() {});
+        unawaited(_attachRemoteVideo('stream event'));
       }
     });
+
+    _trackSub = webrtc.remoteTrackStream.listen((track) {
+      if (mounted && track.kind == 'video') {
+        unawaited(_attachRemoteVideo('video track event'));
+      }
+    });
+
+    _flowSub = webrtc.mediaFlowStream.listen((_) {
+      if (mounted) setState(() {});
+    });
+    _startVideoWatchdog();
 
     _stageSub = webrtc.stageStream.listen((stage) {
       if (!mounted) return;
@@ -231,6 +304,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (!mounted) return;
       _log('webrtc status=$status');
       setState(() => _rtc = status);
+      if (status == WebRtcCallStatus.active) {
+        unawaited(_attachRemoteVideo('media connected'));
+      }
       if (status == WebRtcCallStatus.failed) {
         _setFailure(
           webrtc.failureReason ?? 'The call connection failed. Please retry.',
@@ -258,7 +334,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (mounted) {
         setState(() => _rtc = WebRtcCallStatus.ringing);
         if (webrtc.remoteStreamValue != null) {
-          _remoteRenderer.srcObject = webrtc.remoteStreamValue;
+          unawaited(_attachRemoteVideo('reused peer'));
           _rtc = WebRtcCallStatus.active;
         }
       }
@@ -315,6 +391,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     _statusSub?.cancel();
     _stageSub?.cancel();
     _sessionSub?.cancel();
+    _trackSub?.cancel();
+    _flowSub?.cancel();
+    _videoWatchdog?.cancel();
+    _remoteRenderer.onFirstFrameRendered = null;
+    _remoteRenderer.onResize = null;
     try {
       _localRenderer.dispose();
     } catch (_) {}
@@ -328,13 +409,36 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     await _safeEndAndLeave();
   }
 
+  List<String> _diagnosticLines({
+    required WebRtcService webrtc,
+    required MediaVerdict verdict,
+    required bool remoteFrame,
+  }) {
+    final local = webrtc.localVideoTrack;
+    final remote = webrtc.remoteVideoTrack;
+    return [
+      'verdict: ${verdict.message}',
+      'ice=${webrtc.iceState} conn=${webrtc.connectionState} '
+          'candidates: ${webrtc.candidateSummary}',
+      'local sdp: ${webrtc.localSdpSummary}',
+      'remote sdp: ${webrtc.remoteSdpSummary}',
+      'transceivers: ${webrtc.transceiverSummary}',
+      'local camera track: ${local == null ? 'NONE' : 'enabled=${local.enabled} muted=${local.muted}'}',
+      'remote video track: ${remote == null ? 'NONE' : 'enabled=${remote.enabled} muted=${remote.muted}'}',
+      'remote renderer: frame=$remoteFrame size=${_remoteRenderer.videoWidth}x'
+          '${_remoteRenderer.videoHeight} reattach=$_remoteReattachCount',
+      'stats: ${webrtc.mediaFlow.summary}',
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final webrtc = ref.watch(webRtcServiceProvider);
 
     try {
-      if (webrtc.localStream != null) {
-        _localRenderer.srcObject = webrtc.localStream;
+      final local = webrtc.localStream;
+      if (local != null && !identical(_localRenderer.srcObject, local)) {
+        _localRenderer.srcObject = local;
       }
     } catch (e) {
       _log('build attach local: $e');
@@ -355,6 +459,17 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       ringTimedOut: _ringTimedOut,
     );
 
+    final remoteFrame = _remoteFrameRendered || _remoteRenderer.videoWidth > 0;
+    final verdict = diagnoseMediaFlow(
+      flow: webrtc.mediaFlow,
+      iceConnected: webrtc.iceConnected,
+      expectVideo: isVideo,
+      remoteVideoTrackSeen: webrtc.remoteVideoTrack != null,
+      remoteFrameRendered: remoteFrame,
+      secondsSinceConnected: webrtc.secondsSinceMediaConnected,
+    );
+    final connected = ui.phase == CallPhase.connected;
+
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -364,14 +479,40 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         backgroundColor: Colors.black,
         body: Stack(
           children: [
-            if (isVideo && ui.phase == CallPhase.connected)
+            if (isVideo && connected) ...[
+              if (!remoteFrame)
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircleAvatar(
+                        radius: 48,
+                        backgroundColor: AppColors.primary,
+                        child: Text(
+                          initialsFromName(displayName),
+                          style:
+                              const TextStyle(fontSize: 32, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Waiting for $displayName\'s video…',
+                        key: const Key('call-waiting-video'),
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Positioned.fill(
                 child: RTCVideoView(
                   _remoteRenderer,
                   objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                 ),
-              )
-            else
+              ),
+            ] else
               Center(
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
@@ -443,6 +584,21 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 ),
               ),
             SafeArea(
+              child: Align(
+                alignment: Alignment.topRight,
+                child: IconButton(
+                  key: const Key('call-diagnostics-toggle'),
+                  tooltip: 'Call diagnostics',
+                  icon: Icon(
+                    Icons.info_outline,
+                    color: _showDiagnostics ? Colors.amberAccent : Colors.white54,
+                  ),
+                  onPressed: () =>
+                      setState(() => _showDiagnostics = !_showDiagnostics),
+                ),
+              ),
+            ),
+            SafeArea(
               child: Column(
                 children: [
                   const SizedBox(height: 8),
@@ -452,6 +608,30 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         : ui.title,
                     style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
+                  if (connected && isVideo && verdict.isProblem)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                      child: Text(
+                        verdict.message,
+                        key: const Key('call-video-problem'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.amberAccent,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  if (_showDiagnostics)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: _DiagnosticsPanel(
+                        lines: _diagnosticLines(
+                          webrtc: webrtc,
+                          verdict: verdict,
+                          remoteFrame: remoteFrame,
+                        ),
+                      ),
+                    ),
                   const Spacer(),
                   Padding(
                     padding: const EdgeInsets.all(24),
@@ -513,6 +693,39 @@ class _CallScreenState extends ConsumerState<CallScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _DiagnosticsPanel extends StatelessWidget {
+  const _DiagnosticsPanel({required this.lines});
+
+  final List<String> lines;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      key: const Key('call-diagnostics-panel'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: Colors.black87,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final line in lines)
+            Text(
+              line,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 10,
+                fontFamily: 'Courier',
+              ),
+            ),
+        ],
       ),
     );
   }
