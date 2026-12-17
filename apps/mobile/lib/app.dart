@@ -12,6 +12,7 @@ import 'providers/call_provider.dart';
 import 'providers/doorbell_provider.dart';
 import 'services/auth_service.dart';
 import 'services/firestore_service.dart';
+import 'services/incoming_call_ringer.dart';
 import 'services/notification_service.dart';
 
 class FamilyLineApp extends ConsumerStatefulWidget {
@@ -21,7 +22,8 @@ class FamilyLineApp extends ConsumerStatefulWidget {
   ConsumerState<FamilyLineApp> createState() => _FamilyLineAppState();
 }
 
-class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
+class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
+    with WidgetsBindingObserver {
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
   ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
   String? _presentedIncomingCallId;
@@ -29,6 +31,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(notificationServiceProvider).init();
@@ -50,10 +53,19 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
           final calls = next.valueOrNull;
           if (calls == null || calls.isEmpty) {
             _presentedIncomingCallId = null;
+            // The session left "ringing" (answered, declined, cancelled by the
+            // caller, timed out): silence the phone.
+            unawaited(ref.read(incomingCallRingerProvider).stop());
             ref.read(notificationServiceProvider).cancelIncomingCallAlert();
             return;
           }
-          _alertIncomingCall(calls.first);
+          final call = calls.first;
+          unawaited(
+            ref
+                .read(incomingCallRingerProvider)
+                .startRinging(call.id, startedAt: call.startedAt),
+          );
+          _alertIncomingCall(call);
         },
         fireImmediately: true,
       );
@@ -61,7 +73,15 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(ref.read(incomingCallRingerProvider).resumeIfRinging());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _doorbellSub?.close();
     _incomingCallSub?.close();
     super.dispose();
@@ -86,13 +106,20 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp> {
     final path = router.routerDelegate.currentConfiguration.uri.path;
     if (path == '/incoming/${call.id}' || path == '/call/${call.id}') return;
 
-    final enabled =
-        ref.read(currentUserProfileProvider).valueOrNull?.notificationsEnabled ??
-            true;
+    final enabled = ref
+            .read(currentUserProfileProvider)
+            .valueOrNull
+            ?.notificationsEnabled ??
+        true;
     if (enabled) {
+      // With the app in the foreground the full-screen incoming-call UI and
+      // the ringer already alert the user, so the banner stays silent.
+      final inForeground =
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       await ref.read(notificationServiceProvider).showIncomingCallAlert(
             title: 'Incoming call',
             body: '${call.callerName} is calling you on FamilyLine',
+            silent: inForeground,
           );
     }
 
@@ -118,7 +145,8 @@ Future<void> _alertIncomingDoorbell(
   DoorbellEventModel event,
 ) async {
   final enabled =
-      ref.read(currentUserProfileProvider).valueOrNull?.notificationsEnabled ?? true;
+      ref.read(currentUserProfileProvider).valueOrNull?.notificationsEnabled ??
+          true;
   if (enabled) {
     await ref.read(notificationServiceProvider).showDoorbellAlert(
           title: 'Doorbell',
