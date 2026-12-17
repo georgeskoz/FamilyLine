@@ -99,6 +99,7 @@ class NotificationService {
   Future<void> showIncomingCallAlert({
     required String title,
     required String body,
+    bool silent = false,
   }) async {
     if (kIsWeb) return;
     await init();
@@ -106,7 +107,7 @@ class NotificationService {
       incomingCallNotificationId,
       title,
       body,
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           familyLineAlertChannelId,
           familyLineAlertChannelName,
@@ -114,13 +115,13 @@ class NotificationService {
           importance: Importance.max,
           priority: Priority.max,
           category: AndroidNotificationCategory.call,
-          playSound: true,
-          enableVibration: true,
+          playSound: !silent,
+          enableVibration: !silent,
           ongoing: true,
         ),
         iOS: DarwinNotificationDetails(
-          presentAlert: true,
-          presentSound: true,
+          presentAlert: !silent,
+          presentSound: !silent,
           presentBadge: true,
           interruptionLevel: InterruptionLevel.timeSensitive,
         ),

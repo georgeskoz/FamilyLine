@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -11,6 +10,7 @@ import '../../models/call_session_model.dart';
 import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
+import '../../services/incoming_call_ringer.dart';
 import '../../services/notification_service.dart';
 
 class IncomingCallScreen extends ConsumerStatefulWidget {
@@ -25,7 +25,6 @@ class IncomingCallScreen extends ConsumerStatefulWidget {
 class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
-  Timer? _ringTimer;
   bool _leaving = false;
 
   @override
@@ -35,18 +34,10 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     )..repeat(reverse: true);
-    _ring();
-    _ringTimer = Timer.periodic(const Duration(seconds: 2), (_) => _ring());
-  }
-
-  void _ring() {
-    unawaited(SystemSound.play(SystemSoundType.alert));
-    unawaited(HapticFeedback.heavyImpact());
   }
 
   @override
   void dispose() {
-    _ringTimer?.cancel();
     _pulse.dispose();
     super.dispose();
   }
@@ -54,6 +45,9 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   Future<void> _answer() async {
     // ignore: avoid_print
     print('[IncomingCall] answer tapped');
+    final ringer = ref.read(incomingCallRingerProvider);
+    // Silence and release the audio session first so WebRTC can take it over.
+    await ringer.dismiss(widget.callId);
     try {
       final session = await ref
           .read(firestoreServiceProvider)
@@ -69,11 +63,22 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       print('[IncomingCall] media permissions granted=$granted');
 
       if (!granted) {
-        if (mounted) await showCallPermissionDeniedDialog(context);
+        if (mounted) {
+          await showCallPermissionDeniedDialog(context);
+          unawaited(
+            ringer.startRinging(
+              widget.callId,
+              startedAt: session.startedAt,
+              force: true,
+            ),
+          );
+        }
         return;
       }
 
-      await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
+      await ref
+          .read(firestoreServiceProvider)
+          .updateCallSession(widget.callId, {
         'status': 'active',
         'answeredAt': DateTime.now().millisecondsSinceEpoch,
       });
@@ -108,6 +113,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   }
 
   Future<void> _decline() async {
+    await ref.read(incomingCallRingerProvider).dismiss(widget.callId);
     await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
       'status': 'ended',
       'endedAt': DateTime.now().millisecondsSinceEpoch,
@@ -125,6 +131,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     _leaving = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      unawaited(ref.read(incomingCallRingerProvider).dismiss(widget.callId));
       ref.read(notificationServiceProvider).cancelIncomingCallAlert();
       if (context.canPop()) context.pop();
     });
@@ -133,7 +140,8 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   @override
   Widget build(BuildContext context) {
     return StreamBuilder(
-      stream: ref.read(firestoreServiceProvider).watchCallSession(widget.callId),
+      stream:
+          ref.read(firestoreServiceProvider).watchCallSession(widget.callId),
       builder: (context, snap) {
         final call = snap.data;
         _leaveIfCallGone(call);
@@ -146,86 +154,89 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
             unawaited(_decline());
           },
           child: Scaffold(
-          backgroundColor: AppColors.primary,
-          body: SafeArea(
-            child: Column(
-              children: [
-                const SizedBox(height: 48),
-                if (call?.sequentialFamilyCall == true)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: AppColors.accent,
-                      borderRadius: BorderRadius.circular(20),
+            backgroundColor: AppColors.primary,
+            body: SafeArea(
+              child: Column(
+                children: [
+                  const SizedBox(height: 48),
+                  if (call?.sequentialFamilyCall == true)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.accent,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'Family Call',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
                     ),
-                    child: const Text(
-                      'Family Call',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (_, __) {
-                    final scale = 1 + (_pulse.value * 0.08);
-                    return Transform.scale(
-                      scale: scale,
-                      child: CircleAvatar(
-                        radius: 64,
-                        backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  AnimatedBuilder(
+                    animation: _pulse,
+                    builder: (_, __) {
+                      final scale = 1 + (_pulse.value * 0.08);
+                      return Transform.scale(
+                        scale: scale,
                         child: CircleAvatar(
-                          radius: 56,
-                          backgroundColor: AppColors.accent,
-                          child: Text(
-                            initialsFromName(name),
-                            style: const TextStyle(
-                              fontSize: 36,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.primary,
+                          radius: 64,
+                          backgroundColor: Colors.white.withValues(alpha: 0.2),
+                          child: CircleAvatar(
+                            radius: 56,
+                            backgroundColor: AppColors.accent,
+                            child: Text(
+                              initialsFromName(name),
+                              style: const TextStyle(
+                                fontSize: 36,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 24),
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w700,
+                      );
+                    },
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  call?.type.name == 'video' ? 'Incoming video call' : 'Incoming voice call',
-                  style: const TextStyle(color: Colors.white70),
-                ),
-                const Spacer(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _ActionButton(
-                      icon: Icons.call_end,
-                      color: AppColors.danger,
-                      label: 'Decline',
-                      onTap: _decline,
+                  const SizedBox(height: 24),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
                     ),
-                    _ActionButton(
-                      icon: Icons.call,
-                      color: AppColors.success,
-                      label: 'Answer',
-                      onTap: _answer,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 48),
-              ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    call?.type.name == 'video'
+                        ? 'Incoming video call'
+                        : 'Incoming voice call',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _ActionButton(
+                        icon: Icons.call_end,
+                        color: AppColors.danger,
+                        label: 'Decline',
+                        onTap: _decline,
+                      ),
+                      _ActionButton(
+                        icon: Icons.call,
+                        color: AppColors.success,
+                        label: 'Answer',
+                        onTap: _answer,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 48),
+                ],
+              ),
             ),
           ),
-        ),
         );
       },
     );
