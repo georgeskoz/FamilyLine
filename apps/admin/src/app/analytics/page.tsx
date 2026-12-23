@@ -1,212 +1,141 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
-import { getDb, CallSession, FamilyGroup, Moment } from '@familyline/shared';
-import {
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-} from 'recharts';
+import { collection, query } from 'firebase/firestore';
+import { getDb } from '@familyline/shared';
+import { Image as ImageIcon, Phone, UserPlus, Users } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AdminShell } from '@/components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataState } from '@/components/admin/DataState';
 import { StatCard } from '@/components/admin/StatCard';
 import { CardSkeletonGrid } from '@/components/admin/Skeletons';
-import { Phone, Upload, UserPlus, Users } from 'lucide-react';
-import { normalizeGroup } from '@/lib/normalize';
+import { useAlbumMedia, useFamilies, useMoments, usePeople } from '@/hooks/useAdminData';
+import { useCollection } from '@/hooks/useCollection';
+
+const DAYS = 30;
+
+const normalizeCall = (_id: string, data: Record<string, unknown>) => ({
+  groupId: String(data.groupId ?? ''),
+  queueSessionId: data.queueSessionId ? String(data.queueSessionId) : '',
+  startedAt: Number(data.startedAt ?? 0),
+});
+
+/** Midnight, local time, `days` days ago. */
+function startOfDay(days = 0): Date {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() - days);
+  return date;
+}
 
 export default function AnalyticsPage() {
-  const [calls, setCalls] = useState<CallSession[]>([]);
-  const [moments, setMoments] = useState<Moment[]>([]);
-  const [users, setUsers] = useState<{ createdAt: number }[]>([]);
-  const [groups, setGroups] = useState<FamilyGroup[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [mounted, setMounted] = useState(false);
+  const calls = useCollection(() => query(collection(getDb(), 'callSessions')), normalizeCall);
+  const moments = useMoments();
+  const media = useAlbumMedia();
+  const people = usePeople();
+  const families = useFamilies();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const since = startOfDay(DAYS - 1).getTime();
+  const recentCalls = (calls.data ?? []).filter((c) => c.startedAt >= since);
+  const callEveryone = new Set(recentCalls.map((c) => c.queueSessionId).filter(Boolean)).size;
+  const shared =
+    (moments.data ?? []).filter((m) => m.createdAt >= since).length +
+    (media.data ?? []).filter((m) => m.uploadedAt >= since).length;
+  const newPeople = (people.data ?? []).filter((p) => p.createdAt >= since).length;
 
-  useEffect(() => {
-    const unsubs = [
-      onSnapshot(collection(getDb(), 'callSessions'), (snap) => {
-        setCalls(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: d.id,
-              groupId: String(data.groupId ?? ''),
-              callerUid: String(data.callerUid ?? ''),
-              callerName: String(data.callerName ?? ''),
-              receiverUids: Array.isArray(data.receiverUids) ? data.receiverUids : [],
-              receiverUid: data.receiverUid ? String(data.receiverUid) : undefined,
-              queueSessionId: data.queueSessionId ? String(data.queueSessionId) : undefined,
-              type: data.type ?? 'voice',
-              status: data.status ?? 'ended',
-              startedAt: Number(data.startedAt ?? 0),
-              endedAt: Number(data.endedAt ?? 0),
-              answeredAt: data.answeredAt != null ? Number(data.answeredAt) : null,
-              sequentialFamilyCall: Boolean(data.sequentialFamilyCall),
-            } as CallSession;
-          })
-        );
-      }),
-      onSnapshot(query(collection(getDb(), 'moments'), orderBy('createdAt', 'desc')), (snap) => {
-        setMoments(
-          snap.docs.map((d) => {
-            const data = d.data();
-            return { id: d.id, createdAt: Number(data.createdAt ?? 0) } as Moment;
-          })
-        );
-      }, () => {
-        onSnapshot(collection(getDb(), 'moments'), (snap) => {
-          setMoments(snap.docs.map((d) => ({ id: d.id, createdAt: Number(d.data().createdAt ?? 0) } as Moment)));
-        });
-      }),
-      onSnapshot(collection(getDb(), 'users'), (snap) => {
-        setUsers(
-          snap.docs.map((d) => ({ createdAt: Number(d.data().createdAt ?? 0) }))
-        );
-      }),
-      onSnapshot(collection(getDb(), 'familyGroups'), (snap) => {
-        setGroups(snap.docs.map((d) => normalizeGroup(d.id, d.data() as Record<string, unknown>)));
-        setLoading(false);
-      }),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, []);
-
-  const { dailyStats, topGroups, monthCalls, monthFamilyCalls, weekUsers, monthUploads } = useMemo(() => {
-    const thirtyDaysAgo = Date.now() - 86400000 * 30;
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
-    const weekAgo = Date.now() - 86400000 * 7;
-
-    const recentCalls = calls.filter((c) => c.startedAt >= thirtyDaysAgo);
-
-    const dailyMap = new Map<string, number>();
-    for (let i = 29; i >= 0; i--) {
-      const date = new Date(Date.now() - i * 86400000);
-      dailyMap.set(date.toISOString().split('T')[0], 0);
-    }
-    recentCalls.forEach((call) => {
-      const key = new Date(call.startedAt).toISOString().split('T')[0];
-      if (dailyMap.has(key)) dailyMap.set(key, (dailyMap.get(key) ?? 0) + 1);
-    });
-
-    const daily = Array.from(dailyMap.entries()).map(([date, count]) => ({
-      date: new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-      count,
-    }));
-
-    const groupCallCounts = new Map<string, number>();
-    recentCalls.forEach((call) => {
-      groupCallCounts.set(call.groupId, (groupCallCounts.get(call.groupId) ?? 0) + 1);
-    });
-
-    const top = Array.from(groupCallCounts.entries())
-      .map(([groupId, callCount]) => ({
-        groupId,
-        name: groups.find((g) => g.id === groupId)?.name ?? 'Unknown',
-        callCount,
-      }))
-      .sort((a, b) => b.callCount - a.callCount)
-      .slice(0, 10);
-
-    const monthCallsList = calls.filter((c) => c.startedAt >= monthStart.getTime());
-    const monthCallsCount = monthCallsList.length;
-    const familyQueueIds = new Set(
-      monthCallsList
-        .map((c) => c.queueSessionId)
-        .filter((id): id is string => Boolean(id))
-    );
-    const monthFamilyCallsCount = familyQueueIds.size;
-    const monthUploadsCount = moments.filter((m) => m.createdAt >= monthStart.getTime()).length;
-
-    const weekUsersCount = users.filter((u) => u.createdAt >= weekAgo).length;
-
+  const daily = Array.from({ length: DAYS }, (_, i) => {
+    const day = startOfDay(DAYS - 1 - i);
+    const next = startOfDay(DAYS - 2 - i).getTime();
     return {
-      dailyStats: daily,
-      topGroups: top,
-      monthCalls: monthCallsCount,
-      monthFamilyCalls: monthFamilyCallsCount,
-      weekUsers: weekUsersCount,
-      monthUploads: monthUploadsCount,
+      date: day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      calls: recentCalls.filter((c) => c.startedAt >= day.getTime() && c.startedAt < next).length,
     };
-  }, [calls, moments, groups, users]);
+  });
+
+  const byFamily = new Map<string, number>();
+  recentCalls.forEach((c) => byFamily.set(c.groupId, (byFamily.get(c.groupId) ?? 0) + 1));
+  const topFamilies = Array.from(byFamily.entries())
+    .map(([id, count]) => ({
+      name: families.data?.find((f) => f.id === id)?.name ?? 'Deleted family',
+      calls: count,
+    }))
+    .sort((a, b) => b.calls - a.calls)
+    .slice(0, 10);
 
   return (
     <AdminGuard>
-      <AdminShell title="Analytics">
-        {loading ? (
-          <CardSkeletonGrid count={3} />
-        ) : (
+      <AdminShell title="Activity" intro={`How FamilyLine was used in the last ${DAYS} days.`}>
+        <DataState
+          sources={[calls, moments, media, people, families]}
+          skeleton={<CardSkeletonGrid count={4} />}
+        >
           <div className="space-y-8">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <StatCard label="Total Calls This Month" value={monthCalls} icon={Phone} accent="blue" />
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard label="Calls" value={recentCalls.length} icon={Phone} accent="blue" />
               <StatCard
-                label="Family Calls This Month"
-                value={monthFamilyCalls}
+                label="“Call everyone” used"
+                value={callEveryone}
                 icon={Users}
                 accent="orange"
               />
-              <StatCard label="Total Media Uploads" value={monthUploads} icon={Upload} accent="green" />
-              <StatCard label="New Users This Week" value={weekUsers} icon={UserPlus} accent="purple" />
+              <StatCard
+                label="Photos, videos and voice notes"
+                value={shared}
+                icon={ImageIcon}
+                accent="green"
+              />
+              <StatCard label="New people" value={newPeople} icon={UserPlus} accent="purple" />
             </div>
 
             <Card className="shadow-sm">
               <CardHeader>
-                <CardTitle>Daily Calls (Last 30 Days)</CardTitle>
+                <CardTitle className="text-lg">Calls each day</CardTitle>
               </CardHeader>
-              <CardContent>
-                {!mounted ? (
-                  <div className="h-[350px] animate-pulse rounded-md bg-gray-100" />
-                ) : (
-                  <ResponsiveContainer width="100%" height={350}>
-                    <LineChart data={dailyStats}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="date" fontSize={12} tickMargin={8} />
-                      <YAxis allowDecimals={false} />
-                      <Tooltip />
-                      <Line type="monotone" dataKey="count" stroke="#1e3a5f" strokeWidth={2} dot={false} />
-                    </LineChart>
-                  </ResponsiveContainer>
-                )}
+              <CardContent className="px-2 sm:px-6">
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={daily} margin={{ left: -20 }}>
+                    <CartesianGrid vertical={false} stroke="#e5e7eb" />
+                    <XAxis dataKey="date" fontSize={12} tickMargin={8} minTickGap={24} />
+                    <YAxis allowDecimals={false} fontSize={12} />
+                    <Tooltip />
+                    <Bar dataKey="calls" name="Calls" fill="#1e3a5f" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
               </CardContent>
             </Card>
 
             <Card className="shadow-sm">
               <CardHeader>
-                <CardTitle>Top 10 Most Active Groups</CardTitle>
+                <CardTitle className="text-lg">Families that called the most</CardTitle>
               </CardHeader>
               <CardContent>
-                {topGroups.length === 0 ? (
-                  <p className="text-muted-foreground">No call data available yet.</p>
-                ) : !mounted ? (
-                  <div className="h-[350px] animate-pulse rounded-md bg-gray-100" />
+                {topFamilies.length === 0 ? (
+                  <p className="text-sm text-gray-500">No calls yet.</p>
                 ) : (
-                  <ResponsiveContainer width="100%" height={350}>
-                    <BarChart data={topGroups} layout="vertical" margin={{ left: 80 }}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis type="number" allowDecimals={false} />
-                      <YAxis type="category" dataKey="name" fontSize={12} width={100} />
-                      <Tooltip />
-                      <Bar dataKey="callCount" fill="#1e3a5f" radius={[0, 4, 4, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+                  <ol className="space-y-3">
+                    {topFamilies.map((family, i) => (
+                      <li key={i} className="text-sm">
+                        <div className="mb-1 flex justify-between gap-4">
+                          <span className="font-medium">{family.name}</span>
+                          <span className="shrink-0 text-gray-600">
+                            {family.calls} {family.calls === 1 ? 'call' : 'calls'}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-gray-100">
+                          <div
+                            className="h-2 rounded-full bg-[#1e3a5f]"
+                            style={{ width: `${(family.calls / topFamilies[0].calls) * 100}%` }}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
                 )}
               </CardContent>
             </Card>
           </div>
-        )}
+        </DataState>
       </AdminShell>
     </AdminGuard>
   );

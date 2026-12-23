@@ -1,221 +1,225 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
+import { collection, doc, query, updateDoc } from 'firebase/firestore';
 import {
-  collection,
-  onSnapshot,
-  doc,
-  updateDoc,
-  orderBy,
-  query,
-} from 'firebase/firestore';
-import { getDb, Moment, FamilyGroup } from '@familyline/shared';
-import { Flag, Heart, Image, Video } from 'lucide-react';
+  ANNOUNCEMENT_CATEGORY_LABELS,
+  announcementBadgeLabel,
+  AnnouncementCategory,
+  getDb,
+} from '@familyline/shared';
+import { Flag, Heart } from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AdminShell } from '@/components/Sidebar';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { logAdminAction } from '@/lib/adminLog';
-import { useAdminUser } from '@/hooks/useAdminUser';
-import { usePagination } from '@/hooks/usePagination';
-import { useToast } from '@/components/providers/ToastProvider';
+import { ContentCard } from '@/components/admin/ContentCard';
+import { DataState } from '@/components/admin/DataState';
 import { EmptyState } from '@/components/admin/EmptyState';
 import { Pagination } from '@/components/admin/Pagination';
 import { CardSkeletonGrid } from '@/components/admin/Skeletons';
-import { normalizeMoment, normalizeGroup, formatDate, displayField } from '@/lib/normalize';
+import { useAdminAction } from '@/hooks/useAdminAction';
+import { useAlbumMedia, useFamilies, useMoments } from '@/hooks/useAdminData';
+import { useCollection } from '@/hooks/useCollection';
+import { displayField, formatDate } from '@/lib/normalize';
+import { fromMedia, fromMoment, KIND_LABELS, SharedItem } from '@/lib/sharedItems';
 
-type MediaFilter = 'all' | 'photo' | 'video' | 'voice';
+type Tab = 'moments' | 'albums' | 'news';
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'moments', label: 'Moments' },
+  { id: 'albums', label: 'Albums' },
+  { id: 'news', label: 'Family news' },
+];
+const PAGE_SIZE = 12;
+
+const normalizeNews = (id: string, data: Record<string, unknown>) => ({
+  id,
+  groupId: String(data.groupId ?? ''),
+  authorName: displayField(data.authorName as string | undefined, 'Unknown'),
+  title: String(data.title ?? ''),
+  body: String(data.body ?? ''),
+  category: (String(data.category) in ANNOUNCEMENT_CATEGORY_LABELS
+    ? data.category
+    : 'other') as AnnouncementCategory,
+  customTitle: data.customTitle ? String(data.customTitle) : undefined,
+  photos: (Array.isArray(data.media) ? (data.media as { url?: string }[]) : [])
+    .map((m) => m.url)
+    .filter((url): url is string => Boolean(url)),
+  createdAt: Number(data.createdAt ?? 0),
+});
 
 export default function MomentsPage() {
-  const { adminUid, adminName } = useAdminUser();
-  const { toast } = useToast();
-  const [moments, setMoments] = useState<Moment[]>([]);
-  const [groups, setGroups] = useState<FamilyGroup[]>([]);
-  const [groupFilter, setGroupFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState<MediaFilter>('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [loading, setLoading] = useState(true);
+  const moments = useMoments();
+  const media = useAlbumMedia();
+  const news = useCollection(() => query(collection(getDb(), 'announcements')), normalizeNews);
+  const families = useFamilies();
+  const { busy, run } = useAdminAction();
+  const [tab, setTab] = useState<Tab>('moments');
+  const [familyId, setFamilyId] = useState('all');
+  const [kind, setKind] = useState<'all' | SharedItem['kind']>('all');
+  const [requestedPage, setPage] = useState(1);
 
-  useEffect(() => {
-    const unsubs = [
-      onSnapshot(query(collection(getDb(), 'moments'), orderBy('createdAt', 'desc')), (snap) => {
-        setMoments(
-          snap.docs.map((d) => normalizeMoment(d.id, d.data() as Record<string, unknown>))
-        );
-        setLoading(false);
-      }, () => {
-        onSnapshot(collection(getDb(), 'moments'), (snap) => {
-          setMoments(
-            snap.docs.map((d) => normalizeMoment(d.id, d.data() as Record<string, unknown>))
-          );
-          setLoading(false);
-        });
-      }),
-      onSnapshot(collection(getDb(), 'familyGroups'), (snap) => {
-        setGroups(snap.docs.map((d) => normalizeGroup(d.id, d.data() as Record<string, unknown>)));
-      }),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, []);
+  const inFamily = (item: { groupId: string }) => familyId === 'all' || item.groupId === familyId;
+  const newestFirst = (a: { createdAt: number }, b: { createdAt: number }) =>
+    b.createdAt - a.createdAt;
+  const items = (
+    tab === 'albums' ? (media.data ?? []).map(fromMedia) : (moments.data ?? []).map(fromMoment)
+  )
+    .filter((item) => inFamily(item) && (kind === 'all' || item.kind === kind))
+    .sort(newestFirst);
+  const posts = (news.data ?? []).filter(inFamily).sort(newestFirst);
 
-  const groupsMap = useMemo(() => {
-    const map = new Map<string, string>();
-    groups.forEach((g) => map.set(g.id, g.name));
-    return map;
-  }, [groups]);
+  const total = tab === 'news' ? posts.length : items.length;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(requestedPage, totalPages);
+  const onThisPage = <T,>(list: T[]) => list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const familyName = (id: string) => families.data?.find((f) => f.id === id)?.name;
 
-  const filtered = useMemo(() => {
-    const fromTs = dateFrom ? new Date(dateFrom).getTime() : 0;
-    const toTs = dateTo ? new Date(dateTo).getTime() + 86400000 : Infinity;
-
-    return moments.filter((m) => {
-      const matchesGroup = groupFilter === 'all' || m.groupId === groupFilter;
-      const matchesType = typeFilter === 'all' || m.type === typeFilter;
-      const matchesDate = m.createdAt >= fromTs && m.createdAt <= toTs;
-      return matchesGroup && matchesType && matchesDate;
+  const flag = (item: SharedItem) =>
+    run({
+      work: () =>
+        updateDoc(doc(getDb(), item.source, item.id), {
+          flagged: true,
+          moderationStatus: 'pending',
+          flagReason: 'Flagged by admin for review',
+        }),
+      success: 'Added to “Flagged content”',
+      failure: 'That didn’t work. Please try again.',
+      action: 'flag_moment',
+      targetType: 'moment',
+      targetId: item.id,
+      details: `Flagged a ${KIND_LABELS[item.kind].toLowerCase()} from ${item.personName}`,
     });
-  }, [moments, groupFilter, typeFilter, dateFrom, dateTo]);
 
-  const { page, setPage, totalPages, paginatedItems, resetPage, pageSize, totalItems } =
-    usePagination(filtered, 12);
-
-  useEffect(() => {
-    resetPage();
-  }, [groupFilter, typeFilter, dateFrom, dateTo, resetPage]);
-
-  const handleFlag = async (moment: Moment) => {
-    try {
-      await updateDoc(doc(getDb(), 'moments', moment.id), {
-        flagged: true,
-        moderationStatus: 'pending',
-        flagReason: 'Flagged by admin for review',
-      });
-      await logAdminAction(
-        adminUid,
-        adminName,
-        'flag_moment',
-        moment.id,
-        'moment',
-        `Flagged moment by ${moment.senderName} for moderation`
-      );
-      toast('Sent to moderation queue');
-    } catch {
-      toast('Failed to flag moment', 'error');
-    }
-  };
+  const source = { moments, albums: media, news }[tab];
 
   return (
     <AdminGuard>
-      <AdminShell title="Family Moments">
-        <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end">
-          <div>
-            <label className="mb-1 block text-sm font-medium">Group</label>
+      <AdminShell
+        title="Photos and posts"
+        intro="What families have shared. Flag anything that worries you to come back to it later. Private messages are never shown here."
+      >
+        <div className="mb-4 flex flex-wrap gap-2">
+          {TABS.map(({ id, label }) => (
+            <Button
+              key={id}
+              variant={tab === id ? 'default' : 'outline'}
+              aria-pressed={tab === id}
+              onClick={() => {
+                setTab(id);
+                setKind('all');
+                setPage(1);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+        <DataState sources={[source, families]} skeleton={<CardSkeletonGrid count={6} />}>
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row">
             <select
-              value={groupFilter}
-              onChange={(e) => setGroupFilter(e.target.value)}
+              aria-label="Family"
+              value={familyId}
+              onChange={(e) => {
+                setFamilyId(e.target.value);
+                setPage(1);
+              }}
               className="h-10 rounded-md border border-input bg-background px-3 text-sm"
             >
-              <option value="all">All groups</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
+              <option value="all">All families</option>
+              {families.data?.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
                 </option>
               ))}
             </select>
+            {tab !== 'news' && (
+              <select
+                aria-label="Type"
+                value={kind}
+                onChange={(e) => {
+                  setKind(e.target.value as typeof kind);
+                  setPage(1);
+                }}
+                className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+              >
+                <option value="all">Everything</option>
+                <option value="photo">Photos</option>
+                <option value="video">Videos</option>
+                {tab === 'moments' && <option value="voice">Voice notes</option>}
+              </select>
+            )}
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium">Media type</label>
-            <select
-              value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value as MediaFilter)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            >
-              <option value="all">All types</option>
-              <option value="photo">Photos</option>
-              <option value="video">Videos</option>
-              <option value="voice">Voice</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium">From</label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium">To</label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-            />
-          </div>
-        </div>
 
-        {loading ? (
-          <CardSkeletonGrid count={6} />
-        ) : filtered.length === 0 ? (
-          <EmptyState title="No moments found" description="Try adjusting your filters." icon={Heart} />
-        ) : (
-          <>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {paginatedItems.map((moment) => (
-                <div key={moment.id} className="overflow-hidden rounded-xl border bg-white shadow-sm">
-                  <div className="flex aspect-square items-center justify-center bg-gray-100">
-                    {moment.type === 'video' ? (
-                      <Video className="h-12 w-12 text-gray-400" />
-                    ) : moment.type === 'voice' ? (
-                      <Heart className="h-12 w-12 text-gray-400" />
-                    ) : moment.thumbnailUrl || moment.url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={moment.thumbnailUrl || moment.url}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <Image className="h-12 w-12 text-gray-400" />
-                    )}
+          {total === 0 ? (
+            <EmptyState title="Nothing here yet" icon={Heart} />
+          ) : tab === 'news' ? (
+            <ul className="space-y-4">
+              {onThisPage(posts).map((post) => (
+                <li key={post.id} className="rounded-xl border bg-white p-5 shadow-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    <h2 className="font-semibold text-gray-900">{post.title}</h2>
+                    <Badge variant="secondary" className="shrink-0">
+                      {announcementBadgeLabel(post)}
+                    </Badge>
                   </div>
-                  <div className="space-y-1 p-3">
-                    <div className="flex items-center justify-between">
-                      <p className="truncate text-sm font-medium">{moment.senderName}</p>
-                      <Badge variant="secondary">{moment.type}</Badge>
-                    </div>
-                    <p className="truncate text-xs text-gray-500">
-                      {displayField(groupsMap.get(moment.groupId), 'Unknown')}
+                  <p className="text-sm text-gray-500">
+                    {post.authorName} · {familyName(post.groupId) ?? 'Unknown family'} ·{' '}
+                    {formatDate(post.createdAt)}
+                  </p>
+                  {post.body && (
+                    <p className="mt-3 whitespace-pre-wrap break-words text-sm text-gray-800">
+                      {post.body}
                     </p>
-                    <p className="text-xs text-gray-400">{formatDate(moment.createdAt)}</p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-2 w-full"
-                      disabled={moment.flagged}
-                      onClick={() => handleFlag(moment)}
-                    >
-                      <Flag className="mr-1 h-4 w-4" />
-                      {moment.flagged ? 'Flagged' : 'Flag'}
-                    </Button>
-                  </div>
-                </div>
+                  )}
+                  {post.photos.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {post.photos.map((url) => (
+                        <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={url}
+                            alt={`Photo from ${post.title}`}
+                            className="h-28 w-28 rounded-lg object-cover"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {onThisPage(items).map((item) => (
+                <ContentCard key={item.id} item={item} familyName={familyName(item.groupId)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    disabled={busy || item.flagged}
+                    onClick={() => flag(item)}
+                  >
+                    <Flag className="mr-1 h-4 w-4" />
+                    {item.flagged ? 'Flagged' : 'Flag'}
+                  </Button>
+                </ContentCard>
               ))}
             </div>
+          )}
+          {total > PAGE_SIZE && (
             <div className="mt-4 overflow-hidden rounded-xl border bg-white shadow-sm">
               <Pagination
                 page={page}
                 totalPages={totalPages}
-                totalItems={totalItems}
-                pageSize={pageSize}
+                totalItems={total}
+                pageSize={PAGE_SIZE}
                 onPageChange={setPage}
               />
             </div>
-          </>
-        )}
+          )}
+        </DataState>
       </AdminShell>
     </AdminGuard>
   );

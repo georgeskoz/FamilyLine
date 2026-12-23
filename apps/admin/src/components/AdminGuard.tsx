@@ -10,7 +10,6 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
-  const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -18,7 +17,6 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
     const unsubscribe = onAuthStateChanged(getAuthInstance(), async (user) => {
       if (!active) return;
 
-      setError('');
       setAuthorized(false);
 
       if (!user) {
@@ -37,10 +35,11 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
           await getAuthInstance().signOut();
           router.replace('/login');
         }
-      } catch (err) {
+      } catch {
         if (!active) return;
-        setError(err instanceof Error ? err.message : 'Failed to verify admin access');
-        await getAuthInstance().signOut().catch(() => {});
+        await getAuthInstance()
+          .signOut()
+          .catch(() => {});
         router.replace('/login');
       } finally {
         if (active) setLoading(false);
@@ -57,7 +56,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-gray-50">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-200 border-t-gray-900" />
-        <p className="text-sm text-gray-500">Loading admin panel...</p>
+        <p className="text-sm text-gray-500">Loading…</p>
       </div>
     );
   }
@@ -65,8 +64,7 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
   if (!authorized) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-gray-50 px-4">
-        <p className="text-sm text-gray-600">Redirecting to login...</p>
-        {error && <p className="max-w-md text-center text-sm text-red-600">{error}</p>}
+        <p className="text-sm text-gray-600">Taking you to the sign-in page…</p>
       </div>
     );
   }

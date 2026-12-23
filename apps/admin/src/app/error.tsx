@@ -17,7 +17,9 @@ export default function Error({
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-gray-50 px-4">
       <h2 className="text-xl font-semibold text-gray-900">Something went wrong</h2>
-      <p className="max-w-md text-center text-sm text-gray-600">{error.message}</p>
+      <p className="max-w-md text-center text-sm text-gray-600">
+        This page had a problem. Please try again.
+      </p>
       <Button onClick={reset}>Try again</Button>
     </div>
   );
