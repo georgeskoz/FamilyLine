@@ -15,18 +15,19 @@ export function MinorJoinPendingBanner({ pending }: MinorJoinPendingBannerProps)
       <div className="flex items-start gap-3">
         <Baby className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
         <div>
-          <p className="font-semibold text-navy">Join request pending approval</p>
+          <p className="font-semibold text-navy">Almost there</p>
           <ul className="mt-2 space-y-2 text-sm text-navy/70">
             {pending.map((request) => (
               <li key={request.id} className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-amber-600" />
-                Waiting for admin approval to join{' '}
-                <span className="font-medium text-navy">{request.groupName ?? 'a group'}</span>
+                Waiting to join{' '}
+                <span className="font-medium text-navy">{request.groupName ?? 'your family'}</span>
               </li>
             ))}
           </ul>
           <p className="mt-3 text-xs text-navy/50">
-            Because you are under 18, a platform admin must approve your request before you can join.
+            Because you’re under 18, a FamilyLine admin checks this first. You don’t need to do
+            anything else.
           </p>
         </div>
       </div>

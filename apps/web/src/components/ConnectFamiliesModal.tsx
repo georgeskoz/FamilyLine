@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { X, Link2 } from 'lucide-react';
+import { friendlyError } from '@/lib/friendlyError';
 
 interface ConnectFamiliesModalProps {
   open: boolean;
@@ -36,7 +37,7 @@ export function ConnectFamiliesModal({
       setInviteCode('');
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send connection request.');
+      setError(friendlyError(err, 'We couldn’t send that. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -51,8 +52,8 @@ export function ConnectFamiliesModal({
               <Link2 className="h-5 w-5 text-navy" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-navy">Connect Families</h2>
-              <p className="text-sm text-navy/60">Link your family group with another</p>
+              <h2 className="text-lg font-semibold text-navy">Link another family</h2>
+              <p className="text-sm text-navy/60">So both families can call each other</p>
             </div>
           </div>
           <button
@@ -67,18 +68,18 @@ export function ConnectFamiliesModal({
 
         {!isGroupAdmin ? (
           <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Only your family group admin can send connection requests. Ask your admin to connect
-            with another family.
+            Only your family admin can do this. Please ask them to link the other family.
           </p>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-sm text-navy/70">
-              Enter the invite code of the family group you want to connect with. Their admin will
-              review and approve the request.
+              Ask someone in the other family for their code and type it here. Their admin will need
+              to say yes.
             </p>
             <input
               type="text"
-              placeholder="Target family invite code"
+              placeholder="Their family code"
+              aria-label="Their family code"
               value={inviteCode}
               onChange={(e) => {
                 setInviteCode(e.target.value);
@@ -91,7 +92,7 @@ export function ConnectFamiliesModal({
               <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
             )}
             <button type="submit" disabled={loading} className="btn-primary w-full">
-              {loading ? 'Sending...' : 'Send Connection Request'}
+              {loading ? 'Sending…' : 'Ask to link'}
             </button>
           </form>
         )}

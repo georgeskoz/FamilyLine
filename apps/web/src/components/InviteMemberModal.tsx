@@ -7,7 +7,6 @@ import {
   Mail,
   MessageCircle,
   Phone,
-  Timer,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -92,7 +91,7 @@ export function InviteMemberModal({
       >
         <div className="flex items-center justify-between border-b border-navy/10 px-5 py-4">
           <h2 id="invite-member-title" className="text-lg font-bold text-brand">
-            Invite Member
+            Invite your family
           </h2>
           <button
             type="button"
@@ -109,13 +108,13 @@ export function InviteMemberModal({
             <UserPlus className="h-8 w-8" />
           </div>
           <p className="text-sm font-medium text-navy/70">
-            Growing the family circle securely.
+            Send this code to the person you want to invite.
           </p>
         </div>
 
         <div className="px-6 py-6">
           <p className="mb-3 text-center text-xs font-bold uppercase tracking-wider text-navy/40">
-            Your Unique Family Code
+            Your family code
           </p>
           <div className="mb-4 flex justify-center gap-2">
             {codeChars.map((char, i) => (
@@ -127,15 +126,8 @@ export function InviteMemberModal({
               </span>
             ))}
           </div>
-          <div className="mb-4 flex justify-center">
-            <span className="inline-flex items-center gap-2 rounded-full bg-red-50 px-4 py-1.5 text-xs font-semibold text-red-600">
-              <Timer className="h-3.5 w-3.5" />
-              Valid for 24 hours
-            </span>
-          </div>
-          <p className="mb-6 text-center text-xs text-navy/50">
-            Share this code so someone can join {groupName}. Codes help keep your family private
-            and secure.
+          <p className="mb-6 text-center text-sm text-navy/50">
+            Anyone with this code can join {groupName}, so only share it with family.
           </p>
 
           <div className="mb-6 grid grid-cols-2 gap-3">
@@ -157,7 +149,7 @@ export function InviteMemberModal({
               <span className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-100 text-brand">
                 <Phone className="h-5 w-5" />
               </span>
-              <span className="text-sm font-medium text-navy">SMS Message</span>
+              <span className="text-sm font-medium text-navy">Text message</span>
             </a>
             <a
               href={mailUrl}

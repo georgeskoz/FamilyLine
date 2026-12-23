@@ -1,6 +1,5 @@
 'use client';
 
-import { Link2 } from 'lucide-react';
 import { useFamilyMembers, FamilyGroup, FamilyMember } from '@familyline/shared';
 import { ContactList } from '@/components/ContactList';
 
@@ -49,32 +48,19 @@ export function ConnectedGroupsSection({
     .map((groupId) => groups.find((g) => g.id === groupId))
     .filter(Boolean) as FamilyGroup[];
 
+  if (connectedGroups.length === 0) return null;
+
   return (
     <section className="mt-8 space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold text-navy">Connected Families</h2>
-        <p className="text-sm text-navy/60">
-          These linked family groups can call and video chat with your family.
-        </p>
-      </div>
-
-      {connectedGroups.length === 0 ? (
-        <div className="card py-10 text-center">
-          <Link2 className="mx-auto mb-3 h-12 w-12 text-navy/20" />
-          <p className="text-navy/60">
-            No connected families yet. Use Connect Families to link with another group.
-          </p>
-        </div>
-      ) : (
-        connectedGroups.map((group) => (
-          <ConnectedGroupPanel
-            key={group.id}
-            group={group}
-            currentUid={currentUid}
-            onCall={onCall}
-          />
-        ))
-      )}
+      <h2 className="text-lg font-semibold text-navy">Linked families</h2>
+      {connectedGroups.map((group) => (
+        <ConnectedGroupPanel
+          key={group.id}
+          group={group}
+          currentUid={currentUid}
+          onCall={onCall}
+        />
+      ))}
     </section>
   );
 }

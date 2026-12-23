@@ -9,7 +9,6 @@ import {
   Relationship,
   assignMemberRelationship,
   familyMemberDocId,
-  formatGroupRosterCount,
   getDb,
   getFamilyMemberRole,
   leaveFamilyGroup,
@@ -17,17 +16,10 @@ import {
   useFamilyMembers,
   GROUP_ROLE_LABELS,
 } from '@familyline/shared';
-import { Check, Copy, LogOut, UserPlus, Users } from 'lucide-react';
+import { Check, Copy, LogOut, UserPlus } from 'lucide-react';
 import { ManageGroupMembers } from '@/components/ManageGroupMembers';
-
-const RELATIONSHIP_OPTION_LABELS: Record<Exclude<Relationship, 'admin'>, string> = {
-  parent: 'Parent',
-  sibling: 'Sibling',
-  uncle_aunt: 'Uncle/Aunt',
-  cousin: 'Cousin',
-  niece_nephew: 'Niece/Nephew',
-  in_law: 'In-law',
-};
+import { friendlyError } from '@/lib/friendlyError';
+import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
 
 interface MyGroupsSectionProps {
   groups: FamilyGroup[];
@@ -59,13 +51,13 @@ function TransferAdminPanel({
 
   const handleTransfer = async () => {
     if (!selectedUid) {
-      setError('Select a member to become admin.');
+      setError('Please choose a person.');
       return;
     }
     const selected = candidates.find((m) => m.uid === selectedUid);
     if (
       !window.confirm(
-        `Transfer admin of "${group.name}" to ${selected?.displayName ?? 'this member'}? You will become a regular member.`
+        `Make ${selected?.displayName ?? 'this person'} the admin of ${group.name}? You’ll stay in the family, but only they can manage it.`
       )
     ) {
       return;
@@ -77,9 +69,9 @@ function TransferAdminPanel({
       await transferGroupAdmin(group.id, uid, selectedUid);
       setOpen(false);
       setSelectedUid('');
-      onDone('Admin transferred');
+      onDone('Done. Your family has a new admin.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not transfer admin.');
+      setError(friendlyError(err, 'We couldn’t change the admin. Please try again.'));
     } finally {
       setTransferring(false);
     }
@@ -94,13 +86,13 @@ function TransferAdminPanel({
           className="btn-secondary w-full"
           disabled={loading || candidates.length === 0}
         >
-          Transfer Admin
+          Make someone else the admin
         </button>
       ) : (
         <div className="space-y-3 rounded-xl border border-navy/10 bg-warm-cream/40 p-3">
-          <p className="text-sm font-medium text-navy">Hand over admin to:</p>
+          <p className="text-sm font-medium text-navy">Who should be the admin?</p>
           {candidates.length === 0 ? (
-            <p className="text-sm text-navy/50">Invite another member before transferring.</p>
+            <p className="text-sm text-navy/50">Invite someone first.</p>
           ) : (
             <select
               value={selectedUid}
@@ -110,7 +102,7 @@ function TransferAdminPanel({
               }}
               className="input-field"
             >
-              <option value="">Select member...</option>
+              <option value="">Choose a person</option>
               {candidates.map((m) => (
                 <option key={m.uid} value={m.uid}>
                   {m.displayName}
@@ -128,7 +120,7 @@ function TransferAdminPanel({
               disabled={transferring || !selectedUid}
               className="btn-primary flex-1"
             >
-              {transferring ? 'Transferring...' : 'Confirm Transfer'}
+              {transferring ? 'Saving…' : 'Make them admin'}
             </button>
             <button
               type="button"
@@ -147,7 +139,7 @@ function TransferAdminPanel({
       )}
       {!open && candidates.length === 0 && !loading && (
         <p className="mt-2 text-xs text-navy/40">
-          Add another member before you can transfer admin.
+          You can do this once someone else has joined.
         </p>
       )}
     </div>
@@ -212,9 +204,9 @@ function GroupMembershipCard({
     setError('');
     try {
       await assignMemberRelationship(member.id, relationship);
-      onToast('Relationship updated');
+      onToast('Saved');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update relationship.');
+      setError(friendlyError(err, 'We couldn’t save that. Please try again.'));
     } finally {
       setSavingRelationship(false);
     }
@@ -224,7 +216,7 @@ function GroupMembershipCard({
     if (isGroupAdmin) return;
     if (
       !window.confirm(
-        `Leave "${group.name}"? You will need a new invite code to join again.`
+        `Leave ${group.name}? You’ll need the family code to come back.`
       )
     ) {
       return;
@@ -236,7 +228,7 @@ function GroupMembershipCard({
       await leaveFamilyGroup(uid, group.id);
       onToast(`Left ${group.name}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not leave group.');
+      setError(friendlyError(err, 'We couldn’t take you out of the family. Please try again.'));
     } finally {
       setLeaving(false);
     }
@@ -244,7 +236,7 @@ function GroupMembershipCard({
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-navy/10 p-4">
+      <div className="card !p-4">
         <p className="font-medium text-navy">{group.name}</p>
         <p className="mt-1 text-sm text-navy/50">Loading...</p>
       </div>
@@ -252,11 +244,11 @@ function GroupMembershipCard({
   }
 
   return (
-    <div className="rounded-xl border border-navy/10 p-4">
+    <div className="card !p-4">
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>
           <p className="font-medium text-navy">{group.name}</p>
-          <p className="text-sm text-navy/50">{formatGroupRosterCount(group.memberUids)}</p>
+          <p className="text-sm text-navy/50">{group.memberUids.length <= 1 ? 'Just you so far' : `${group.memberUids.length} people`}</p>
         </div>
         <span
           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
@@ -267,14 +259,10 @@ function GroupMembershipCard({
         </span>
       </div>
 
-      {role === 'admin' ? (
-        <p className="mb-3 text-sm text-navy/60">
-          Your role: Admin. You appear under Group Admin in the contact list.
-        </p>
-      ) : member ? (
+      {role !== 'admin' && member ? (
         <label className="mb-3 block">
           <span className="mb-1 block text-sm font-medium text-navy/70">
-            Your relationship
+            In this family, I’m a…
           </span>
           <select
             value={
@@ -288,7 +276,7 @@ function GroupMembershipCard({
           >
             {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
               <option key={rel} value={rel}>
-                {RELATIONSHIP_OPTION_LABELS[rel as Exclude<Relationship, 'admin'>]}
+                {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
               </option>
             ))}
           </select>
@@ -323,11 +311,11 @@ function GroupMembershipCard({
             className="btn-secondary mb-3 flex w-full items-center justify-center gap-2"
           >
             <UserPlus className="h-4 w-4" />
-            Invite Member
+            Invite someone
           </button>
           <TransferAdminPanel group={group} uid={uid} onDone={onToast} />
           <div className="mt-4 border-t border-navy/10 pt-4">
-            <p className="mb-3 text-sm font-semibold text-navy">Assign Relationships</p>
+            <p className="mb-3 text-sm font-semibold text-navy">How is everyone related?</p>
             <ManageGroupMembers group={group} />
           </div>
         </>
@@ -335,7 +323,7 @@ function GroupMembershipCard({
 
       {isGroupAdmin ? (
         <p className="mt-4 text-xs text-navy/40">
-          Admins cannot leave. Transfer admin to another member first.
+          To leave this family, make someone else the admin first.
         </p>
       ) : (
         <button
@@ -345,7 +333,7 @@ function GroupMembershipCard({
           className="btn-secondary mt-3 flex w-full items-center justify-center gap-2 text-red-600"
         >
           <LogOut className="h-4 w-4" />
-          {leaving ? 'Leaving...' : 'Leave Group'}
+          {leaving ? 'Leaving…' : 'Leave this family'}
         </button>
       )}
 
@@ -367,14 +355,7 @@ export function MyGroupsSection({
   if (groups.length === 0) return null;
 
   return (
-    <section className="card mb-6">
-      <div className="mb-4 flex items-center gap-2">
-        <Users className="h-5 w-5 text-navy" />
-        <h2 className="text-lg font-semibold text-navy">Your Groups</h2>
-      </div>
-      <p className="mb-4 text-sm text-navy/60">
-        Manage membership, relationships, invites, and admin access for each family group.
-      </p>
+    <section className="mb-6">
       <div className="space-y-4">
         {groups.map((group) => (
           <GroupMembershipCard

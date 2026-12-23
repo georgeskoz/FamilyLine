@@ -39,12 +39,12 @@ export function GroupSwitcher({
             <Users className="h-5 w-5 text-navy" />
           </div>
           <div>
-            <p className="text-xs font-medium text-navy/50">Current Family</p>
+            <p className="text-xs font-medium text-navy/50">Your family</p>
             <p className="text-base font-semibold text-navy">
-              {activeGroup?.name ?? 'Select a group'}
+              {activeGroup?.name ?? 'Choose a family'}
             </p>
             {isActiveAdmin && activeGroup && (
-              <p className="text-xs font-medium text-accent">You are the Admin</p>
+              <p className="text-xs font-medium text-accent">You’re the admin</p>
             )}
           </div>
         </div>
@@ -97,7 +97,7 @@ export function GroupSwitcher({
             className="flex w-full min-h-touch items-center gap-2 border-t border-navy/10 px-4 py-3 text-left font-medium text-accent transition-colors hover:bg-warm-cream"
           >
             <Plus className="h-5 w-5" />
-            Create New Group
+            Start a new family
           </button>
           <button
             type="button"
@@ -108,7 +108,7 @@ export function GroupSwitcher({
             className="flex w-full min-h-touch items-center gap-2 border-t border-navy/10 px-4 py-3 text-left font-medium text-navy transition-colors hover:bg-warm-cream"
           >
             <LogIn className="h-5 w-5" />
-            Join a Group
+            Join a family with a code
           </button>
         </div>
       )}

@@ -2,10 +2,11 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { AccountPaused } from '@/components/AccountPaused';
 import { useAuthContext } from '@/components/AuthProvider';
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { firebaseUser, loading } = useAuthContext();
+  const { firebaseUser, userProfile, loading } = useAuthContext();
   const router = useRouter();
 
   useEffect(() => {
@@ -23,6 +24,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   if (!firebaseUser) return null;
+
+  if (userProfile?.suspended || userProfile?.status === 'suspended') return <AccountPaused />;
 
   return <>{children}</>;
 }

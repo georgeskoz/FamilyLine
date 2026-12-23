@@ -1,46 +1,36 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Lock, Users } from 'lucide-react';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
 
 export default function WelcomePage() {
   return (
-    <AuthPageLayout tagline="Stay close, wherever you are.">
-      <div className="flex flex-1 flex-col items-center justify-center">
-        <div className="mb-10 w-full space-y-4">
-          <Link href="/login" className="btn-navy flex w-full py-4 text-lg">
-            Connect Now
-            <ArrowRight className="h-5 w-5" />
-          </Link>
-          <Link href="/join" className="btn-secondary flex w-full py-4 text-lg">
-            Join a Family Circle
+    <AuthPageLayout tagline="A private place for your family to call, message and share photos.">
+      <div className="space-y-4">
+        <div className="auth-card">
+          <h1 className="text-lg font-bold text-navy">Did someone send you a code?</h1>
+          <p className="mb-4 mt-1 text-navy/70">Your family is waiting for you.</p>
+          <Link href="/join" className="btn-navy w-full py-4 text-lg">
+            Join my family
           </Link>
         </div>
 
-        <div className="mb-10 flex items-center gap-3 rounded-full bg-white px-5 py-3 shadow-sm">
-          <div className="flex -space-x-2">
-            {['bg-blue-200', 'bg-emerald-200', 'bg-amber-200'].map((color) => (
-              <div
-                key={color}
-                className={`h-9 w-9 rounded-full border-2 border-white ${color}`}
-              />
-            ))}
-          </div>
-          <div className="text-sm">
-            <p className="text-navy/60">Trusted by</p>
-            <p className="font-bold text-brand">12,000+ Families</p>
-          </div>
+        <div className="auth-card">
+          <h2 className="text-lg font-bold text-navy">Been here before?</h2>
+          <Link href="/login" className="btn-secondary mt-4 w-full py-4 text-lg">
+            Sign in
+          </Link>
         </div>
 
-        <p className="flex items-center gap-2 text-xs text-navy/50">
-          <Lock className="h-3.5 w-3.5" />
-          Private &amp; Secure Encryption
+        <p className="pt-2 text-center text-navy/70">
+          First in your family?{' '}
+          <Link
+            href="/login?new=1"
+            className="inline-flex min-h-touch items-center font-semibold text-brand underline"
+          >
+            Create an account
+          </Link>
         </p>
-      </div>
-
-      <div className="mt-auto flex justify-center pb-4">
-        <Users className="h-4 w-4 text-navy/30" aria-hidden />
       </div>
     </AuthPageLayout>
   );

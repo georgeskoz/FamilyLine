@@ -28,8 +28,8 @@ export function CreateGroupModal({
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-navy">Create Family Group</h2>
-            <p className="text-sm text-navy/60">You can belong to multiple family groups.</p>
+            <h2 className="text-lg font-semibold text-navy">Start a new family</h2>
+            <p className="text-sm text-navy/60">You’ll be its admin, and can invite everyone next.</p>
           </div>
           <button
             type="button"
@@ -49,7 +49,8 @@ export function CreateGroupModal({
         >
           <input
             type="text"
-            placeholder="Family group name"
+            placeholder="For example, The Haddads"
+            aria-label="Family name"
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
             className="input-field"
@@ -59,7 +60,7 @@ export function CreateGroupModal({
             <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
           )}
           <button type="submit" disabled={loading} className="btn-primary w-full">
-            {loading ? 'Creating...' : 'Create Group'}
+            {loading ? 'Creating…' : 'Create family'}
           </button>
         </form>
       </div>

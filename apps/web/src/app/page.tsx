@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Phone, Link2, LogIn } from 'lucide-react';
+import Link from 'next/link';
+import { Phone, Link2 } from 'lucide-react';
 import {
   useFamilyGroups,
   useFamilyMembers,
@@ -42,6 +43,7 @@ import { FamilyCallPreflightModal } from '@/components/FamilyCallPreflightModal'
 import { MinorJoinPendingBanner } from '@/components/MinorJoinPendingBanner';
 import { Toast } from '@/components/Toast';
 import { useAuthContext } from '@/components/AuthProvider';
+import { friendlyError } from '@/lib/friendlyError';
 
 export default function DashboardPage() {
   const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
@@ -70,7 +72,6 @@ export default function DashboardPage() {
   const [showInviteMemberModal, setShowInviteMemberModal] = useState(false);
   const [familyCall, setFamilyCall] = useState<{ type: CallType } | null>(null);
   const [showFamilyCallPreflight, setShowFamilyCallPreflight] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
   const [joinModalCode, setJoinModalCode] = useState('');
   const [joinStep, setJoinStep] = useState<'code' | 'relationship'>('code');
   const [pendingJoinGroup, setPendingJoinGroup] = useState<{
@@ -257,7 +258,7 @@ export default function DashboardPage() {
     } catch (err) {
       console.error('Failed to create family group:', err);
       setGroupActionError(
-        err instanceof Error ? err.message : 'Could not create family group. Please try again.'
+        friendlyError(err, 'We couldn’t create your family. Please try again.')
       );
     } finally {
       setCreatingGroup(false);
@@ -293,7 +294,7 @@ export default function DashboardPage() {
       .toUpperCase()
       .slice(0, 6);
     if (normalized.length !== 6) {
-      setGroupActionError('Invalid code');
+      setGroupActionError('Codes have 6 letters or numbers. Please check yours.');
       return;
     }
 
@@ -303,7 +304,7 @@ export default function DashboardPage() {
     try {
       const group = await findGroupByInviteCode(normalized);
       if (!group) {
-        setGroupActionError('Group not found');
+        setGroupActionError('We couldn’t find a family with that code. Please check it.');
         return;
       }
 
@@ -311,7 +312,7 @@ export default function DashboardPage() {
         doc(getDb(), 'familyMembers', familyMemberDocId(firebaseUser.uid, group.id))
       );
       if (memberSnap.exists()) {
-        setGroupActionError('Already a member');
+        setGroupActionError('You’re already in this family.');
         return;
       }
 
@@ -326,7 +327,7 @@ export default function DashboardPage() {
     } catch (err) {
       console.error('Failed to validate invite code:', err);
       setGroupActionError(
-        err instanceof Error ? err.message : 'Could not validate invite code. Please try again.'
+        friendlyError(err, 'We couldn’t check that code. Please try again.')
       );
     } finally {
       setJoiningGroup(false);
@@ -348,7 +349,7 @@ export default function DashboardPage() {
 
       const group = await findGroupByInviteCode(code);
       if (!group) {
-        setGroupActionError('Group not found');
+        setGroupActionError('We couldn’t find a family with that code. Please check it.');
         setJoinStep('code');
         setPendingJoinGroup(null);
         return;
@@ -358,7 +359,7 @@ export default function DashboardPage() {
         doc(getDb(), 'familyMembers', familyMemberDocId(firebaseUser.uid, groupId))
       );
       if (memberSnap.exists()) {
-        setGroupActionError('Already a member');
+        setGroupActionError('You’re already in this family.');
         setJoinStep('code');
         setPendingJoinGroup(null);
         return;
@@ -388,7 +389,6 @@ export default function DashboardPage() {
           relationship: joinRelationship,
         });
 
-        setJoinCode('');
         setShowJoinGroupModal(false);
         resetJoinFlow();
         setSuccessToast(`Request sent! An admin will review your request to join ${groupName}.`);
@@ -406,14 +406,13 @@ export default function DashboardPage() {
       });
 
       setActiveGroupId(groupId);
-      setJoinCode('');
       setShowJoinGroupModal(false);
       resetJoinFlow();
       setSuccessToast(`Joined ${groupName}`);
     } catch (err) {
       console.error('Failed to join family group:', err);
       setGroupActionError(
-        err instanceof Error ? err.message : 'Could not join family group. Please try again.'
+        friendlyError(err, 'We couldn’t add you to that family. Please try again.')
       );
     } finally {
       setJoiningGroup(false);
@@ -479,80 +478,58 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-bold text-navy">
             Hello, {userProfile?.displayName?.split(' ')[0] ?? 'there'} 👋
           </h1>
-          <p className="text-navy/60">Stay connected with your family</p>
+          <p className="text-navy/60">{groups.length > 0 ? 'Who would you like to talk to?' : 'Let’s find your family.'}</p>
         </div>
 
         <MinorJoinPendingBanner pending={pendingMinorJoins} />
 
-        {groupsError && (
-          <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-left text-sm text-red-700">
-            <p className="font-semibold">Could not load your family groups</p>
-            <p className="mt-1 font-mono text-xs">{groupsError}</p>
+        {groupsError && !groupsError.includes('permission') && (
+          <div role="alert" className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-red-700">
+            <p className="font-semibold">We couldn’t load your family</p>
+            <p className="mt-1 text-sm">
+              Check your internet connection, then refresh this page.
+            </p>
           </div>
         )}
 
-        {groups.length === 0 && !groupsLoading ? (
-          <div className="card space-y-4 text-center">
-            <p className="text-navy/70">
-              {groupsError
-                ? 'Fix the error above, then refresh or create your first group below.'
-                : 'Create your first family group to get started.'}
-            </p>
-            {groupActionError && (
-              <div className="rounded-xl bg-red-50 px-4 py-3 text-left text-sm text-red-700">
+        {groupsLoading ? (
+          <div className="flex justify-center py-12">
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-navy" />
+          </div>
+        ) : groupsError && groups.length === 0 ? null : groups.length === 0 ? (
+          <div className="space-y-4">
+            {groupActionError && !showCreateGroupModal && !showJoinGroupModal && (
+              <div role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-red-700">
                 {groupActionError}
               </div>
             )}
-            <input
-              type="text"
-              placeholder="Family group name"
-              value={newGroupName}
-              onChange={(e) => {
-                setNewGroupName(e.target.value);
-                if (groupActionError) setGroupActionError('');
-              }}
-              className="input-field"
-            />
-            <button
-              type="button"
-              onClick={createFamilyGroup}
-              disabled={creatingGroup}
-              className="btn-primary w-full"
-            >
-              {creatingGroup ? 'Creating...' : 'Create Family Group'}
-            </button>
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-navy/10" />
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="bg-white px-3 text-navy/50">or</span>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                placeholder="ABC123"
-                maxLength={6}
-                value={joinCode}
-                onChange={(e) => {
-                  setJoinCode(
-                    e.target.value
-                      .replace(/[^A-Z0-9]/gi, '')
-                      .toUpperCase()
-                      .slice(0, 6)
-                  );
-                  if (groupActionError) setGroupActionError('');
-                }}
-                className="input-field flex-1 text-center tracking-[0.2em] uppercase"
-              />
+            <div className="card">
+              <h2 className="text-lg font-bold text-navy">Did someone send you a code?</h2>
+              <p className="mb-4 mt-1 text-navy/70">
+                Your family is already here. Type the code to join them.
+              </p>
               <button
                 type="button"
-                onClick={() => validateJoinCode(joinCode)}
-                disabled={joiningGroup || joinCode.length !== 6}
-                className="btn-secondary"
+                onClick={() => openJoinGroupModal()}
+                className="btn-primary w-full"
               >
-                {joiningGroup ? 'Checking...' : 'Join'}
+                I have a code
+              </button>
+            </div>
+            <div className="card">
+              <h2 className="text-lg font-bold text-navy">Are you the first one here?</h2>
+              <p className="mb-4 mt-1 text-navy/70">
+                Start your family, then we’ll help you invite everyone.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setGroupActionError('');
+                  setShowCreateGroupModal(true);
+                }}
+                className="btn-secondary w-full"
+              >
+                Start a new family
               </button>
             </div>
           </div>
@@ -572,17 +549,6 @@ export default function DashboardPage() {
               />
             </div>
 
-            <div className="mb-6">
-              <button
-                type="button"
-                onClick={() => openJoinGroupModal()}
-                className="btn-secondary flex w-full items-center justify-center gap-2"
-              >
-                <LogIn className="h-5 w-5" />
-                Join a Group
-              </button>
-            </div>
-
             {isActiveGroupAdmin && (
               <ConnectRequestsInbox
                 requests={incomingConnectRequests}
@@ -594,26 +560,17 @@ export default function DashboardPage() {
             {isActiveGroupAdmin && members.some((m) => m.relationshipPending) && (
               <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
                 <p className="font-semibold">
-                  {members.filter((m) => m.relationshipPending).length} member
-                  {members.filter((m) => m.relationshipPending).length === 1 ? '' : 's'} need a
-                  relationship assigned.
+                  {members.filter((m) => m.relationshipPending).length} new{' '}
+                  {members.filter((m) => m.relationshipPending).length === 1 ? 'person' : 'people'}{' '}
+                  joined your family
                 </p>
                 <p className="mt-1 text-amber-800">
-                  Go to Settings → Family Management to choose Parent, Sibling, Cousin, etc.
+                  <Link href="/settings" className="font-semibold underline">
+                    Choose how they’re related
+                  </Link>
                 </p>
               </div>
             )}
-
-            <div className="mb-8">
-              <button
-                type="button"
-                onClick={openFamilyCallPreflight}
-                className="btn-navy flex w-full items-center justify-center gap-3 py-4 text-lg"
-              >
-                <Phone className="h-6 w-6" />
-                Call Entire Family
-              </button>
-            </div>
 
             {loading ? (
               <div className="flex justify-center py-12">
@@ -621,6 +578,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               <ContactList
+                groupId={activeGroupId}
                 members={members}
                 groupAdminUid={activeGroup?.adminUid ?? ''}
                 currentUid={firebaseUser?.uid ?? ''}
@@ -630,6 +588,22 @@ export default function DashboardPage() {
               />
             )}
 
+            {!loading && members.some((m) => m.uid !== firebaseUser?.uid) && (
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={openFamilyCallPreflight}
+                  className="btn-navy flex w-full items-center justify-center gap-3 py-4 text-lg"
+                >
+                  <Phone className="h-6 w-6" />
+                  Call everyone
+                </button>
+                <p className="mt-2 text-center text-sm text-navy/60">
+                  Rings each person in turn until someone answers.
+                </p>
+              </div>
+            )}
+
             <ConnectedGroupsSection
               activeGroup={activeGroup}
               groups={groups}
@@ -637,16 +611,21 @@ export default function DashboardPage() {
               onCall={startPrivateCall}
             />
 
-            <div className="mt-8">
-              <button
-                type="button"
-                onClick={() => setShowConnectModal(true)}
-                className="btn-secondary flex w-full items-center justify-center gap-2"
-              >
-                <Link2 className="h-5 w-5" />
-                Connect Families
-              </button>
-            </div>
+            {isActiveGroupAdmin && (
+              <div className="mt-8">
+                <button
+                  type="button"
+                  onClick={() => setShowConnectModal(true)}
+                  className="btn-secondary flex w-full items-center justify-center gap-2"
+                >
+                  <Link2 className="h-5 w-5" />
+                  Link another family
+                </button>
+                <p className="mt-2 text-center text-sm text-navy/60">
+                  For example your in-laws, so you can call each other.
+                </p>
+              </div>
+            )}
           </>
         )}
 
@@ -707,7 +686,7 @@ export default function DashboardPage() {
             groupId={activeGroup.id}
             adminUid={activeGroup.adminUid}
             onClose={() => setShowInviteMemberModal(false)}
-            onCopied={() => setSuccessToast('Invite code copied')}
+            onCopied={() => setSuccessToast('Code copied')}
           />
         )}
 

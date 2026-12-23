@@ -31,6 +31,8 @@ class UserModel {
   final bool? suspended;
   final bool? notificationsEnabled;
 
+  bool get isPaused => suspended == true || status == UserStatus.suspended;
+
   factory UserModel.fromFirestore(Map<String, dynamic> data, String id) {
     return UserModel(
       uid: id,

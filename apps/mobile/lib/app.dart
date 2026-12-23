@@ -14,6 +14,7 @@ import 'services/auth_service.dart';
 import 'services/firestore_service.dart';
 import 'services/incoming_call_ringer.dart';
 import 'services/notification_service.dart';
+import 'widgets/account_paused_screen.dart';
 
 class FamilyLineApp extends ConsumerStatefulWidget {
   const FamilyLineApp({super.key});
@@ -129,12 +130,18 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    final paused = ref.watch(
+      currentUserProfileProvider.select((p) => p.valueOrNull?.isPaused ?? false),
+    );
 
     return MaterialApp.router(
       title: 'FamilyLine',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       routerConfig: router,
+      builder: (_, child) => paused
+          ? AccountPausedScreen(onSignOut: () => ref.read(authServiceProvider).signOut())
+          : child!,
     );
   }
 }
