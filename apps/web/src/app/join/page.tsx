@@ -1,23 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  createUserWithEmailAndPassword,
-} from 'firebase/auth';
-import {
-  ArrowRight,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Lock,
-  Mail,
-  ShieldCheck,
-  User,
-} from 'lucide-react';
+import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 import {
   getAuthInstance,
+  getDb,
   ensureUserProfile,
   minorFieldsFromDateOfBirth,
   isUserMinor,
@@ -27,8 +18,10 @@ import {
   Relationship,
   ASSIGNABLE_RELATIONSHIPS,
   findGroupByInviteCode,
+  familyMemberDocId,
 } from '@familyline/shared';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
+import { useAuthContext } from '@/components/AuthProvider';
 
 const JOIN_LABELS: Record<Exclude<Relationship, 'admin'>, string> = {
   parent: 'Parent',
@@ -39,8 +32,24 @@ const JOIN_LABELS: Record<Exclude<Relationship, 'admin'>, string> = {
   in_law: 'In-law',
 };
 
+function joinErrorMessage(err: unknown): string {
+  const code = (err as { code?: string } | null)?.code ?? '';
+  if (code === 'auth/email-already-in-use') {
+    return 'This email already has an account. Sign in below, then join with your invite code.';
+  }
+  if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
+  if (code === 'auth/network-request-failed' || code.endsWith('unavailable')) {
+    return 'Could not connect. Check your internet connection and try again.';
+  }
+  if (code.endsWith('permission-denied')) {
+    return 'We could not add you to this family. Ask your family admin for a new invite code and try again.';
+  }
+  return err instanceof Error ? err.message : 'Could not join family circle.';
+}
+
 export default function JoinPage() {
   const router = useRouter();
+  const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
   const [inviteCode, setInviteCode] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -50,6 +59,22 @@ export default function JoinPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Someone who already has an account only needs a code. Held still while
+  // submitting, because creating the account signs them in halfway through.
+  const [account, setAccount] = useState<{ email: string; name: string; dob: string } | null>(null);
+  useEffect(() => {
+    if (loading || authLoading) return;
+    setAccount(
+      firebaseUser
+        ? {
+            email: firebaseUser.email ?? '',
+            name: userProfile?.displayName ?? '',
+            dob: userProfile?.dateOfBirth ?? '',
+          }
+        : null
+    );
+  }, [loading, authLoading, firebaseUser, userProfile]);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,41 +89,54 @@ export default function JoinPage() {
     }
 
     try {
+      const name = account?.name || displayName.trim();
+      const dob = account?.dob || dateOfBirth;
+
+      // Invite codes can only be looked up by someone signed in, so the account
+      // comes first. If a later step fails they stay signed in and can retry.
+      let user = getAuthInstance().currentUser;
+      if (!user) {
+        user = (await createUserWithEmailAndPassword(getAuthInstance(), email, password)).user;
+      }
+      if (!account?.name || !account.dob) {
+        await ensureUserProfile(user, {
+          email: user.email ?? email,
+          ...(account?.name ? {} : { displayName: name }),
+          ...(account?.dob ? {} : minorFieldsFromDateOfBirth(dob)),
+        });
+      }
+
       const group = await findGroupByInviteCode(normalized);
       if (!group) {
-        setError('Group not found. Check your invite code and try again.');
-        setLoading(false);
+        setError(
+          account
+            ? 'Group not found. Check your invite code and try again.'
+            : 'Your account is ready, but we could not find that invite code. Check it and try again.'
+        );
         return;
       }
 
       const groupId = group.id;
       const groupName = group.name ?? 'Family';
 
-      const cred = await createUserWithEmailAndPassword(getAuthInstance(), email, password);
-      await ensureUserProfile(cred.user, {
-        displayName: displayName.trim() || email.split('@')[0] || 'New User',
-        email,
-        ...(dateOfBirth ? minorFieldsFromDateOfBirth(dateOfBirth) : {}),
-      });
+      const membership = await getDoc(
+        doc(getDb(), 'familyMembers', familyMemberDocId(user.uid, groupId))
+      );
+      if (membership.exists()) {
+        router.replace('/');
+        return;
+      }
 
       const threshold = await getMinorAgeThreshold();
-      const profileForMinor = {
-        dateOfBirth: dateOfBirth || undefined,
-        isMinor: dateOfBirth ? isUserMinor({ dateOfBirth }, threshold) : false,
-      };
+      const isMinor = userProfile?.isMinor || minorFieldsFromDateOfBirth(dob).isMinor;
 
-      if (isUserMinor(profileForMinor, threshold)) {
-        if (!dateOfBirth) {
-          setError('Please add your date of birth.');
-          setLoading(false);
-          return;
-        }
+      if (isUserMinor({ dateOfBirth: dob, isMinor }, threshold)) {
         await submitMinorJoinRequest({
           user: {
-            uid: cred.user.uid,
-            displayName: displayName.trim(),
-            email,
-            dateOfBirth,
+            uid: user.uid,
+            displayName: name,
+            email: user.email ?? email,
+            dateOfBirth: dob,
           },
           groupId,
           groupName,
@@ -106,18 +144,19 @@ export default function JoinPage() {
         });
       } else {
         await addUserToFamilyGroup({
-          uid: cred.user.uid,
-          displayName: displayName.trim(),
+          uid: user.uid,
+          displayName: name,
           groupId,
           relationship,
-          photoURL: '',
-          phone: '',
+          inviteCode: normalized,
+          photoURL: userProfile?.photoURL ?? '',
+          phone: userProfile?.phone ?? '',
         });
       }
 
       router.replace('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not join family circle.');
+      setError(joinErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -128,7 +167,9 @@ export default function JoinPage() {
       <div className="auth-card">
         <h1 className="text-xl font-bold text-navy">Join Your Family</h1>
         <p className="mt-1 text-sm text-navy/60">
-          Enter your details to connect with your circle.
+          {account
+            ? 'Enter your invite code to connect with your circle.'
+            : 'Enter your details to connect with your circle.'}
         </p>
 
         {error && (
@@ -146,7 +187,12 @@ export default function JoinPage() {
               placeholder="ENTER THE 6-DIGIT CODE"
               value={inviteCode}
               onChange={(e) =>
-                setInviteCode(e.target.value.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6))
+                setInviteCode(
+                  e.target.value
+                    .replace(/[^A-Z0-9]/gi, '')
+                    .toUpperCase()
+                    .slice(0, 6)
+                )
               }
               className="input-field text-center font-bold tracking-[0.25em]"
               maxLength={6}
@@ -169,70 +215,78 @@ export default function JoinPage() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-sm font-medium text-navy/70">Full Name</label>
-            <div className="relative">
-              <User className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
+          {!account?.name && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-navy/70">Full Name</label>
+              <div className="relative">
+                <User className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
+                <input
+                  type="text"
+                  placeholder="Grandma Rose or Uncle Ben"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="input-field-icon"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {!account && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-navy/70">Email Address</label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
+                <input
+                  type="email"
+                  placeholder="name@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="input-field-icon"
+                  required
+                />
+              </div>
+            </div>
+          )}
+
+          {!account && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-navy/70">Create Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="At least 12 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="input-field-icon pr-11"
+                  minLength={12}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-navy/40"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {!account?.dob && (
+            <div>
+              <label className="mb-1 block text-sm font-medium text-navy/70">Date of Birth</label>
               <input
-                type="text"
-                placeholder="Grandma Rose or Uncle Ben"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="input-field-icon"
+                type="date"
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                className="input-field"
                 required
               />
             </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-navy/70">Email Address</label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
-              <input
-                type="email"
-                placeholder="name@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="input-field-icon"
-                required
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-navy/70">Create Password</label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                placeholder="At least 12 characters"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="input-field-icon pr-11"
-                minLength={12}
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-navy/40"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-sm font-medium text-navy/70">Date of Birth</label>
-            <input
-              type="date"
-              value={dateOfBirth}
-              onChange={(e) => setDateOfBirth(e.target.value)}
-              className="input-field"
-              required
-            />
-          </div>
+          )}
 
           <div>
             <label className="mb-1 block text-sm font-medium text-navy/70">
@@ -254,8 +308,8 @@ export default function JoinPage() {
           <div className="flex items-start gap-3 rounded-xl bg-emerald-50 px-4 py-3">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
             <p className="text-sm text-emerald-900">
-              <span className="font-semibold">Your family circle is private and secure.</span>{' '}
-              We encrypt all shared memories and personal data.
+              <span className="font-semibold">Your family circle is private and secure.</span> We
+              encrypt all shared memories and personal data.
             </p>
           </div>
 
@@ -266,10 +320,26 @@ export default function JoinPage() {
         </form>
 
         <p className="mt-6 text-center text-sm text-navy/60">
-          Already have an account?{' '}
-          <Link href="/login" className="font-semibold text-brand hover:underline">
-            Sign in
-          </Link>
+          {account ? (
+            <>
+              Signed in{account.email && ` as ${account.email}`}.{' '}
+              <button
+                type="button"
+                onClick={() => void signOut(getAuthInstance())}
+                disabled={loading}
+                className="font-semibold text-brand hover:underline"
+              >
+                Not you? Sign out
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{' '}
+              <Link href="/login" className="font-semibold text-brand hover:underline">
+                Sign in
+              </Link>
+            </>
+          )}
         </p>
       </div>
     </AuthPageLayout>

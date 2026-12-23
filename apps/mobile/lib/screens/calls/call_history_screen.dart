@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../../core/call_history.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../models/family_group_model.dart';
@@ -77,7 +78,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           const SizedBox(height: 8),
           Expanded(
             child: _tab == 1
-                ? _recent(historyAsync, contacts)
+                ? _recent(historyAsync, contacts, selfUid)
                 : _people(groups, selected, visible),
           ),
         ],
@@ -221,7 +222,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     );
   }
 
-  Widget _recent(AsyncValue<List<CallSessionModel>> historyAsync, List<FamilyMemberModel> contacts) {
+  Widget _recent(
+    AsyncValue<List<CallSessionModel>> historyAsync,
+    List<FamilyMemberModel> contacts,
+    String? selfUid,
+  ) {
     return historyAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => const Padding(
@@ -250,11 +255,13 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               if (entry.isFamilyQueue)
                 _FamilyCallTile(
                   sessions: entry.sessions,
+                  selfUid: selfUid,
                   onCallBack: (session) => _callBack(session, contacts),
                 )
               else
                 _CallTile(
                   session: entry.sessions.first,
+                  selfUid: selfUid,
                   onTap: () => _callBack(entry.sessions.first, contacts),
                 ),
           ],
@@ -271,7 +278,17 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         break;
       }
     }
-    if (member == null) return;
+    if (member == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'They are not in the family you have open. Choose their family under '
+            'People, then call.',
+          ),
+        ),
+      );
+      return;
+    }
     await _startMemberCall(member, session.type);
   }
 
@@ -324,15 +341,17 @@ List<_CallEntry> _groupCalls(List<CallSessionModel> calls) {
 }
 
 class _CallTile extends StatelessWidget {
-  const _CallTile({required this.session, required this.onTap});
+  const _CallTile({required this.session, required this.selfUid, required this.onTap});
 
   final CallSessionModel session;
+  final String? selfUid;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final missed = session.status == CallSessionStatus.noAnswer;
-    final name = session.callerName.isNotEmpty ? session.callerName : session.receiverName ?? 'Unknown';
+    final outgoing = session.callerUid == selfUid;
+    final unanswered = session.status == CallSessionStatus.noAnswer;
+    final when = timeago.format(DateTime.fromMillisecondsSinceEpoch(session.startedAt));
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -345,10 +364,13 @@ class _CallTile extends StatelessWidget {
             color: AppColors.primary,
           ),
         ),
-        title: Text(name),
-        subtitle: Text(timeago.format(DateTime.fromMillisecondsSinceEpoch(session.startedAt))),
-        trailing: missed
-            ? const Text('Missed', style: TextStyle(color: AppColors.danger, fontSize: 12))
+        title: Text(callPeerName(session, selfUid)),
+        subtitle: Text('${outgoing ? 'You called' : 'They called'} · $when'),
+        trailing: unanswered
+            ? Text(
+                outgoing ? 'No answer' : 'Missed',
+                style: const TextStyle(color: AppColors.danger, fontSize: 12),
+              )
             : Icon(
                 session.type == CallType.video ? Icons.videocam : Icons.phone,
                 color: AppColors.voiceCall,
@@ -361,10 +383,12 @@ class _CallTile extends StatelessWidget {
 class _FamilyCallTile extends StatefulWidget {
   const _FamilyCallTile({
     required this.sessions,
+    required this.selfUid,
     required this.onCallBack,
   });
 
   final List<CallSessionModel> sessions;
+  final String? selfUid;
   final void Function(CallSessionModel) onCallBack;
 
   @override
@@ -376,7 +400,7 @@ class _FamilyCallTileState extends State<_FamilyCallTile> {
 
   @override
   Widget build(BuildContext context) {
-    final answered = widget.sessions.where((s) => s.status == CallSessionStatus.active).length;
+    final answered = widget.sessions.where((s) => s.answeredAt != null).length;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -396,7 +420,7 @@ class _FamilyCallTileState extends State<_FamilyCallTile> {
             for (final session in widget.sessions)
               ListTile(
                 dense: true,
-                title: Text(session.receiverName ?? 'Member'),
+                title: Text(callPeerName(session, widget.selfUid)),
                 subtitle: Text(session.status.name.replaceAll('_', ' ')),
                 trailing: IconButton(
                   icon: const Icon(Icons.phone, color: AppColors.voiceCall),

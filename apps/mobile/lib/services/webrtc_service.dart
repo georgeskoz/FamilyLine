@@ -54,6 +54,11 @@ class WebRtcService {
   String _transceiverSummary = 'none';
   final List<MediaStreamTrack> _remoteTracks = [];
   DateTime? _mediaConnectedAt;
+  ({String callId, Future<void> done})? _answering;
+
+  /// Whether this phone's microphone is muted. The call screen and the
+  /// iPhone's own call screen can both change it.
+  final ValueNotifier<bool> muted = ValueNotifier(false);
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
@@ -169,6 +174,21 @@ class WebRtcService {
     );
   }
 
+  /// Name the only people allowed to read or write this call's signaling. Must
+  /// run before the callSessions document is created: the callee may answer as
+  /// soon as that appears.
+  Future<void> registerParticipants(String callId, List<String> uids) async {
+    await _ensureSignalingOnline();
+    await _step(
+      'register call participants',
+      () => _rtdb
+          .ref('${_callPath(callId)}/participants')
+          .set({for (final uid in uids) uid: true}),
+      timeout: signalingTimeouts.signalingWrite,
+      timeoutMessage: callServerUnreachableMessage,
+    );
+  }
+
   Future<void> _ensurePluginReady() async {
     if (_pluginReady) {
       _log('Plugin already ready');
@@ -202,6 +222,9 @@ class WebRtcService {
                 'facingMode': 'user',
                 'width': 640,
                 'height': 480,
+                // Required: without it the iOS plugin asks the camera for 0
+                // frames per second.
+                'frameRate': 30,
               }
             : false,
       };
@@ -284,7 +307,26 @@ class WebRtcService {
   }
 
   /// Callee path: permissions must already be granted by the UI.
+  ///
+  /// Safe to call twice for one call: a call answered on the lock screen is
+  /// already connecting when its screen opens.
   Future<void> answerCall({
+    required String callId,
+    required String uid,
+    required CallType callType,
+  }) {
+    final answering = _answering;
+    if (answering != null && answering.callId == callId) return answering.done;
+    if (_activeCallId == callId && hasPeer) return Future.value();
+    final done = _answerCall(callId: callId, uid: uid, callType: callType)
+        .whenComplete(() {
+      if (_answering?.callId == callId) _answering = null;
+    });
+    _answering = (callId: callId, done: done);
+    return done;
+  }
+
+  Future<void> _answerCall({
     required String callId,
     required String uid,
     required CallType callType,
@@ -369,6 +411,7 @@ class WebRtcService {
   }
 
   void _resetCallState() {
+    muted.value = false;
     _failureReason = null;
     _stage = null;
     _signalingReady = false;
@@ -842,6 +885,7 @@ class WebRtcService {
   }
 
   Future<void> toggleMute(bool muted) async {
+    this.muted.value = muted;
     try {
       for (final track in _localStream?.getAudioTracks() ?? []) {
         track.enabled = !muted;
@@ -861,13 +905,16 @@ class WebRtcService {
     }
   }
 
-  Future<void> switchCamera() async {
+  /// True if the camera changed.
+  Future<bool> switchCamera() async {
     try {
       final videoTracks = _localStream?.getVideoTracks() ?? [];
-      if (videoTracks.isEmpty) return;
+      if (videoTracks.isEmpty) return false;
       await Helper.switchCamera(videoTracks.first);
+      return true;
     } catch (e) {
       _log('switchCamera', e);
+      return false;
     }
   }
 
@@ -938,6 +985,7 @@ class WebRtcService {
     _mediaFlowController.close();
     _remoteTrackController.close();
     _stopStatsPolling();
+    muted.dispose();
   }
 }
 

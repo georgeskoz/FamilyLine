@@ -2,8 +2,18 @@
   "rules": {
     "calls": {
       "$callId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && (!data.exists() || data.child('participants').child(auth.uid).val() === true)",
+        ".write": "auth != null && (data.child('participants').child(auth.uid).val() === true || (!data.exists() && newData.child('participants').child(auth.uid).val() === true))",
+        "participants": {
+          "$uid": {
+            ".validate": "newData.val() === true && (data.exists() || !data.parent().exists())"
+          }
+        },
+        "candidates": {
+          "$uid": {
+            ".validate": "$uid === auth.uid"
+          }
+        }
       }
     }
   }

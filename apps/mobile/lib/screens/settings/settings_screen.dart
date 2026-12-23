@@ -11,6 +11,7 @@ import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
 import '../../services/auth_service.dart';
+import '../../services/callkit_coordinator.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/storage_service.dart';
@@ -92,12 +93,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SnackBar(content: Text('Profile updated')),
         );
       }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Could not save your profile. If you are under age, a FamilyLine '
+              'admin must change your date of birth.',
+            ),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _logout() async {
+    await ref.read(callKitCoordinatorProvider).unregister();
     await ref.read(authServiceProvider).signOut();
     if (mounted) context.go('/login');
   }

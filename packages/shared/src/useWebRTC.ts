@@ -381,19 +381,16 @@ export function useWebRTC({
   };
 }
 
-export async function createCallSession(
-  callId: string,
-  callerUid: string,
-  receiverUids: string[],
-  callType: CallType
-): Promise<void> {
-  await set(ref(getRtdb(), `calls/${callId}`), {
-    callerUid,
-    receiverUids,
-    type: callType,
-    status: 'ringing',
-    createdAt: Date.now(),
-  });
+/**
+ * Name the only people allowed to read or write this call's signaling. Must run
+ * before the callSessions document is created: the callee may answer as soon as
+ * that appears.
+ */
+export async function registerCallParticipants(callId: string, uids: string[]): Promise<void> {
+  await set(
+    ref(getRtdb(), `calls/${callId}/participants`),
+    Object.fromEntries(uids.map((uid) => [uid, true]))
+  );
 }
 
 export async function updateCallStatus(callId: string, status: CallStatus): Promise<void> {

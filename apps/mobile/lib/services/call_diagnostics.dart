@@ -147,6 +147,19 @@ class CallUiState {
       phase == CallPhase.connecting;
 }
 
+/// Whether the caller should hear the other phone ringing. Waits for the
+/// microphone to start, because WebRTC sets up the shared audio session then.
+bool shouldPlayRingback({
+  required bool isCaller,
+  WebRtcCallStatus? rtc,
+  CallSessionStatus? session,
+  bool finished = false,
+}) =>
+    isCaller &&
+    !finished &&
+    rtc == WebRtcCallStatus.ringing &&
+    session == CallSessionStatus.ringing;
+
 /// Single source of truth for what the call screen shows. Pure so the stuck
 /// "Connecting…" states can be unit tested.
 CallUiState resolveCallUiState({
@@ -166,19 +179,21 @@ CallUiState resolveCallUiState({
     );
   }
 
-  if (rtc == WebRtcCallStatus.active) {
+  final status = session?.status;
+
+  // The media link outlives the call by several seconds when the other person
+  // hangs up, so a finished call wins over a live connection.
+  if (rtc == WebRtcCallStatus.active && (status == null || !status.isOver)) {
     return const CallUiState(phase: CallPhase.connected, title: 'Connected');
   }
 
-  final status = session?.status;
   final answered = session?.answeredAt != null;
 
   if (ringTimedOut || status == CallSessionStatus.noAnswer) {
     return CallUiState(
       phase: CallPhase.noAnswer,
       title: 'No answer',
-      detail: '$peerName did not pick up. Their phone only rings while '
-          'FamilyLine is open. Try messaging them first.',
+      detail: '$peerName did not pick up. Try sending them a message.',
     );
   }
 
@@ -225,8 +240,7 @@ CallUiState resolveCallUiState({
       title: delivered ? 'Ringing…' : 'Calling…',
       detail: delivered
           ? '$peerName\'s phone is ringing.'
-          : 'Waiting for $peerName\'s phone. It only rings while FamilyLine '
-              'is open.',
+          : 'Trying to reach $peerName\'s phone. It may be off or offline.',
     );
   }
 

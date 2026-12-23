@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/theme.dart';
 import '../../../models/call_session_model.dart';
@@ -72,12 +71,13 @@ class FamilyCallButton extends ConsumerWidget {
     // ignore: avoid_print
     print('[FamilyCall] start type=${type.name}');
     try {
-      final cameraStatus = await Permission.camera.request();
-      final micStatus = await Permission.microphone.request();
+      final granted = await requestCallMediaPermissions(
+        video: type == CallType.video,
+      );
       // ignore: avoid_print
-      print('[FamilyCall] camera=$cameraStatus mic=$micStatus');
+      print('[FamilyCall] media permissions granted=$granted');
 
-      if (cameraStatus.isDenied || micStatus.isDenied) {
+      if (!granted) {
         if (context.mounted) await showCallPermissionDeniedDialog(context);
         return;
       }

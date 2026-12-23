@@ -24,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import {
   getDb,
+  registerCallParticipants,
   CallSession,
   formatRelativeTime,
   formatDuration,
@@ -243,6 +244,7 @@ export default function CallsPage() {
   const startPrivateCall = async (member: FamilyMember, type: 'voice' | 'video') => {
     if (!firebaseUser || !activeGroupId) return;
     const callId = `call_${Date.now()}_${firebaseUser.uid}`;
+    await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
     await setDoc(doc(getDb(), 'callSessions', callId), {
       groupId: activeGroupId,
       callerUid: firebaseUser.uid,
@@ -372,7 +374,7 @@ export default function CallsPage() {
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-bold text-navy">Pinned Family</h2>
             <Link href="/" className="text-sm font-semibold text-brand">
-              Edit
+              See everyone
             </Link>
           </div>
           <div className="flex justify-around gap-2">

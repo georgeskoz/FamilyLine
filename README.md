@@ -34,9 +34,10 @@ familyline/
      cp apps/admin/.env.example apps/admin/.env.local
      ```
 
-3. **Deploy Firestore and Realtime Database rules**
+3. **Test and deploy the Firestore, Realtime Database and Storage rules**
    ```bash
-   firebase deploy --only firestore:rules,database --project familyline-51af8
+   npm run test:rules
+   firebase deploy --only firestore:rules,database,storage --project familyline-51af8
    ```
 
 4. **Create a super-admin user**
@@ -75,6 +76,7 @@ Wait until you see `✓ Ready` for both web and admin before opening the browser
 | `npm run dev` | Start all apps in parallel |
 | `npm run build` | Production build all packages and apps |
 | `npm run lint` | ESLint across the monorepo |
+| `npm run test:rules` | Test the Firebase security rules in local emulators (needs Java 11+) |
 | `npm run format` | Prettier format all files |
 
 ## Tech Stack

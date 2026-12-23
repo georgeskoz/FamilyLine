@@ -63,7 +63,7 @@ void main() {
       final ui = caller(rtc: WebRtcCallStatus.ringing, s: session());
       expect(ui.phase, CallPhase.ringing);
       expect(ui.title, 'Calling…');
-      expect(ui.detail, contains('only rings while FamilyLine is open'));
+      expect(ui.detail, contains('Trying to reach'));
     });
 
     test('says Ringing once the callee device acknowledged the call', () {
@@ -158,6 +158,16 @@ void main() {
       );
       expect(ui.phase, CallPhase.ended);
     });
+  });
+
+  test('a call the other person ended is over even while audio is linked', () {
+    final ui = resolveCallUiState(
+      isCaller: false,
+      peerName: 'Caller',
+      rtc: WebRtcCallStatus.active,
+      session: session(status: CallSessionStatus.ended, answeredAt: 2000),
+    );
+    expect(ui.phase, CallPhase.ended);
   });
 
   group('describeCallError', () {

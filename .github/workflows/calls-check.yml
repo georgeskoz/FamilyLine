@@ -1,0 +1,57 @@
+name: Calls check
+
+# Compiles the iPhone app without signing or uploading it, and tests the
+# server code that rings phones. The TestFlight workflow is separate.
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/ios/**'
+      - 'apps/mobile/pubspec.*'
+      - 'functions/**'
+      - '.github/workflows/calls-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: calls-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  functions:
+    name: Test Cloud Functions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - run: npm ci
+      - run: npm test
+
+  ios:
+    name: Compile the iPhone app
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.1'
+          cache: true
+      - run: flutter config --no-enable-swift-package-manager
+      - run: flutter pub get
+        working-directory: apps/mobile
+      - run: pod install --repo-update
+        working-directory: apps/mobile/ios
+      - run: flutter build ios --release --no-codesign --no-pub
+        working-directory: apps/mobile

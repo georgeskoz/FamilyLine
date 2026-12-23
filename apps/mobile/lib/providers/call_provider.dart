@@ -108,6 +108,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
 
   final Ref ref;
   Timer? _ringTimer;
+
+  /// The last call this queue closed, so that seeing it end doesn't skip twice.
+  String? _closedCallId;
   final _uuid = const Uuid();
 
   List<FamilyMemberModel> _orderMembers(List<FamilyMemberModel> members) {
@@ -191,6 +194,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       startedAt: DateTime.now().millisecondsSinceEpoch,
     );
 
+    await ref
+        .read(webRtcServiceProvider)
+        .registerParticipants(callId, [session.callerUid, member.uid]);
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
   }
@@ -234,6 +240,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       queueSize: state.members.length,
     );
 
+    await ref
+        .read(webRtcServiceProvider)
+        .registerParticipants(callId, [session.callerUid, member.uid]);
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
 
@@ -256,8 +265,10 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
   }
 
   Future<void> skipCurrent({bool noAnswer = false}) async {
-    _ringTimer?.cancel();
     final callId = state.currentCallId;
+    if (callId != null && callId == _closedCallId) return;
+    _closedCallId = callId;
+    _ringTimer?.cancel();
     final member = state.currentMember;
     if (callId != null) {
       await ref.read(firestoreServiceProvider).updateCallSession(callId, {
@@ -290,9 +301,25 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     }
   }
 
+  /// The person being rung declined, so ring the next one.
+  Future<void> onCallOver(String callId) async {
+    if (callId != state.currentCallId) return;
+    final member = state.currentMember;
+    if (member == null) return;
+    if (state.statuses[member.uid] != CallQueueMemberStatus.calling) return;
+    await skipCurrent();
+  }
+
+  /// Someone answered and that call has finished, so nobody else is rung.
+  void finishAfterAnswer() {
+    _ringTimer?.cancel();
+    if (state.isActive) state = state.copyWith(isActive: false, isComplete: true);
+  }
+
   Future<void> endEntireQueue() async {
     _ringTimer?.cancel();
     final callId = state.currentCallId;
+    _closedCallId = callId;
     if (callId != null) {
       await ref.read(firestoreServiceProvider).updateCallSession(callId, {
         'status': 'ended',

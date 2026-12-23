@@ -14,7 +14,9 @@ import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/media_diagnostics.dart';
+import '../../services/ringback_player.dart';
 import '../../services/webrtc_service.dart';
+import 'widgets/call_button.dart';
 
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({
@@ -33,8 +35,9 @@ class CallScreen extends ConsumerStatefulWidget {
 class _CallScreenState extends ConsumerState<CallScreen> {
   final _localRenderer = RTCVideoRenderer();
   final _remoteRenderer = RTCVideoRenderer();
-  bool _muted = false;
+  late final RingbackPlayer _ringback = ref.read(ringbackPlayerProvider);
   bool _cameraOn = true;
+  bool _frontCamera = true;
   bool _speaker = true;
   Timer? _durationTimer;
   Timer? _ringTimer;
@@ -90,6 +93,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
             'delivered=${session?.deliveredAt} answered=${session?.answeredAt}');
         setState(() => _session = session);
         _syncTimers();
+        if (session != null && session.status.isOver) _onCallOver(session);
       },
       onError: (Object e) {
         _log('session listen error: $e');
@@ -98,8 +102,25 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     );
   }
 
+  void _syncRingback() {
+    unawaited(_ringback.setPlaying(shouldPlayRingback(
+      isCaller: widget.isCaller,
+      rtc: _rtc,
+      session: _session?.status,
+      finished: _leaving || _ringTimedOut || _failure != null,
+    )));
+  }
+
+  /// A call answered on the lock screen or from a ringing screen has nothing
+  /// underneath it to go back to.
+  void _leave() {
+    if (!mounted) return;
+    context.canPop() ? context.pop() : context.go('/');
+  }
+
   /// Timers that guarantee the screen can never sit on a spinner forever.
   void _syncTimers() {
+    _syncRingback();
     final status = _session?.status;
 
     if (widget.isCaller &&
@@ -111,6 +132,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         if (_session?.status != CallSessionStatus.ringing) return;
         _log('ring timeout after ${callRingTimeoutMs}ms with no answer');
         setState(() => _ringTimedOut = true);
+        _syncRingback();
         unawaited(_markSession('no_answer'));
         unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
       });
@@ -138,6 +160,18 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     }
   }
 
+  /// The other person hung up, declined or was skipped. Turn off this phone's
+  /// microphone and camera at once. After a real conversation there is nothing
+  /// left to read, so close the screen too.
+  void _onCallOver(CallSessionModel session) {
+    if (_leaving) return;
+    if (session.answeredAt != null) {
+      unawaited(_safeEndAndLeave());
+    } else {
+      unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
+    }
+  }
+
   void _setFailure(String message) {
     _log('FAILURE: $message');
     _ringTimer?.cancel();
@@ -151,6 +185,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     }
     if (!mounted) return;
     setState(() => _failure ??= message);
+    _syncRingback();
   }
 
   Future<void> _markSession(String status) async {
@@ -193,7 +228,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (!granted) {
         if (!mounted) return;
         await showCallPermissionDeniedDialog(context);
-        if (mounted) context.pop();
+        _leave();
         return;
       }
 
@@ -332,10 +367,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (alreadyLive) {
       _log('reusing live WebRTC peer');
       if (mounted) {
-        setState(() => _rtc = WebRtcCallStatus.ringing);
+        setState(() => _rtc = webrtc.iceConnected
+            ? WebRtcCallStatus.active
+            : WebRtcCallStatus.ringing);
         if (webrtc.remoteStreamValue != null) {
           unawaited(_attachRemoteVideo('reused peer'));
-          _rtc = WebRtcCallStatus.active;
         }
       }
     } else if (widget.isCaller) {
@@ -365,6 +401,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   Future<void> _safeEndAndLeave() async {
     if (_leaving) return;
     _leaving = true;
+    _syncRingback();
     final session = _session;
     final alreadyTerminal = session != null &&
         session.status != CallSessionStatus.ringing &&
@@ -378,7 +415,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       _log('endCall: $e');
     }
     ref.read(activeCallProvider.notifier).state = null;
-    if (mounted) context.pop();
+    _leave();
   }
 
   @override
@@ -394,6 +431,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     _trackSub?.cancel();
     _flowSub?.cancel();
     _videoWatchdog?.cancel();
+    unawaited(_ringback.setPlaying(false));
     _remoteRenderer.onFirstFrameRendered = null;
     _remoteRenderer.onResize = null;
     try {
@@ -479,6 +517,19 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         backgroundColor: Colors.black,
         body: Stack(
           children: [
+            // Until the other person's video arrives, show your own camera.
+            if (isVideo && !connected && !ui.isTerminal && webrtc.localStream != null)
+              Positioned.fill(
+                key: const Key('call-self-view'),
+                child: Opacity(
+                  opacity: 0.6,
+                  child: RTCVideoView(
+                    _localRenderer,
+                    mirror: _frontCamera,
+                    objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                  ),
+                ),
+              ),
             if (isVideo && connected) ...[
               if (!remoteFrame)
                 Center(
@@ -565,7 +616,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   ),
                 ),
               ),
-            if (isVideo && webrtc.localStream != null && !ui.isTerminal)
+            if (isVideo && connected && webrtc.localStream != null)
               Positioned(
                 left: _localOffset.dx,
                 top: _localOffset.dy,
@@ -579,7 +630,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       border: Border.all(color: Colors.white54),
                     ),
                     clipBehavior: Clip.hardEdge,
-                    child: RTCVideoView(_localRenderer, mirror: true),
+                    child: RTCVideoView(
+                      _localRenderer,
+                      mirror: _frontCamera,
+                    ),
                   ),
                 ),
               ),
@@ -644,42 +698,49 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         : Row(
                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                             children: [
-                              _Control(
-                                icon: _muted ? Icons.mic_off : Icons.mic,
-                                label: 'Mute',
-                                onTap: () async {
-                                  setState(() => _muted = !_muted);
-                                  await webrtc.toggleMute(_muted);
-                                },
+                              ValueListenableBuilder(
+                                valueListenable: webrtc.muted,
+                                builder: (_, muted, __) => CallButton(
+                                  icon: muted ? Icons.mic_off : Icons.mic,
+                                  label: 'Mute',
+                                  isOn: muted,
+                                  onTap: () => webrtc.toggleMute(!muted),
+                                ),
                               ),
                               if (isVideo)
-                                _Control(
+                                CallButton(
                                   icon: Icons.cameraswitch,
                                   label: 'Flip',
-                                  onTap: () => webrtc.switchCamera(),
+                                  onTap: () async {
+                                    if (await webrtc.switchCamera() && mounted) {
+                                      setState(() => _frontCamera = !_frontCamera);
+                                    }
+                                  },
                                 ),
                               if (isVideo)
-                                _Control(
+                                CallButton(
                                   icon: _cameraOn
                                       ? Icons.videocam
                                       : Icons.videocam_off,
                                   label: 'Camera',
+                                  isOn: _cameraOn,
                                   onTap: () async {
                                     setState(() => _cameraOn = !_cameraOn);
                                     await webrtc.toggleCamera(_cameraOn);
                                   },
                                 ),
-                              _Control(
+                              CallButton(
                                 icon: _speaker
                                     ? Icons.volume_up
                                     : Icons.volume_off,
                                 label: 'Speaker',
+                                isOn: _speaker,
                                 onTap: () async {
                                   setState(() => _speaker = !_speaker);
                                   await webrtc.setSpeakerphone(_speaker);
                                 },
                               ),
-                              _Control(
+                              CallButton(
                                 icon: Icons.call_end,
                                 label: 'End',
                                 color: AppColors.danger,
@@ -727,44 +788,6 @@ class _DiagnosticsPanel extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _Control extends StatelessWidget {
-  const _Control({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Material(
-          color: color ?? Colors.white24,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 56,
-              height: 56,
-              child: Icon(icon, color: Colors.white),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-      ],
     );
   }
 }

@@ -14,6 +14,7 @@ import { getDb } from './firebaseConfig';
 import { MinorJoinRequest, Relationship, User } from './types';
 import { familyMemberDocId } from './constants';
 import { DEFAULT_MINOR_AGE_THRESHOLD } from './minorProtection';
+import { normalizeInviteCode } from './inviteCodeIndex';
 
 export async function getMinorAgeThreshold(): Promise<number> {
   try {
@@ -35,6 +36,8 @@ export async function addUserToFamilyGroup(params: {
   phone?: string;
   photoURL?: string;
   relationship: Relationship;
+  /** Required when joining yourself: the security rules check it. */
+  inviteCode?: string;
 }): Promise<void> {
   const batch = writeBatch(getDb());
   batch.update(doc(getDb(), 'familyGroups', params.groupId), {
@@ -50,6 +53,7 @@ export async function addUserToFamilyGroup(params: {
     role: 'member',
     relationshipPending: false,
     joinedAt: Date.now(),
+    ...(params.inviteCode ? { inviteCode: normalizeInviteCode(params.inviteCode) } : {}),
   });
   await batch.commit();
 }

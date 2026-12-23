@@ -1,0 +1,12 @@
+{
+  "name": "@familyline/rules-tests",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "cd ../.. && npx -y firebase-tools@13.35.1 emulators:exec --project demo-familyline --only firestore,database,storage \"node --test packages/rules-tests/test/rules.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "firebase": "^10.14.1"
+  }
+}

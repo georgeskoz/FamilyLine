@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +12,8 @@ import 'models/doorbell_event_model.dart';
 import 'providers/call_provider.dart';
 import 'providers/doorbell_provider.dart';
 import 'services/auth_service.dart';
+import 'services/call_permissions.dart';
+import 'services/callkit_coordinator.dart';
 import 'services/firestore_service.dart';
 import 'services/incoming_call_ringer.dart';
 import 'services/notification_service.dart';
@@ -24,9 +27,12 @@ class FamilyLineApp extends ConsumerStatefulWidget {
 
 class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     with WidgetsBindingObserver {
+  ProviderSubscription<AsyncValue<Object?>>? _authSub;
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
   ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
   String? _presentedIncomingCallId;
+  String? _callToShow;
+  bool _askedForMicrophone = false;
 
   @override
   void initState() {
@@ -35,6 +41,14 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(notificationServiceProvider).init();
+      final callKit = ref.read(callKitCoordinatorProvider)
+        ..onShowCall = _showAnsweredCall;
+      unawaited(callKit.start());
+      _authSub = ref.listenManual(
+        authStateProvider,
+        (_, __) => unawaited(_prepareToAnswerCalls()),
+        fireImmediately: true,
+      );
       _doorbellSub = ref.listenManual<DoorbellEventModel?>(
         incomingDoorbellProvider,
         (previous, next) {
@@ -59,13 +73,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
             ref.read(notificationServiceProvider).cancelIncomingCallAlert();
             return;
           }
-          final call = calls.first;
-          unawaited(
-            ref
-                .read(incomingCallRingerProvider)
-                .startRinging(call.id, startedAt: call.startedAt),
-          );
-          _alertIncomingCall(call);
+          _alertIncomingCall(calls.first);
         },
         fireImmediately: true,
       );
@@ -76,12 +84,43 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(ref.read(incomingCallRingerProvider).resumeIfRinging());
+      unawaited(_prepareToAnswerCalls());
+      final callId = _callToShow;
+      if (callId != null) _showAnsweredCall(callId);
     }
+  }
+
+  /// Opens the screen of a call answered on the iPhone's call screen, once
+  /// the app is visible.
+  void _showAnsweredCall(String callId) {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state != AppLifecycleState.resumed &&
+        state != AppLifecycleState.inactive) {
+      _callToShow = callId;
+      return;
+    }
+    _callToShow = null;
+    if (ref.read(callKitCoordinatorProvider).answeredCallId != callId) return;
+    ref.read(routerProvider).go('/call/$callId?role=callee');
+  }
+
+  /// iOS cannot ask for the microphone while the phone is locked, so ask
+  /// before the first call that is answered there.
+  Future<void> _prepareToAnswerCalls() async {
+    if (_askedForMicrophone ||
+        defaultTargetPlatform != TargetPlatform.iOS ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ref.read(authStateProvider).valueOrNull == null) {
+      return;
+    }
+    _askedForMicrophone = true;
+    await requestCallMediaPermissions(video: false);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _authSub?.close();
     _doorbellSub?.close();
     _incomingCallSub?.close();
     super.dispose();
@@ -90,6 +129,15 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   Future<void> _alertIncomingCall(CallSessionModel call) async {
     if (_presentedIncomingCallId == call.id) return;
     _presentedIncomingCallId = call.id;
+
+    if (await ref.read(callKitCoordinatorProvider).ring(call)) return;
+    // The call may have ended while iOS was being asked to ring.
+    if (!mounted || _presentedIncomingCallId != call.id) return;
+    unawaited(
+      ref
+          .read(incomingCallRingerProvider)
+          .startRinging(call.id, startedAt: call.startedAt),
+    );
 
     // Tell the caller this phone received the call so their screen can say
     // "Ringing" instead of guessing.

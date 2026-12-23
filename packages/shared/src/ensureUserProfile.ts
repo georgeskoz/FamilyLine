@@ -1,6 +1,7 @@
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { User as FirebaseUser } from 'firebase/auth';
 import { getDb } from './firebaseConfig';
+import { updateNameOnFamilyRosters } from './familyMembers';
 import { User } from './types';
 import { minorFieldsFromDateOfBirth } from './minorProtection';
 
@@ -43,5 +44,13 @@ export async function ensureUserProfile(
       ...(patch.dateOfBirth !== undefined ? minorFieldsFromDateOfBirth(patch.dateOfBirth) : {}),
     };
     await setDoc(ref, mergeData, { merge: true });
+
+    const { displayName, phone } = patch;
+    if (displayName !== undefined || phone !== undefined) {
+      await updateNameOnFamilyRosters(firebaseUser.uid, {
+        ...(displayName !== undefined ? { displayName } : {}),
+        ...(phone !== undefined ? { phone } : {}),
+      });
+    }
   }
 }

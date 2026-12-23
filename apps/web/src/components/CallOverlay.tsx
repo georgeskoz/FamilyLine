@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PhoneOff, Mic, MicOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { CallStatus } from '@familyline/shared';
 import { Avatar } from '@/components/Avatar';
+import { playRingback } from '@/lib/phoneTones';
 
 interface CallOverlayProps {
   localStream: MediaStream | null;
@@ -32,6 +33,7 @@ export function CallOverlay({
 }: CallOverlayProps) {
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const [muted, setMuted] = useState(false);
   const [videoOff, setVideoOff] = useState(false);
 
@@ -45,7 +47,13 @@ export function CallOverlay({
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream;
     }
+    if (remoteAudioRef.current && remoteStream) {
+      remoteAudioRef.current.srcObject = remoteStream;
+    }
   }, [remoteStream]);
+
+  const isRingingOut = callStatus === 'ringing' && !isCallee && localStream !== null;
+  useEffect(() => (isRingingOut ? playRingback() : undefined), [isRingingOut]);
 
   const toggleMute = () => {
     if (localStream) {
@@ -97,6 +105,9 @@ export function CallOverlay({
             className="bg-accent/20 text-white"
           />
         )}
+
+        {/* A video call plays sound through its video; a voice call needs this. */}
+        {callType === 'voice' && <audio ref={remoteAudioRef} autoPlay />}
 
         <p className="mt-4 text-xl font-semibold text-white">{participantName}</p>
         <p className="mt-1 text-sm text-white/60">{statusLabel}</p>
