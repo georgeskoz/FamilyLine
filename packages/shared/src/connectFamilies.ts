@@ -59,11 +59,6 @@ export async function respondToConnectRequest(
   const requestRef = doc(getDb(), 'connectRequests', request.id);
   const fromGroupRef = doc(getDb(), 'familyGroups', request.fromGroupId);
   const toGroupRef = doc(getDb(), 'familyGroups', request.toGroupId);
-  const [fromSnap, toSnap] = await Promise.all([getDoc(fromGroupRef), getDoc(toGroupRef)]);
-
-  if (action === 'accepted' && (!fromSnap.exists() || !toSnap.exists())) {
-    throw new Error('One or both family groups no longer exist.');
-  }
 
   const batch = writeBatch(getDb());
   batch.update(requestRef, {
@@ -73,6 +68,12 @@ export async function respondToConnectRequest(
   });
 
   if (action === 'accepted') {
+    // Only read the groups when needed: an admin cannot see the other family,
+    // and rejecting a request must still work.
+    const [fromSnap, toSnap] = await Promise.all([getDoc(fromGroupRef), getDoc(toGroupRef)]);
+    if (!fromSnap.exists() || !toSnap.exists()) {
+      throw new Error('One or both family groups no longer exist.');
+    }
     const fromMembers = (fromSnap.data()?.memberUids ?? []) as string[];
     const toMembers = (toSnap.data()?.memberUids ?? []) as string[];
     batch.update(fromGroupRef, {

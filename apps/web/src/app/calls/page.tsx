@@ -24,6 +24,7 @@ import {
 } from 'firebase/firestore';
 import {
   getDb,
+  registerCallParticipants,
   CallSession,
   formatRelativeTime,
   formatDuration,
@@ -243,6 +244,7 @@ export default function CallsPage() {
   const startPrivateCall = async (member: FamilyMember, type: 'voice' | 'video') => {
     if (!firebaseUser || !activeGroupId) return;
     const callId = `call_${Date.now()}_${firebaseUser.uid}`;
+    await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
     await setDoc(doc(getDb(), 'callSessions', callId), {
       groupId: activeGroupId,
       callerUid: firebaseUser.uid,

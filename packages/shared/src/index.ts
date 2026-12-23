@@ -11,7 +11,7 @@ export {
 export { getMissingFirebaseEnvKeys, FIREBASE_PUBLIC_ENV_KEYS } from './firebaseEnv';
 export * from './types';
 export * from './constants';
-export { useWebRTC, createCallSession, updateCallStatus } from './useWebRTC';
+export { useWebRTC, registerCallParticipants, updateCallStatus } from './useWebRTC';
 export type { UseWebRTCOptions, UseWebRTCReturn } from './useWebRTC';
 export {
   decodeCallSignal,

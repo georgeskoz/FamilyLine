@@ -169,6 +169,21 @@ class WebRtcService {
     );
   }
 
+  /// Name the only people allowed to read or write this call's signaling. Must
+  /// run before the callSessions document is created: the callee may answer as
+  /// soon as that appears.
+  Future<void> registerParticipants(String callId, List<String> uids) async {
+    await _ensureSignalingOnline();
+    await _step(
+      'register call participants',
+      () => _rtdb
+          .ref('${_callPath(callId)}/participants')
+          .set({for (final uid in uids) uid: true}),
+      timeout: signalingTimeouts.signalingWrite,
+      timeoutMessage: callServerUnreachableMessage,
+    );
+  }
+
   Future<void> _ensurePluginReady() async {
     if (_pluginReady) {
       _log('Plugin already ready');

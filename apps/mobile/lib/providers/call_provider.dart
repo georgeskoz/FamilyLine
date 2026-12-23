@@ -191,6 +191,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       startedAt: DateTime.now().millisecondsSinceEpoch,
     );
 
+    await ref
+        .read(webRtcServiceProvider)
+        .registerParticipants(callId, [session.callerUid, member.uid]);
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
   }
@@ -234,6 +237,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       queueSize: state.members.length,
     );
 
+    await ref
+        .read(webRtcServiceProvider)
+        .registerParticipants(callId, [session.callerUid, member.uid]);
     await ref.read(firestoreServiceProvider).createCallSession(session);
     ref.read(activeCallProvider.notifier).state = session;
 

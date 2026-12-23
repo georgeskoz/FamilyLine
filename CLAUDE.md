@@ -109,7 +109,7 @@ npm run format       # Prettier format all files
 
 - **Web**: Vercel or Firebase Hosting — set env vars, deploy `apps/web`
 - **Admin**: Separate Vercel project or subdomain — deploy `apps/admin`
-- **Firebase rules**: `firebase deploy --only firestore:rules,database --project familyline-51af8`
+- **Firebase rules**: `firebase deploy --only firestore:rules,database,storage --project familyline-51af8` (run `npm run test:rules` first; ship app builds before rules they depend on)
 
 ## Design Tokens
 

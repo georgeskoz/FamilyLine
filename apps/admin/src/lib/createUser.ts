@@ -5,8 +5,8 @@ import {
   updateProfile,
   signOut,
 } from 'firebase/auth';
-import { getFirestore, doc, setDoc } from 'firebase/firestore';
-import { getFirebasePublicEnv, UserRole, UserStatus } from '@familyline/shared';
+import { getFirestore, doc, setDoc, updateDoc } from 'firebase/firestore';
+import { getDb, getFirebasePublicEnv, UserRole, UserStatus } from '@familyline/shared';
 import { calcAge } from './normalize';
 
 const SECONDARY_APP_NAME = 'AdminUserCreator';
@@ -67,13 +67,23 @@ export async function createUserAccount(input: CreateUserInput): Promise<string>
       email: input.email.trim(),
       phone: input.phone.trim(),
       photoURL: '',
-      role: input.role,
+      role: 'member',
       dateOfBirth: input.dateOfBirth,
       isMinor,
-      status: input.status,
-      suspended: input.status === 'suspended',
+      status: 'active',
+      suspended: false,
       createdAt: Date.now(),
     });
+
+    // New accounts may only create themselves as active members. The signed-in
+    // super admin then grants anything else.
+    if (input.role !== 'member' || input.status !== 'active') {
+      await updateDoc(doc(getDb(), 'users', uid), {
+        role: input.role,
+        status: input.status,
+        suspended: input.status === 'suspended',
+      });
+    }
 
     await signOut(auth);
     return uid;

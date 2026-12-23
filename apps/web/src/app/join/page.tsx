@@ -110,6 +110,7 @@ export default function JoinPage() {
           displayName: displayName.trim(),
           groupId,
           relationship,
+          inviteCode: normalized,
           photoURL: '',
           phone: '',
         });

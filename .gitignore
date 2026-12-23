@@ -49,3 +49,6 @@ apps/mobile/ios/Pods/
 apps/mobile/ios/.symlinks/
 apps/mobile/ios/Flutter/ephemeral/
 apps/mobile/.pub-cache/
+
+# Firebase emulators
+*-debug.log

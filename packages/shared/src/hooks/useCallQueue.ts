@@ -9,7 +9,7 @@ import {
   RELATIONSHIP_ORDER,
   getFamilyMemberRole,
 } from '../constants';
-import { updateCallStatus } from '../useWebRTC';
+import { registerCallParticipants, updateCallStatus } from '../useWebRTC';
 import { CallSessionStatus, CallType, FamilyMember } from '../types';
 
 export type CallQueueMemberStatus =
@@ -223,6 +223,7 @@ export function useCallQueue({
       const callId = `famcall_${queueSessionId}_${index}_${member.uid}`;
       const now = Date.now();
 
+      await registerCallParticipants(callId, [callerUid, member.uid]);
       await setDoc(doc(getDb(), 'callSessions', callId), {
         queueSessionId,
         groupId,

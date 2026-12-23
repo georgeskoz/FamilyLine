@@ -19,6 +19,7 @@ import {
   getMinorAgeThreshold,
   submitMinorJoinRequest,
   addUserToFamilyGroup,
+  registerCallParticipants,
   endCallSession,
   updateCallSession,
   CALL_RING_TIMEOUT_MS,
@@ -166,6 +167,7 @@ export default function DashboardPage() {
   const startPrivateCall = async (member: FamilyMember, type: 'voice' | 'video') => {
     if (!firebaseUser || !activeGroupId) return;
     const callId = `call_${Date.now()}_${firebaseUser.uid}`;
+    await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
     await setDoc(doc(getDb(), 'callSessions', callId), {
       groupId: activeGroupId,
       callerUid: firebaseUser.uid,
@@ -400,6 +402,7 @@ export default function DashboardPage() {
         phone: userProfile?.phone ?? '',
         photoURL: userProfile?.photoURL ?? '',
         relationship: joinRelationship,
+        inviteCode: code,
       });
 
       setActiveGroupId(groupId);

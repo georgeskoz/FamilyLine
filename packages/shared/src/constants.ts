@@ -91,11 +91,10 @@ export const DEFAULT_NOTIFICATION_TEMPLATES = {
 
 export function generateInviteCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = '';
-  for (let i = 0; i < 6; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return code;
+  // The code is what lets someone into a family, so it must not be guessable.
+  // 256 is a multiple of chars.length (32), so the modulo adds no bias.
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return Array.from(bytes, (byte) => chars.charAt(byte % chars.length)).join('');
 }
 
 export function formatDuration(seconds: number): string {

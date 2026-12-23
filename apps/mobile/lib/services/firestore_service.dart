@@ -293,6 +293,8 @@ class FirestoreService {
       'role': 'member',
       'relationshipPending': false,
       'joinedAt': now,
+      // The security rules check this against the group's current code.
+      'inviteCode': group.inviteCode,
     });
     await batch.commit();
     return JoinGroupResult.joined;
@@ -377,13 +379,6 @@ class FirestoreService {
   }) async {
     final fromRef = _groups.doc(request.fromGroupId);
     final toRef = _groups.doc(request.toGroupId);
-    final fromSnap = await fromRef.get();
-    final toSnap = await toRef.get();
-
-    if (action == ConnectRequestStatus.accepted &&
-        (!fromSnap.exists || !toSnap.exists)) {
-      throw Exception('One or both family groups no longer exist.');
-    }
 
     final batch = _db.batch();
     batch.update(_connectRequests.doc(request.id), {
@@ -393,6 +388,13 @@ class FirestoreService {
     });
 
     if (action == ConnectRequestStatus.accepted) {
+      // Only read the groups when needed: an admin cannot see the other
+      // family, and rejecting a request must still work.
+      final fromSnap = await fromRef.get();
+      final toSnap = await toRef.get();
+      if (!fromSnap.exists || !toSnap.exists) {
+        throw Exception('One or both family groups no longer exist.');
+      }
       final fromMembers = List<String>.from(fromSnap.data()?['memberUids'] as List? ?? []);
       final toMembers = List<String>.from(toSnap.data()?['memberUids'] as List? ?? []);
       batch.update(fromRef, {
