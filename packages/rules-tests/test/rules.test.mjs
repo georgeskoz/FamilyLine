@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -327,6 +328,10 @@ describe('shared family content', () => {
       orderBy('startedAt', 'desc'));
     await run('announcements', where('groupId', '==', 'A'));
     await run('doorbellEvents', where('groupId', '==', 'A'));
+    await run('announcements/n/rsvps');
+    await assertSucceeds(
+      getDocs(query(collection(db('ann'), 'announcements'), where('groupId', 'in', ['A'])))
+    );
   });
   test('posting is for members, as themselves', async () => {
     const post = (uid, senderUid) =>
@@ -360,6 +365,18 @@ describe('private chat', () => {
     await assertFails(messages('connie'));
     await assertFails(messages('eve'));
     await assertFails(messages('root'));
+  });
+  test('the inbox lists only your own chats', async () => {
+    const inbox = (uid, who = uid) =>
+      getDocs(
+        query(collection(db(uid), 'conversations'), where('participantUids', 'array-contains', who))
+      );
+    const mine = await assertSucceeds(inbox('bob'));
+    assert.deepEqual(mine.docs.map((d) => d.id), ['ann__bob']);
+    assert.equal((await assertSucceeds(inbox('eve'))).size, 0);
+    await assertFails(inbox('eve', 'ann'));
+    await assertFails(inbox('bad'));
+    await assertFails(getDocs(collection(db('bob'), 'conversations')));
   });
   test('members can start and continue a chat', async () => {
     const start = (uid, peer, id) =>
