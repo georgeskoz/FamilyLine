@@ -82,6 +82,18 @@ class FirestoreService {
     return _users.doc(uid).update(patch);
   }
 
+  /// Saves a new profile photo on the profile and on every family roster, which
+  /// is where relatives see it.
+  Future<void> updateProfilePhoto(String uid, String photoURL) async {
+    final memberships = await _members.where('uid', isEqualTo: uid).get();
+    final batch = _db.batch();
+    batch.update(_users.doc(uid), {'photoURL': photoURL});
+    for (final member in memberships.docs) {
+      batch.update(member.reference, {'photoURL': photoURL});
+    }
+    await batch.commit();
+  }
+
   Stream<List<FamilyGroupModel>> watchGroupsForUser(String uid) {
     return _groups
         .where('memberUids', arrayContains: uid)
@@ -546,7 +558,8 @@ class FirestoreService {
       'uploaderName': user.displayName.isEmpty ? 'You' : user.displayName,
       'type': type,
       'url': url,
-      'thumbnailUrl': url,
+      // A video file cannot be shown as a picture.
+      'thumbnailUrl': type == 'photo' ? url : '',
       'caption': caption.trim(),
       'uploadedAt': DateTime.now().millisecondsSinceEpoch,
       'flagged': false,
@@ -555,7 +568,7 @@ class FirestoreService {
     final updates = <String, dynamic>{
       'mediaCount': FieldValue.increment(1),
     };
-    if (album.coverUrl.isEmpty) {
+    if (album.coverUrl.isEmpty && type == 'photo') {
       updates['coverUrl'] = url;
     }
     await _albums.doc(album.id).update(updates);

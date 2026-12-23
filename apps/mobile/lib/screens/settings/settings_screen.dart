@@ -56,17 +56,23 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (user == null) return;
 
     final choice = await showMediaSourceSheet(context, videos: false);
-    final picked = await pickFromChoice(choice);
-    if (picked == null) return;
-
-    setState(() => _saving = true);
     try {
+      final picked = await pickFromChoice(choice);
+      if (picked == null || !mounted) return;
+
+      setState(() => _saving = true);
       final url = await ref.read(storageServiceProvider).uploadProfilePhoto(
             user.uid,
             File(picked.file.path),
             extension: picked.extension,
           );
-      await ref.read(firestoreServiceProvider).updateUser(user.uid, {'photoURL': url});
+      await ref.read(firestoreServiceProvider).updateProfilePhoto(user.uid, url);
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not change your photo. $err')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }

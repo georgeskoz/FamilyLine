@@ -28,6 +28,7 @@ familyline/
 2. **Configure Firebase**
    - Create a Firebase project at [console.firebase.google.com](https://console.firebase.google.com)
    - Enable Auth (Email/Password + Phone), Firestore, Realtime Database, and Storage
+   - Storage needs the Blaze (pay-as-you-go) plan. Create the default bucket in `us-central1`, `us-east1` or `us-west1`, the only regions with free usage, then deploy `storage.rules`
    - Copy env vars into both apps:
      ```bash
      cp apps/web/.env.example apps/web/.env.local
