@@ -294,6 +294,18 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // One document per iPhone, named by its push token. Only the server reads
+    // them. A phone passes to whoever signs in on it next; knowing the token
+    // is what proves they hold that phone.
+    match /voipTokens/{token} {
+      allow create, update: if isSignedIn() &&
+        token.matches('^[0-9a-f]{64,200}$') &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.environment in ['production', 'development'] &&
+        request.resource.data.keys().hasOnly(['uid', 'environment', 'updatedAt']);
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
     // Approving a request changes both families' rosters, so for now only a
     // super admin can accept. The receiving family's admin can reject.
     match /connectRequests/{requestId} {

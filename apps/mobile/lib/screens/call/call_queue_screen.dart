@@ -12,6 +12,7 @@ import '../../services/auth_service.dart';
 import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
+import '../../services/ringback_player.dart';
 import '../../services/webrtc_service.dart';
 
 class CallQueueScreen extends ConsumerStatefulWidget {
@@ -26,11 +27,13 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
   String? _openedCallScreenFor;
   StreamSubscription<WebRtcCallStatus>? _statusSub;
   StreamSubscription<CallSessionModel?>? _sessionSub;
+  late final RingbackPlayer _ringback = ref.read(ringbackPlayerProvider);
 
   @override
   void initState() {
     super.initState();
     _statusSub = ref.read(webRtcServiceProvider).status.listen((status) {
+      unawaited(_ringback.setPlaying(status == WebRtcCallStatus.ringing));
       if (status == WebRtcCallStatus.active) {
         _goToActiveCall();
       }
@@ -45,6 +48,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
   void dispose() {
     _statusSub?.cancel();
     _sessionSub?.cancel();
+    unawaited(_ringback.setPlaying(false));
     super.dispose();
   }
 
@@ -63,6 +67,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
     final callId = ref.read(callQueueProvider).currentCallId;
     if (callId == null || _openedCallScreenFor == callId) return;
     _openedCallScreenFor = callId;
+    unawaited(_ringback.setPlaying(false));
     unawaited(ref.read(callQueueProvider.notifier).markAnswered());
     if (mounted) context.push('/call/$callId?role=caller');
   }

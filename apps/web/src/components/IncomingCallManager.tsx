@@ -14,6 +14,7 @@ import { Phone, PhoneOff, Video } from 'lucide-react';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
 import { CallOverlay } from '@/components/CallOverlay';
+import { playRingtone } from '@/lib/phoneTones';
 
 /**
  * Global listener for incoming 1:1 / sequential family call rings.
@@ -115,31 +116,7 @@ function IncomingCallRingScreen({
   const isFamily = Boolean(session.queueSessionId || session.sequentialFamilyCall);
   const Icon = session.type === 'video' ? Video : Phone;
 
-  useEffect(() => {
-    let ctx: AudioContext | null = null;
-    const ding = () => {
-      try {
-        ctx = ctx ?? new AudioContext();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.value = 880;
-        gain.gain.value = 0.08;
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.18);
-      } catch {
-        // Autoplay may be blocked until a user gesture.
-      }
-    };
-    ding();
-    const interval = window.setInterval(ding, 2000);
-    return () => {
-      window.clearInterval(interval);
-      void ctx?.close();
-    };
-  }, []);
+  useEffect(() => playRingtone(), []);
 
   return (
     <div className="fixed inset-0 z-[110] flex flex-col bg-navy-dark text-white">

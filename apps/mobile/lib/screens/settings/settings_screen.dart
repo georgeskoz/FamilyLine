@@ -11,6 +11,7 @@ import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
 import '../../services/auth_service.dart';
+import '../../services/callkit_coordinator.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/storage_service.dart';
@@ -109,6 +110,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _logout() async {
+    await ref.read(callKitCoordinatorProvider).unregister();
     await ref.read(authServiceProvider).signOut();
     if (mounted) context.go('/login');
   }
