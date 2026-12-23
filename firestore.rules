@@ -470,8 +470,7 @@ service cloud.firestore {
         (!conversationExists(convId) && isSignedIn() &&
           convIdIncludesUid(convId, request.auth.uid));
 
-      // For a query, only the fields it filters on are known, so asking for
-      // keys() or a type here refuses everyone's inbox.
+      // Kept this plain so Firestore can match it to the inbox query.
       allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
 
       allow create: if isSignedIn()

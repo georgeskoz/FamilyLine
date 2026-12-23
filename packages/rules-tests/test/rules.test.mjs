@@ -338,6 +338,10 @@ describe('shared family content', () => {
       orderBy('startedAt', 'desc'));
     await run('announcements', where('groupId', '==', 'A'));
     await run('doorbellEvents', where('groupId', '==', 'A'));
+    await run('announcements/n/rsvps');
+    await assertSucceeds(
+      getDocs(query(collection(db('ann'), 'announcements'), where('groupId', 'in', ['A'])))
+    );
   });
   test('posting is for members, as themselves', async () => {
     const post = (uid, senderUid) =>
@@ -372,16 +376,16 @@ describe('private chat', () => {
     await assertFails(messages('eve'));
     await assertFails(messages('root'));
   });
-  test('people can open their own inbox and nobody else’s', async () => {
-    const inbox = (uid, owner) =>
+  test('the inbox lists only your own chats', async () => {
+    const inbox = (uid, who = uid) =>
       getDocs(
-        query(collection(db(uid), 'conversations'), where('participantUids', 'array-contains', owner))
+        query(collection(db(uid), 'conversations'), where('participantUids', 'array-contains', who))
       );
-    const mine = await assertSucceeds(inbox('bob', 'bob'));
-    assert.equal(mine.size, 1);
-    await assertSucceeds(inbox('connie', 'connie'));
-    await assertFails(inbox('connie', 'bob'));
-    await assertFails(inbox('root', 'bob'));
+    const mine = await assertSucceeds(inbox('bob'));
+    assert.deepEqual(mine.docs.map((d) => d.id), ['ann__bob']);
+    assert.equal((await assertSucceeds(inbox('eve'))).size, 0);
+    await assertFails(inbox('eve', 'ann'));
+    await assertFails(inbox('bad'));
     await assertFails(getDocs(collection(db('bob'), 'conversations')));
   });
   test('members can start and continue a chat', async () => {
