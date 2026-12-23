@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/chat_message_model.dart';
 import '../../models/conversation_model.dart';
@@ -46,13 +47,6 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                     ),
             icon: const Icon(Icons.search),
           ),
-          IconButton(
-            tooltip: 'New message',
-            onPressed: otherMembers.isEmpty
-                ? null
-                : () => _openNewMessageSheet(context, ref, otherMembers),
-            icon: const Icon(Icons.edit_square),
-          ),
         ],
       ),
       body: conversationsAsync.when(
@@ -61,9 +55,11 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              'Could not load messages.\n$err',
+              friendlyError(
+                err,
+                fallback: 'We couldn’t load your messages. Please try again in a moment.',
+              ),
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.danger),
             ),
           ),
         ),
@@ -84,7 +80,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           }
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
               for (final conversation in active) ...[
                 _SwipeConversationTile(
@@ -115,7 +111,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.archive_outlined, color: AppColors.primary),
                   title: Text(
-                    'Archived (${archived.length})',
+                    'Archived chats (${archived.length})',
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   trailing: Icon(
@@ -157,14 +153,15 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           );
         },
       ),
-      floatingActionButton: otherMembers.isEmpty
-          ? null
-          : FloatingActionButton(
-              tooltip: 'New message',
-              onPressed: () =>
-                  _openNewMessageSheet(context, ref, otherMembers),
-              child: const Icon(Icons.chat_bubble_outline),
-            ),
+      floatingActionButton:
+          otherMembers.isEmpty || (conversationsAsync.valueOrNull ?? const []).isEmpty
+              ? null
+              : FloatingActionButton.extended(
+                  onPressed: () =>
+                      _openNewMessageSheet(context, ref, otherMembers),
+                  icon: const Icon(Icons.edit),
+                  label: const Text('New message'),
+                ),
     );
   }
 
@@ -183,7 +180,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
               Text(
-                'New message',
+                'Who do you want to message?',
                 style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -280,7 +277,9 @@ class _SwipeConversationTile extends StatelessWidget {
       child: _ConversationTile(
         conversation: conversation,
         selfUid: selfUid,
+        archived: archived,
         onTap: onTap,
+        onArchiveChanged: onArchiveChanged,
       ),
     );
   }
@@ -307,24 +306,26 @@ class _EmptyInbox extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              'No private messages yet',
+              'No messages yet',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Start a conversation with someone in your family group.',
+            Text(
+              canStart
+                  ? 'Send a private note to someone in your family.'
+                  : 'When someone joins your family, you can message them here.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
+              style: const TextStyle(color: AppColors.textSecondary),
             ),
             if (canStart) ...[
               const SizedBox(height: 24),
               ElevatedButton.icon(
                 onPressed: onNewMessage,
                 icon: const Icon(Icons.edit_square),
-                label: const Text('New message'),
+                label: const Text('Send a message'),
               ),
             ],
           ],
@@ -338,12 +339,16 @@ class _ConversationTile extends StatelessWidget {
   const _ConversationTile({
     required this.conversation,
     required this.selfUid,
+    required this.archived,
     required this.onTap,
+    required this.onArchiveChanged,
   });
 
   final ConversationModel conversation;
   final String selfUid;
+  final bool archived;
   final VoidCallback onTap;
+  final Future<void> Function(bool archived) onArchiveChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -364,7 +369,7 @@ class _ConversationTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
           child: Row(
             children: [
               ChatAvatar(
@@ -376,31 +381,12 @@ class _ConversationTile extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            name,
-                            style: TextStyle(
-                              fontWeight:
-                                  unread > 0 ? FontWeight.w800 : FontWeight.w600,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
-                        if (when.isNotEmpty)
-                          Text(
-                            when,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: unread > 0
-                                  ? AppColors.primary
-                                  : AppColors.textSecondary,
-                              fontWeight:
-                                  unread > 0 ? FontWeight.w700 : FontWeight.w400,
-                            ),
-                          ),
-                      ],
+                    Text(
+                      name,
+                      style: TextStyle(
+                        fontWeight: unread > 0 ? FontWeight.w800 : FontWeight.w600,
+                        fontSize: 16,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -415,6 +401,16 @@ class _ConversationTile extends StatelessWidget {
                             unread > 0 ? FontWeight.w600 : FontWeight.w400,
                       ),
                     ),
+                    if (when.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        when,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -439,6 +435,15 @@ class _ConversationTile extends StatelessWidget {
                   ),
                 ),
               ],
+              PopupMenuButton<void>(
+                tooltip: 'More choices for $name',
+                itemBuilder: (_) => [
+                  PopupMenuItem(
+                    onTap: () => onArchiveChanged(!archived),
+                    child: Text(archived ? 'Move back to messages' : 'Archive this chat'),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -545,7 +550,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
               children: [
                 if (_nameMatches.isNotEmpty) ...[
                   const Text(
-                    'Contacts',
+                    'People',
                     style: TextStyle(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
@@ -611,7 +616,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                     padding: EdgeInsets.only(top: 40),
                     child: Center(
                       child: Text(
-                        'No matches found',
+                        'Nothing found. Try a different word or name.',
                         style: TextStyle(color: AppColors.textSecondary),
                       ),
                     ),

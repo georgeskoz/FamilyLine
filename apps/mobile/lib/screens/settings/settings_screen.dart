@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
+import '../../core/friendly_errors.dart';
+import '../../widgets/date_of_birth_field.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../../core/theme.dart';
 import '../../models/family_member_model.dart';
@@ -27,7 +29,8 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  final _dobController = TextEditingController();
+  String _dateOfBirth = '';
+  bool _profileHydrated = false;
   bool _notifications = true;
   bool _saving = false;
   bool _notificationsHydrated = false;
@@ -47,7 +50,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   void dispose() {
     _nameController.dispose();
     _phoneController.dispose();
-    _dobController.dispose();
     super.dispose();
   }
 
@@ -75,10 +77,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _saveProfile() async {
     final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
+    if (_nameController.text.trim().isEmpty) {
+      _tell('Please enter your name.');
+      return;
+    }
 
     setState(() => _saving = true);
     try {
-      final dob = _dobController.text.trim();
+      final dob = _dateOfBirth;
       await ref.read(firestoreServiceProvider).updateUser(user.uid, {
         'displayName': _nameController.text.trim(),
         'phone': _phoneController.text.trim(),
@@ -89,28 +95,55 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profile updated')),
+          const SnackBar(content: Text('Saved')),
         );
       }
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not save your profile. If you are under age, a FamilyLine '
-              'admin must change your date of birth.',
-            ),
-          ),
-        );
-      }
+      _tell(
+        'We couldn’t save that. If you’re under 18, only a FamilyLine admin can '
+        'change your date of birth.',
+      );
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  Future<void> _logout() async {
+  void _tell(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _confirmLogout() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Sign out?'),
+        content: const Text('You won’t get calls on this phone until you sign in again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay signed in')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Sign out', style: TextStyle(color: AppColors.dangerText)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     await ref.read(authServiceProvider).signOut();
     if (mounted) context.go('/login');
+  }
+
+  Future<void> _saveRelationship(String groupId, Relationship? relationship) async {
+    final uid = ref.read(authStateProvider).valueOrNull?.uid;
+    if (relationship == null || uid == null) return;
+    try {
+      await ref
+          .read(firestoreServiceProvider)
+          .updateMemberRelationship(uid, groupId, relationship);
+      _tell('Saved');
+    } catch (err) {
+      _tell(friendlyError(err, fallback: 'We couldn’t save that. Please try again.'));
+    }
   }
 
   Future<void> _setNotifications(bool enabled) async {
@@ -136,8 +169,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete this group?'),
-        content: Text('$groupName will be removed for everyone in it. This cannot be undone.'),
+        title: Text('Delete $groupName?'),
+        content: const Text('It will be removed for everyone in it. This can’t be undone.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           TextButton(
@@ -164,7 +197,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(friendlyError(err))),
         );
       }
     }
@@ -177,59 +210,72 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final currentMember = ref.watch(currentMemberInGroupProvider);
     final selectedGroup = ref.watch(selectedGroupProvider);
 
-    if (profile != null && _nameController.text.isEmpty) {
+    if (profile != null && !_profileHydrated) {
       _nameController.text = profile.displayName;
       _phoneController.text = profile.phone;
-      _dobController.text = profile.dateOfBirth ?? '';
+      _dateOfBirth = profile.dateOfBirth ?? '';
+      _profileHydrated = true;
     }
     if (profile != null && !_notificationsHydrated) {
       _notifications = profile.notificationsEnabled ?? true;
       _notificationsHydrated = true;
     }
 
+    final heading = Theme.of(context).textTheme.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700,
+        );
+    final hasPhoto = profile?.photoURL.isNotEmpty == true;
+    final isSelectedAdmin =
+        selectedGroup != null && selectedGroup.adminUid == profile?.uid;
+
     return Scaffold(
       appBar: AppBar(title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          Text('About you', style: heading),
+          const SizedBox(height: 8),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 children: [
-                  GestureDetector(
-                    onTap: _uploadPhoto,
-                    child: CircleAvatar(
-                      radius: 40,
-                      backgroundColor: AppColors.accent.withValues(alpha: 0.3),
-                      backgroundImage: profile?.photoURL.isNotEmpty == true
-                          ? NetworkImage(profile!.photoURL)
-                          : null,
-                      child: profile?.photoURL.isEmpty != false
-                          ? Text(initialsFromName(profile?.displayName ?? '?'))
-                          : null,
-                    ),
+                  CircleAvatar(
+                    radius: 44,
+                    backgroundColor: AppColors.accent.withValues(alpha: 0.3),
+                    backgroundImage: hasPhoto ? NetworkImage(profile!.photoURL) : null,
+                    child: hasPhoto
+                        ? null
+                        : Text(
+                            initialsFromName(profile?.displayName ?? '?'),
+                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                          ),
                   ),
-                  const SizedBox(height: 16),
+                  TextButton.icon(
+                    onPressed: _saving ? null : _uploadPhoto,
+                    icon: const Icon(Icons.photo_camera_outlined),
+                    label: Text(hasPhoto ? 'Change photo' : 'Add a photo'),
+                  ),
+                  const SizedBox(height: 8),
                   TextField(
                     controller: _nameController,
-                    decoration: const InputDecoration(labelText: 'Display name'),
+                    textCapitalization: TextCapitalization.words,
+                    decoration: const InputDecoration(
+                      labelText: 'Your name',
+                      helperText: 'The name your family sees',
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Phone number'),
+                    decoration: const InputDecoration(labelText: 'Phone number (optional)'),
                   ),
                   const SizedBox(height: 12),
-                  TextField(
-                    controller: _dobController,
-                    keyboardType: TextInputType.datetime,
-                    decoration: const InputDecoration(
-                      labelText: 'Date of birth',
-                      hintText: 'YYYY-MM-DD',
-                      helperText: 'Used to protect accounts under 18',
-                    ),
+                  DateOfBirthField(
+                    value: _dateOfBirth,
+                    onChanged: (value) => setState(() => _dateOfBirth = value),
+                    helperText: 'Helps us protect children on FamilyLine',
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton(
@@ -240,119 +286,209 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
-                        : const Text('Save Profile'),
+                        : const Text('Save changes'),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          SwitchListTile(
-            title: const Text('Notifications'),
-            subtitle: const Text('Call, doorbell, and moment alerts'),
-            value: _notifications,
-            onChanged: (v) => _setNotifications(v),
-          ),
+          const SizedBox(height: 28),
+          Text(groups.length > 1 ? 'Your families' : 'Your family', style: heading),
           const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.add),
-            title: const Text('Create Family Group'),
-            onTap: () => showCreateGroupSheet(context, ref),
-          ),
-          ListTile(
-            leading: const Icon(Icons.login),
-            title: const Text('Join a Group'),
-            onTap: () => showJoinGroupSheet(context, ref),
-          ),
-          ListTile(
-            leading: const Icon(Icons.link),
-            title: const Text('Connect Families'),
-            subtitle: const Text('Link your group with another family'),
-            onTap: () => showConnectFamiliesSheet(context, ref),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Photo Gallery'),
-            subtitle: const Text('Albums and shared memories'),
-            onTap: () => context.go('/gallery'),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Your Groups',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
+          if (groups.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('You’re not in a family yet. Join one with a code, or start your own.'),
+            ),
           for (final group in groups)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(group.name),
-                subtitle: Text(
-                  group.adminUid == profile?.uid ? 'Admin' : 'Member · ${group.inviteCode}',
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Invite',
-                      icon: const Icon(Icons.qr_code),
-                      onPressed: () => _showInviteSheet(group.inviteCode, group.name),
-                    ),
-                    if (group.adminUid == profile?.uid)
-                      IconButton(
-                        tooltip: 'Delete group',
-                        icon: const Icon(Icons.delete_outline, color: AppColors.danger),
-                        onPressed: () => _confirmDeleteGroup(group.id, group.name, group.inviteCode),
-                      ),
-                  ],
-                ),
-                onTap: () => ref.read(selectedGroupIdProvider.notifier).state = group.id,
-              ),
+            _FamilyCard(
+              name: group.name,
+              details: [
+                formatGroupRosterCount(group.memberUids),
+                if (group.adminUid == profile?.uid) 'You’re the admin',
+              ].join(' · '),
+              showing: groups.length > 1 ? group.id == selectedGroup?.id : null,
+              onShow: () => ref.read(selectedGroupIdProvider.notifier).state = group.id,
+              onInvite: () => _showInviteSheet(group.inviteCode, group.name),
+              onDelete: group.adminUid == profile?.uid
+                  ? () => _confirmDeleteGroup(group.id, group.name, group.inviteCode)
+                  : null,
             ),
-          if (selectedGroup != null) ...[
-            const SizedBox(height: 16),
-            Text(
-              'Relationship in ${selectedGroup.name}',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-            ),
+          if (selectedGroup != null && !isSelectedAdmin) ...[
             const SizedBox(height: 8),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: DropdownButtonFormField<Relationship>(
-                  initialValue: currentMember?.relationship ?? Relationship.sibling,
-                  decoration: const InputDecoration(border: InputBorder.none),
-                  items: relationshipOrder
-                      .where((r) => r != Relationship.admin)
-                      .map(
-                        (r) => DropdownMenuItem(
-                          value: r,
-                          child: Text(relationshipLabels[r]!),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (rel) async {
-                    if (rel == null || profile == null) return;
-                    await ref.read(firestoreServiceProvider).updateMemberRelationship(
-                          profile.uid,
-                          selectedGroup.id,
-                          rel,
-                        );
-                  },
-                ),
-              ),
+            DropdownButtonFormField<Relationship>(
+              key: ValueKey('${selectedGroup.id}-${currentMember?.relationship}'),
+              initialValue: currentMember?.relationship == Relationship.admin
+                  ? null
+                  : currentMember?.relationship,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: 'In ${selectedGroup.name}, I’m a…'),
+              items: [
+                for (final entry in relationshipChoiceLabels.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              onChanged: (rel) => _saveRelationship(selectedGroup.id, rel),
             ),
+            const SizedBox(height: 12),
           ],
-          const SizedBox(height: 24),
-          OutlinedButton(
-            onPressed: _logout,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.danger,
-              side: const BorderSide(color: AppColors.danger),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.group_add_outlined),
+                  title: const Text('Join a family'),
+                  subtitle: const Text('Use the code someone sent you'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showJoinGroupSheet(context, ref),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.add_home_outlined),
+                  title: const Text('Start a new family'),
+                  subtitle: const Text('Then invite everyone'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showCreateGroupSheet(context, ref),
+                ),
+                if (isSelectedAdmin) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.link),
+                    title: const Text('Link another family'),
+                    subtitle: const Text('For example your in-laws, so you can call each other'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showConnectFamiliesSheet(context, ref),
+                  ),
+                ],
+              ],
             ),
-            child: const Text('Log Out'),
+          ),
+          const SizedBox(height: 28),
+          Text('More', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Photo albums'),
+                  subtitle: const Text('Photos and videos your family shares'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go('/gallery'),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  secondary: const Icon(Icons.notifications_outlined),
+                  title: const Text('Alerts'),
+                  subtitle: const Text('Show calls and the doorbell on this phone'),
+                  value: _notifications,
+                  onChanged: _setNotifications,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
+          OutlinedButton.icon(
+            onPressed: _confirmLogout,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.dangerText,
+              side: const BorderSide(color: AppColors.dangerText),
+            ),
+            icon: const Icon(Icons.logout),
+            label: const Text('Sign out'),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _FamilyCard extends StatelessWidget {
+  const _FamilyCard({
+    required this.name,
+    required this.details,
+    required this.showing,
+    required this.onShow,
+    required this.onInvite,
+    required this.onDelete,
+  });
+
+  final String name;
+  final String details;
+
+  /// Whether this family is on the Home screen. Null when there is only one.
+  final bool? showing;
+  final VoidCallback onShow;
+  final VoidCallback onInvite;
+  final VoidCallback? onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+                      ),
+                      Text(details, style: const TextStyle(color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                if (onDelete != null)
+                  PopupMenuButton<void>(
+                    tooltip: 'More choices for $name',
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        onTap: onDelete,
+                        child: const Text(
+                          'Delete this family',
+                          style: TextStyle(color: AppColors.dangerText),
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  const SizedBox(height: 48),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FilledButton.tonalIcon(
+                  onPressed: onInvite,
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                  icon: const Icon(Icons.person_add, size: 20),
+                  label: const Text('Invite'),
+                ),
+                if (showing == true)
+                  const Text(
+                    'Showing on Home',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  )
+                else if (showing == false)
+                  TextButton(
+                    onPressed: onShow,
+                    style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+                    child: const Text('Show on Home'),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

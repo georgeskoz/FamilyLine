@@ -1,11 +1,14 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/friendly_errors.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/date_of_birth_field.dart';
+import '../../widgets/error_notice.dart';
+import '../../widgets/password_field.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
   const SignupScreen({super.key});
@@ -18,7 +21,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _dobController = TextEditingController();
+  String _dateOfBirth = '';
   bool _loading = false;
   String? _error;
 
@@ -27,11 +30,23 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
-    _dobController.dispose();
     super.dispose();
   }
 
+  String? _missingAnswer() {
+    if (_nameController.text.trim().isEmpty) return 'Please enter your name.';
+    if (_emailController.text.trim().isEmpty) return 'Please enter your email.';
+    if (_passwordController.text.isEmpty) return 'Please choose a password.';
+    if (_dateOfBirth.isEmpty) return 'Please choose your date of birth.';
+    return null;
+  }
+
   Future<void> _signUp() async {
+    final missing = _missingAnswer();
+    if (missing != null) {
+      setState(() => _error = missing);
+      return;
+    }
     setState(() {
       _loading = true;
       _error = null;
@@ -41,11 +56,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             email: _emailController.text,
             password: _passwordController.text,
             displayName: _nameController.text,
-            dateOfBirth: _dobController.text,
+            dateOfBirth: _dateOfBirth,
           );
       if (mounted) context.go('/');
-    } on FirebaseAuthException catch (e) {
-      setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -55,7 +70,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Join FamilyLine')),
+      appBar: AppBar(title: const Text('Create your account')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -63,38 +78,43 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Center(child: FamilyLineLogo(size: 48)),
-              const SizedBox(height: 32),
-              if (_error != null) ...[
-                Text(_error!, style: const TextStyle(color: AppColors.danger)),
-                const SizedBox(height: 12),
-              ],
+              const SizedBox(height: 24),
               TextField(
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Display name'),
+                autofillHints: const [AutofillHints.name],
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(
+                  labelText: 'Your name',
+                  helperText: 'The name your family knows you by',
+                ),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                autofillHints: const [AutofillHints.email],
+                textInputAction: TextInputAction.next,
                 decoration: const InputDecoration(labelText: 'Email'),
               ),
               const SizedBox(height: 12),
-              TextField(
+              PasswordField(
                 controller: _passwordController,
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Password'),
+                isNew: true,
+                helperText: 'Longer is safer. A few words together are easy to remember.',
               ),
               const SizedBox(height: 12),
-              TextField(
-                controller: _dobController,
-                keyboardType: TextInputType.datetime,
-                decoration: const InputDecoration(
-                  labelText: 'Date of birth',
-                  hintText: 'YYYY-MM-DD',
-                ),
+              DateOfBirthField(
+                value: _dateOfBirth,
+                onChanged: (value) => setState(() => _dateOfBirth = value),
+                helperText: 'Helps us protect children on FamilyLine',
               ),
               const SizedBox(height: 24),
+              if (_error != null) ...[
+                ErrorNotice(_error!),
+                const SizedBox(height: 16),
+              ],
               ElevatedButton(
                 onPressed: _loading ? null : _signUp,
                 child: _loading
@@ -103,7 +123,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
-                    : const Text('Create Account'),
+                    : const Text('Create account'),
               ),
               TextButton(
                 onPressed: () => context.pop(),

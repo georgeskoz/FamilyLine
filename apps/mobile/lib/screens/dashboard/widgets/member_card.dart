@@ -9,76 +9,102 @@ class MemberCard extends StatelessWidget {
   const MemberCard({
     super.key,
     required this.member,
-    required this.isSelf,
     required this.onVoiceCall,
     required this.onVideoCall,
-    this.onMessage,
+    required this.onMessage,
   });
 
   final FamilyMemberModel member;
-  final bool isSelf;
   final VoidCallback onVoiceCall;
   final VoidCallback onVideoCall;
-  final VoidCallback? onMessage;
+  final VoidCallback onMessage;
 
   @override
   Widget build(BuildContext context) {
     return Card(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+        child: Column(
           children: [
-            _Avatar(name: member.displayName, photoUrl: member.photoURL),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${member.displayName}${isSelf ? ' (You)' : ''}',
-                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+            Row(
+              children: [
+                _Avatar(name: member.displayName, photoUrl: member.photoURL),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    member.displayName,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      relationshipLabels[member.relationship] ?? 'Member',
-                      style: const TextStyle(fontSize: 12, color: AppColors.primary),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (!isSelf) ...[
-              if (onMessage != null)
-                IconButton(
-                  onPressed: onMessage,
-                  icon: const Icon(Icons.chat_bubble_outline, color: AppColors.primary),
-                  tooltip: 'Message',
-                  iconSize: 26,
-                  constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
                 ),
-              IconButton(
-                onPressed: onVoiceCall,
-                icon: const Icon(Icons.phone, color: AppColors.voiceCall),
-                tooltip: 'Voice call',
-                iconSize: 26,
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
-              ),
-              IconButton(
-                onPressed: onVideoCall,
-                icon: const Icon(Icons.videocam, color: AppColors.videoCall),
-                tooltip: 'Video call',
-                iconSize: 26,
-                constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
-              ),
-            ],
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                _ContactAction(
+                  icon: Icons.chat_bubble,
+                  label: 'Message',
+                  color: AppColors.primary,
+                  semanticsLabel: 'Message ${member.displayName}',
+                  onPressed: onMessage,
+                ),
+                _ContactAction(
+                  icon: Icons.phone,
+                  label: 'Call',
+                  color: AppColors.voiceCallText,
+                  semanticsLabel: 'Call ${member.displayName}',
+                  onPressed: onVoiceCall,
+                ),
+                _ContactAction(
+                  icon: Icons.videocam,
+                  label: 'Video',
+                  color: AppColors.videoCall,
+                  semanticsLabel: 'Video call ${member.displayName}',
+                  onPressed: onVideoCall,
+                ),
+              ],
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ContactAction extends StatelessWidget {
+  const _ContactAction({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.semanticsLabel,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final String semanticsLabel;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: TextButton.icon(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(
+          foregroundColor: color,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+        ),
+        icon: Icon(icon, size: 22),
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            semanticsLabel: semanticsLabel,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
         ),
       ),
     );

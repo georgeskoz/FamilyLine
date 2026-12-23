@@ -63,6 +63,16 @@ const relationshipLabels = {
   Relationship.inLaw: 'In-Laws',
 };
 
+/// One person's relationship, for "I am a…" choices.
+const relationshipChoiceLabels = {
+  Relationship.parent: 'Parent',
+  Relationship.sibling: 'Brother or sister',
+  Relationship.uncleAunt: 'Uncle or aunt',
+  Relationship.cousin: 'Cousin',
+  Relationship.nieceNephew: 'Niece or nephew',
+  Relationship.inLaw: 'In-law',
+};
+
 const relationshipOrder = [
   Relationship.admin,
   Relationship.parent,
@@ -73,7 +83,7 @@ const relationshipOrder = [
   Relationship.inLaw,
 ];
 
-const pendingAssignmentLabel = 'Pending Assignment';
+const pendingAssignmentLabel = 'New members';
 const defaultMinorAgeThreshold = 18;
 const _inviteCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -121,9 +131,8 @@ String formatDuration(int seconds) {
 }
 
 String formatGroupRosterCount(List<String> memberUids) {
-  if (memberUids.length <= 1) return '1 admin';
-  final others = memberUids.length - 1;
-  return '1 admin · $others ${others == 1 ? 'member' : 'members'}';
+  final count = memberUids.length;
+  return count <= 1 ? 'Just you so far' : '$count people';
 }
 
 String initialsFromName(String name) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/connect_request_model.dart';
 import '../../../providers/groups_provider.dart';
@@ -22,14 +23,14 @@ class ConnectRequestsInbox extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Connection Requests',
+              'A family wants to link with yours',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 4),
             const Text(
-              'Approve to share contacts and enable cross-family calls.',
+              'If you say yes, both families can see and call each other.',
             ),
             const SizedBox(height: 12),
             for (final request in requests) _RequestRow(request: request),
@@ -68,8 +69,8 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
         SnackBar(
           content: Text(
             action == ConnectRequestStatus.accepted
-                ? 'Connected with ${widget.request.fromGroupName}'
-                : 'Request rejected',
+                ? 'You’re now linked with ${widget.request.fromGroupName}'
+                : 'You said no to ${widget.request.fromGroupName}',
           ),
         ),
       );
@@ -77,7 +78,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(err.toString().replaceFirst('Exception: ', '')),
+          content: Text(friendlyError(err)),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -98,7 +99,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           Text(
-            'Requested by ${widget.request.requestedByName ?? 'Group admin'}',
+            'Asked by ${widget.request.requestedByName ?? 'their family admin'}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
@@ -107,7 +108,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
               Expanded(
                 child: ElevatedButton(
                   onPressed: _loading ? null : () => _respond(ConnectRequestStatus.accepted),
-                  child: const Text('Approve'),
+                  child: const Text('Yes, link us'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -115,7 +116,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
                 child: OutlinedButton(
                   onPressed: _loading ? null : () => _respond(ConnectRequestStatus.rejected),
                   style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                  child: const Text('Reject'),
+                  child: const Text('No thanks'),
                 ),
               ),
             ],

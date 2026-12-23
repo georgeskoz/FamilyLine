@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../../core/constants.dart';
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/doorbell_event_model.dart';
 import '../../../providers/doorbell_provider.dart';
@@ -38,13 +39,13 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Doorbell rung — the family has been notified.')),
+          const SnackBar(content: Text('Ding dong! We’re letting your family know.')),
         );
       }
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(friendlyError(err))),
         );
       }
     } finally {
@@ -64,76 +65,95 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Doorbell',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Let the family know you are at the door or need attention.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            if (myRing != null)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(Icons.notifications_active, color: AppColors.accent),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Waiting for family to answer…',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+            Row(
+              children: [
+                const Icon(Icons.doorbell, color: AppColors.accent, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Doorbell',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
                       ),
-                    ),
-                    TextButton(
-                      onPressed: () => _cancel(myRing.id),
-                      child: const Text('Cancel'),
-                    ),
-                  ],
+                      Text(
+                        myRing != null
+                            ? 'Waiting for someone to answer…'
+                            : 'Tell everyone you’re at the door',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ElevatedButton.icon(
-              onPressed: _ringing || myRing != null ? null : _ring,
-              icon: _ringing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Icon(Icons.doorbell),
-              label: Text(_ringing ? 'Ringing…' : 'Ring Doorbell'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.accent,
-                foregroundColor: AppColors.primary,
-                disabledBackgroundColor: AppColors.accent.withValues(alpha: 0.4),
-              ),
+                const SizedBox(width: 8),
+                if (myRing != null)
+                  OutlinedButton(
+                    onPressed: () => _cancel(myRing.id),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(72, 48)),
+                    child: const Text('Stop'),
+                  )
+                else
+                  ElevatedButton(
+                    onPressed: _ringing ? null : _ring,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accent,
+                      foregroundColor: AppColors.primary,
+                      minimumSize: const Size(72, 48),
+                    ),
+                    child: _ringing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Ring'),
+                  ),
+              ],
             ),
-            if (log.isNotEmpty) ...[
-              const SizedBox(height: 16),
+            if (log.isNotEmpty)
+              TextButton(
+                onPressed: () => _showRecent(context, log),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                child: const Text('See who rang recently'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showRecent(BuildContext context, List<DoorbellEventModel> log) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
               Text(
-                'Recent activity',
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                'Who rang recently',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               for (final event in log) _DoorbellLogTile(event: event),
             ],
-          ],
+          ),
         ),
       ),
     );
