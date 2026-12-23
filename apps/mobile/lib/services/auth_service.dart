@@ -27,13 +27,24 @@ class AuthService {
       email: email.trim(),
       password: password,
     );
-    final profile = await _firestore.getUser(cred.user!.uid);
-    if (profile == null) {
-      throw FirebaseAuthException(
-        code: 'profile-missing',
-        message: 'User profile not found.',
-      );
-    }
+    return _ensureProfile(cred.user!);
+  }
+
+  /// Without a profile the app cannot create or join a family, so everyone who
+  /// signs in gets one.
+  Future<UserModel> _ensureProfile(User user) async {
+    final existing = await _firestore.getUser(user.uid);
+    if (existing != null) return existing;
+    final profile = UserModel(
+      uid: user.uid,
+      displayName: user.displayName ?? 'Family Member',
+      phone: user.phoneNumber ?? '',
+      email: user.email ?? '',
+      photoURL: user.photoURL ?? '',
+      role: UserRole.member,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    await _firestore.createUser(profile);
     return profile;
   }
 
@@ -76,15 +87,16 @@ class AuthService {
     );
   }
 
-  Future<UserCredential> verifyPhoneOtp({
+  Future<UserModel> verifyPhoneOtp({
     required String verificationId,
     required String smsCode,
-  }) {
+  }) async {
     final credential = PhoneAuthProvider.credential(
       verificationId: verificationId,
       smsCode: smsCode,
     );
-    return _auth.signInWithCredential(credential);
+    final cred = await _auth.signInWithCredential(credential);
+    return _ensureProfile(cred.user!);
   }
 
   Future<UserModel> signInWithGoogle() async {
@@ -101,24 +113,15 @@ class AuthService {
       idToken: googleAuth.idToken,
     );
     final cred = await _auth.signInWithCredential(credential);
-    var profile = await _firestore.getUser(cred.user!.uid);
-    if (profile == null) {
-      profile = UserModel(
-        uid: cred.user!.uid,
-        displayName: cred.user!.displayName ?? 'Family Member',
-        phone: cred.user!.phoneNumber ?? '',
-        email: cred.user!.email ?? '',
-        photoURL: cred.user!.photoURL ?? '',
-        role: UserRole.member,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
-      );
-      await _firestore.createUser(profile);
-    }
-    return profile;
+    return _ensureProfile(cred.user!);
   }
 
   Future<void> signOut() async {
-    await GoogleSignIn().signOut();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {
+      // Only matters to people who used Google. It must not keep anyone signed in.
+    }
     await _auth.signOut();
   }
 }

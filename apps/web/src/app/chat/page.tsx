@@ -219,7 +219,7 @@ export default function ChatInboxPage() {
       if (!uid) return;
       await setDoc(
         doc(getDb(), 'conversations', conversationId),
-        { [`archivedBy.${uid}`]: value },
+        { archivedBy: { [uid]: value } },
         { merge: true }
       );
     },

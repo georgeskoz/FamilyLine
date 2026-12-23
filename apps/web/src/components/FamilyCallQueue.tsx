@@ -20,6 +20,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
+import { useCallOver } from '@/lib/useCallOver';
 
 const STATUS_LABELS: Record<CallQueueMemberStatus, string> = {
   waiting: 'Waiting',
@@ -114,6 +115,15 @@ export function FamilyCallQueue({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webrtc.callStatus, queue.currentCallId, queue.statuses, queue.currentMember, queue.isActive]);
+
+  useCallOver(queue.currentCallId, () => {
+    if (!queue.currentCallId || !queue.currentMember) return;
+    if (ignoreEndedCallId.current === queue.currentCallId) return;
+    const answered = queue.statuses[queue.currentMember.uid] === 'answered';
+    ignoreEndedCallId.current = queue.currentCallId;
+    webrtc.endCall();
+    void (answered ? queue.advanceAfterCallEnded() : queue.skipCurrent());
+  });
 
   useEffect(() => {
     if (!queue.currentCallId || !queue.currentMember) return;

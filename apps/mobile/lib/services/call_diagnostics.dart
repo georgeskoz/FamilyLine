@@ -179,11 +179,14 @@ CallUiState resolveCallUiState({
     );
   }
 
-  if (rtc == WebRtcCallStatus.active) {
+  final status = session?.status;
+
+  // The media link outlives the call by several seconds when the other person
+  // hangs up, so a finished call wins over a live connection.
+  if (rtc == WebRtcCallStatus.active && (status == null || !status.isOver)) {
     return const CallUiState(phase: CallPhase.connected, title: 'Connected');
   }
 
-  final status = session?.status;
   final answered = session?.answeredAt != null;
 
   if (ringTimedOut || status == CallSessionStatus.noAnswer) {

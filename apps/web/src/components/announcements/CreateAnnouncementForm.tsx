@@ -52,7 +52,8 @@ export function CreateAnnouncementForm({
   const [error, setError] = useState('');
 
   const buildEventDetails = (): AnnouncementEventDetails | undefined => {
-    const eventDateMs = eventDate ? new Date(eventDate).getTime() : undefined;
+    // Midday, so relatives in nearby time zones see the same date.
+    const eventDateMs = eventDate ? new Date(`${eventDate}T12:00`).getTime() : undefined;
     const details: AnnouncementEventDetails = {
       rsvpEnabled:
         rsvpEnabled &&
@@ -78,7 +79,11 @@ export function CreateAnnouncementForm({
       if (key === 'rsvpEnabled') return Boolean(value);
       return value !== undefined && value !== '';
     });
-    return hasContent ? details : undefined;
+    if (!hasContent) return undefined;
+    // Firestore refuses to save fields that are undefined.
+    return Object.fromEntries(
+      Object.entries(details).filter(([, value]) => value !== undefined)
+    ) as AnnouncementEventDetails;
   };
 
   const handleSubmit = async (e: FormEvent) => {
