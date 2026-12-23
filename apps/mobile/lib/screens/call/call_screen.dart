@@ -99,18 +99,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     );
   }
 
-  /// The other person hung up, declined or was skipped. Turn off this phone's
-  /// microphone and camera at once. After a real conversation there is nothing
-  /// left to read, so close the screen too.
-  void _onCallOver(CallSessionModel session) {
-    if (_leaving) return;
-    if (session.answeredAt != null) {
-      unawaited(_safeEndAndLeave());
-    } else {
-      unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
-    }
-  }
-
   /// Timers that guarantee the screen can never sit on a spinner forever.
   void _syncTimers() {
     final status = _session?.status;
@@ -148,6 +136,18 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (_rtc == WebRtcCallStatus.active) {
       _connectTimer?.cancel();
       _connectTimer = null;
+    }
+  }
+
+  /// The other person hung up, declined or was skipped. Turn off this phone's
+  /// microphone and camera at once. After a real conversation there is nothing
+  /// left to read, so close the screen too.
+  void _onCallOver(CallSessionModel session) {
+    if (_leaving) return;
+    if (session.answeredAt != null) {
+      unawaited(_safeEndAndLeave());
+    } else {
+      unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
     }
   }
 

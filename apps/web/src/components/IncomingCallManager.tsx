@@ -11,10 +11,10 @@ import {
   isFreshIncomingCall,
 } from '@familyline/shared';
 import { Phone, PhoneOff, Video } from 'lucide-react';
+import { useCallOver } from '@/lib/useCallOver';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
 import { CallOverlay } from '@/components/CallOverlay';
-import { useCallOver } from '@/lib/useCallOver';
 
 /**
  * Global listener for incoming 1:1 / sequential family call rings.
