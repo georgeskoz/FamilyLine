@@ -30,7 +30,8 @@ class ConnectRequestsInbox extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             const Text(
-              'If you say yes, both families can see and call each other.',
+              'FamilyLine support checks and approves links. Once approved, both families can '
+              'see and call each other. If you don’t want this, tap Decline.',
             ),
             const SizedBox(height: 12),
             for (final request in requests) _RequestRow(request: request),
@@ -53,7 +54,7 @@ class _RequestRow extends ConsumerStatefulWidget {
 class _RequestRowState extends ConsumerState<_RequestRow> {
   bool _loading = false;
 
-  Future<void> _respond(ConnectRequestStatus action) async {
+  Future<void> _decline() async {
     final reviewerUid = ref.read(authStateProvider).valueOrNull?.uid;
     if (reviewerUid == null) return;
 
@@ -61,17 +62,13 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
     try {
       await ref.read(firestoreServiceProvider).respondToConnectRequest(
             request: widget.request,
-            action: action,
+            action: ConnectRequestStatus.rejected,
             reviewerUid: reviewerUid,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            action == ConnectRequestStatus.accepted
-                ? 'You’re now linked with ${widget.request.fromGroupName}'
-                : 'You said no to ${widget.request.fromGroupName}',
-          ),
+          content: Text('You declined ${widget.request.fromGroupName}'),
         ),
       );
     } catch (err) {
@@ -103,23 +100,10 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _loading ? null : () => _respond(ConnectRequestStatus.accepted),
-                  child: const Text('Yes, link us'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _loading ? null : () => _respond(ConnectRequestStatus.rejected),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                  child: const Text('No thanks'),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: _loading ? null : _decline,
+            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Decline'),
           ),
         ],
       ),

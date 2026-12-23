@@ -73,8 +73,8 @@ export function ConnectFamiliesModal({
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <p className="text-sm text-navy/70">
-              Ask someone in the other family for their code and type it here. Their admin will need
-              to say yes.
+              Ask someone in the other family for their code and type it here. FamilyLine
+              support checks and approves each link.
             </p>
             <input
               type="text"
