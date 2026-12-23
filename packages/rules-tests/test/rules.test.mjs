@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -51,6 +52,8 @@ beforeEach(async () => {
       'users/kid': { role: 'member', dateOfBirth: yearsAgo(10), isMinor: true },
       'users/teen': { role: 'member', dateOfBirth: yearsAgo(15), isMinor: false },
       'users/grown': { role: 'member', dateOfBirth: yearsAgo(30), isMinor: true },
+      'users/typo': { role: 'member', dateOfBirth: '01/02/1980', isMinor: false },
+      'users/typokid': { role: 'member', dateOfBirth: '01/02/2015', isMinor: true },
       'users/bad': { role: 'member', status: 'suspended', suspended: true },
       'familyGroups/A': {
         name: 'A', adminUid: 'ann', memberUids: ['ann', 'bob', 'connie', 'bad'],
@@ -141,6 +144,14 @@ describe('child protection', () => {
     );
     await assertFails(updateDoc(at('teen', 'users/teen'), { dateOfBirth: '1980-01-01' }));
     await assertSucceeds(updateDoc(at('kid', 'users/kid'), { displayName: 'Kid', isMinor: true }));
+  });
+  test('an unreadable birth date can be corrected, but not to stop being a minor', async () => {
+    const correct = (uid, dateOfBirth) =>
+      updateDoc(at(uid, `users/${uid}`), { dateOfBirth, isMinor: false });
+    await assertFails(join('typo', 'ABC234'));
+    await assertSucceeds(correct('typo', yearsAgo(40)));
+    await assertSucceeds(join('typo', 'ABC234'));
+    await assertFails(correct('typokid', yearsAgo(40)));
   });
   test('the flag can be cleared once the recorded birth date allows it', async () => {
     await assertSucceeds(updateDoc(at('grown', 'users/grown'), { isMinor: false }));
@@ -360,6 +371,18 @@ describe('private chat', () => {
     await assertFails(messages('connie'));
     await assertFails(messages('eve'));
     await assertFails(messages('root'));
+  });
+  test('people can open their own inbox and nobody else’s', async () => {
+    const inbox = (uid, owner) =>
+      getDocs(
+        query(collection(db(uid), 'conversations'), where('participantUids', 'array-contains', owner))
+      );
+    const mine = await assertSucceeds(inbox('bob', 'bob'));
+    assert.equal(mine.size, 1);
+    await assertSucceeds(inbox('connie', 'connie'));
+    await assertFails(inbox('connie', 'bob'));
+    await assertFails(inbox('root', 'bob'));
+    await assertFails(getDocs(collection(db('bob'), 'conversations')));
   });
   test('members can start and continue a chat', async () => {
     const start = (uid, peer, id) =>

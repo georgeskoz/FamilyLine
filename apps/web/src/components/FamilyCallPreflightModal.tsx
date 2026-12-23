@@ -40,7 +40,7 @@ export function FamilyCallPreflightModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 p-4 sm:items-center">
       <div
         className="flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl bg-white shadow-xl"
         role="dialog"

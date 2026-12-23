@@ -95,11 +95,21 @@ service cloud.firestore {
         (hasDateOfBirth(profile) && bornTooRecently(profile.dateOfBirth));
     }
 
+    // The iPhone app used to accept any text as a date of birth. Such a date
+    // proves nothing and blocks joining a family, so its owner may correct it
+    // unless the profile is already marked as a minor.
+    function hasUnreadableDateOfBirth(profile) {
+      return hasDateOfBirth(profile) &&
+        profile.get('isMinor', false) != true &&
+        !profile.dateOfBirth.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
     // A child must not be able to edit their way out of being a minor. The
     // flag may be cleared only when the unchanged birth date says they are
     // now old enough.
     function keepsMinorProtection() {
       return !changedKeys().hasAny(['isMinor', 'dateOfBirth']) ||
+        hasUnreadableDateOfBirth(resource.data) ||
         !isMinorProfile(resource.data) ||
         (
           !changedKeys().hasAny(['dateOfBirth']) && (
@@ -460,7 +470,9 @@ service cloud.firestore {
         (!conversationExists(convId) && isSignedIn() &&
           convIdIncludesUid(convId, request.auth.uid));
 
-      allow list: if isConversationParticipant(resource.data);
+      // For a query, only the fields it filters on are known, so asking for
+      // keys() or a type here refuses everyone's inbox.
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participantUids;
 
       allow create: if isSignedIn()
         && request.resource.data.participantUids is list

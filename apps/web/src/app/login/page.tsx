@@ -84,7 +84,7 @@ export default function LoginPage() {
     try {
       const cred = await confirmation.confirm(otp);
       await ensureUserProfile(cred.user, {
-        displayName: displayName || 'New User',
+        ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
         phone,
         ...(dateOfBirth ? minorFieldsFromDateOfBirth(dateOfBirth) : {}),
       });
@@ -177,7 +177,7 @@ export default function LoginPage() {
             )}
             <div>
               <label className="mb-1 block text-sm font-medium text-navy/70">
-                Email or Phone Number
+                Email
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />

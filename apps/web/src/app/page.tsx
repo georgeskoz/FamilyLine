@@ -87,15 +87,23 @@ export default function DashboardPage() {
   );
   const { pending: pendingMinorJoins } = useMinorJoinRequests(firebaseUser?.uid);
 
+  // A group just created takes a moment to show up in the list. Keep it chosen.
+  const [createdGroupId, setCreatedGroupId] = useState('');
+
   useEffect(() => {
     if (groups.length === 0) {
-      setActiveGroupId('');
+      if (!createdGroupId) setActiveGroupId('');
+      return;
+    }
+    if (groups.some((g) => g.id === createdGroupId)) {
+      setCreatedGroupId('');
+    } else if (createdGroupId && activeGroupId === createdGroupId) {
       return;
     }
     if (!activeGroupId || !groups.some((g) => g.id === activeGroupId)) {
       setActiveGroupId(groups[0].id);
     }
-  }, [groups, activeGroupId]);
+  }, [groups, activeGroupId, createdGroupId]);
 
   const { startCall, endCall, switchCamera, localStream, remoteStream, callStatus } = useWebRTC({
     callId: activeCall?.callId ?? '',
@@ -252,6 +260,7 @@ export default function DashboardPage() {
       setNewGroupName('');
       setGroupActionError('');
       setShowCreateGroupModal(false);
+      setCreatedGroupId(groupRef.id);
       setActiveGroupId(groupRef.id);
       setShowInviteMemberModal(true);
     } catch (err) {

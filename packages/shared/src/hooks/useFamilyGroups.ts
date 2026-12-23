@@ -47,10 +47,19 @@ export function useFamilyGroups(userId: string | undefined, authReady = true) {
       where('memberUids', 'array-contains', userId)
     );
 
+    // A new group appears here before the server has saved it. Loading its
+    // members that early is refused, so wait for the server's confirmation.
+    const savedGroupIds = new Set<string>();
+
     const unsubscribe = onSnapshot(
       q,
+      { includeMetadataChanges: true },
       (snapshot) => {
+        snapshot.docs
+          .filter((docSnap) => !docSnap.metadata.hasPendingWrites)
+          .forEach((docSnap) => savedGroupIds.add(docSnap.id));
         const groupList = snapshot.docs
+          .filter((docSnap) => savedGroupIds.has(docSnap.id))
           .map((docSnap) => ({
             id: docSnap.id,
             ...docSnap.data(),
@@ -61,6 +70,8 @@ export function useFamilyGroups(userId: string | undefined, authReady = true) {
         setError(null);
         setLoading(false);
 
+        // Metadata-only snapshots change nothing that needs publishing.
+        if (snapshot.docChanges().length === 0) return;
         for (const group of activeGroups) {
           if (group.adminUid === userId) {
             void syncInviteCodeIndex(group).catch(() => undefined);

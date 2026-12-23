@@ -1,4 +1,4 @@
-import { doc, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, query, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { getDb } from './firebaseConfig';
 import { Relationship } from './types';
 
@@ -14,4 +14,17 @@ export async function assignMemberRelationship(
     relationship,
     relationshipPending: false,
   });
+}
+
+/** Relatives see the name and phone stored on each family roster, not the profile. */
+export async function updateNameOnFamilyRosters(
+  uid: string,
+  patch: { displayName?: string; phone?: string }
+): Promise<void> {
+  const memberships = await getDocs(
+    query(collection(getDb(), 'familyMembers'), where('uid', '==', uid))
+  );
+  const batch = writeBatch(getDb());
+  memberships.docs.forEach((member) => batch.update(member.ref, patch));
+  await batch.commit();
 }
