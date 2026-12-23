@@ -11,6 +11,7 @@ import {
   isFreshIncomingCall,
 } from '@familyline/shared';
 import { Phone, PhoneOff, Video } from 'lucide-react';
+import { useCallOver } from '@/lib/useCallOver';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
 import { CallOverlay } from '@/components/CallOverlay';
@@ -173,6 +174,11 @@ function ActiveIncomingCall({
     callType: session.type,
   });
   const startedRef = useRef(false);
+
+  useCallOver(session.id, () => {
+    webrtc.endCall();
+    onEnd();
+  });
 
   useEffect(() => {
     if (startedRef.current) return;

@@ -332,16 +332,13 @@ function ChatThreadInner() {
       batch.set(
         convRef,
         {
-          [`participantNames.${uid}`]: senderName,
-          [`participantNames.${peerUid}`]: peerName,
-          [`participantPhotos.${uid}`]: senderPhoto,
-          [`participantPhotos.${peerUid}`]: peerPhoto,
+          participantNames: { [uid]: senderName, [peerUid]: peerName },
+          participantPhotos: { [uid]: senderPhoto, [peerUid]: peerPhoto },
           lastMessageText: preview,
           lastSenderUid: uid,
           lastMessageAt: now,
-          [`unreadCounts.${peerUid}`]: increment(1),
-          [`unreadCounts.${uid}`]: 0,
-          [`archivedBy.${uid}`]: false,
+          unreadCounts: { [peerUid]: increment(1), [uid]: 0 },
+          archivedBy: { [uid]: false },
         },
         { merge: true }
       );

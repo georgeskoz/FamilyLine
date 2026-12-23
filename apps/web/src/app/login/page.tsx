@@ -89,7 +89,7 @@ export default function LoginPage() {
     try {
       const cred = await confirmation.confirm(otp);
       await ensureUserProfile(cred.user, {
-        displayName: displayName || 'New User',
+        ...(displayName.trim() ? { displayName: displayName.trim() } : {}),
         phone,
         ...(dateOfBirth ? minorFieldsFromDateOfBirth(dateOfBirth) : {}),
       });

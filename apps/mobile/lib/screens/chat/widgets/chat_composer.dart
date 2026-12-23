@@ -385,6 +385,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                     )
                   else if (!_recordedReady)
                     IconButton.filled(
+                      tooltip: 'Send',
                       onPressed: _sending ? null : _sendText,
                       style: IconButton.styleFrom(
                         backgroundColor: AppColors.primary,

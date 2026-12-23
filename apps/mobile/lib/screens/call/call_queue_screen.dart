@@ -35,7 +35,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
     _statusSub = ref.read(webRtcServiceProvider).status.listen((status) {
       unawaited(_ringback.setPlaying(status == WebRtcCallStatus.ringing));
       if (status == WebRtcCallStatus.active) {
-        _goToActiveCall();
+        unawaited(_goToActiveCall());
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -58,18 +58,23 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
     if (callId == null) return;
     _sessionSub = ref.read(firestoreServiceProvider).watchCallSession(callId).listen((session) {
       if (session?.status == CallSessionStatus.active) {
-        _goToActiveCall();
+        unawaited(_goToActiveCall());
+      } else if (session != null && session.status.isOver) {
+        unawaited(ref.read(callQueueProvider.notifier).onCallOver(callId));
       }
     });
   }
 
-  void _goToActiveCall() {
+  Future<void> _goToActiveCall() async {
     final callId = ref.read(callQueueProvider).currentCallId;
     if (callId == null || _openedCallScreenFor == callId) return;
     _openedCallScreenFor = callId;
     unawaited(_ringback.setPlaying(false));
     unawaited(ref.read(callQueueProvider.notifier).markAnswered());
-    if (mounted) context.push('/call/$callId?role=caller');
+    if (!mounted) return;
+    final notifier = ref.read(callQueueProvider.notifier);
+    await context.push('/call/$callId?role=caller');
+    notifier.finishAfterAnswer();
   }
 
   Future<void> _ensureWebRtcForCurrent() async {

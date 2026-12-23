@@ -54,7 +54,7 @@ export function JoinGroupModal({
   const normalized = code.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-navy/40 p-4 sm:items-center">
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 p-4 sm:items-center">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true">
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>

@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { getAuthInstance, getDb } from '../firebaseConfig';
-import { ensureUserProfile } from '../ensureUserProfile';
 import { User } from '../types';
 
 export function useAuth() {
@@ -27,13 +26,6 @@ export function useAuth() {
         setLoading(false);
         return;
       }
-
-      void ensureUserProfile(user, {
-        email: user.email ?? '',
-        displayName: user.displayName ?? undefined,
-      }).catch((err) => {
-        console.warn('[useAuth] ensureUserProfile failed:', err);
-      });
 
       unsubProfile = onSnapshot(
         doc(getDb(), 'users', user.uid),

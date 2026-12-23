@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/call_history.dart';
 import '../core/constants.dart';
 import '../models/call_session_model.dart';
 import '../models/connect_request_model.dart';
@@ -97,8 +98,19 @@ class FirestoreService {
     return _users.doc(user.uid).set(user.toFirestore());
   }
 
-  Future<void> updateUser(String uid, Map<String, dynamic> patch) {
-    return _users.doc(uid).update(patch);
+  /// Relatives see the name, phone and photo stored on each family roster, so
+  /// those changes are copied there too.
+  Future<void> updateUser(String uid, Map<String, dynamic> patch) async {
+    final shared = Map.of(patch)
+      ..removeWhere((key, _) => !const {'displayName', 'phone', 'photoURL'}.contains(key));
+    final batch = _db.batch()..update(_users.doc(uid), patch);
+    if (shared.isNotEmpty) {
+      final memberships = await _members.where('uid', isEqualTo: uid).get();
+      for (final member in memberships.docs) {
+        batch.update(member.reference, shared);
+      }
+    }
+    await batch.commit();
   }
 
   /// Saves a new profile photo on the profile and on every family roster, which
@@ -114,13 +126,22 @@ class FirestoreService {
   }
 
   Stream<List<FamilyGroupModel>> watchGroupsForUser(String uid) {
+    // A new group appears here before the server has saved it. Loading its
+    // members that early is refused, so wait for the server's confirmation.
+    final savedGroupIds = <String>{};
     return _groups
         .where('memberUids', arrayContains: uid)
-        .snapshots()
-        .map((snap) => snap.docs
-            .map((d) => FamilyGroupModel.fromFirestore(d.data(), d.id))
-            .where((g) => g.archived != true)
-            .toList());
+        .snapshots(includeMetadataChanges: true)
+        .map((snap) {
+      savedGroupIds.addAll(
+        snap.docs.where((d) => !d.metadata.hasPendingWrites).map((d) => d.id),
+      );
+      return snap.docs
+          .where((d) => savedGroupIds.contains(d.id))
+          .map((d) => FamilyGroupModel.fromFirestore(d.data(), d.id))
+          .where((g) => g.archived != true)
+          .toList();
+    });
   }
 
   Future<FamilyGroupModel?> getGroup(String groupId) async {
@@ -266,7 +287,16 @@ class FirestoreService {
 
   Future<bool> isGroupMember(String uid, String groupId) async {
     final snap = await _members.doc(familyMemberDocId(uid, groupId)).get();
-    return snap.exists;
+    if (snap.exists) return true;
+    // People from a connected family are only on the group's own list.
+    try {
+      final group = await getGroup(groupId);
+      return group?.memberUids.contains(uid) ?? false;
+    } on FirebaseException catch (e) {
+      // Outsiders may not open the group at all.
+      if (e.code == 'permission-denied') return false;
+      rethrow;
+    }
   }
 
   Future<int> getMinorAgeThreshold() async {
@@ -456,15 +486,22 @@ class FirestoreService {
     return _moments.doc(moment.id).set(moment.toFirestore());
   }
 
+  /// Calls this person received and calls they made, newest first.
   Stream<List<CallSessionModel>> watchCallHistory(String uid) {
-    return _calls
-        .where('receiverUids', arrayContains: uid)
-        .orderBy('startedAt', descending: true)
-        .limit(50)
-        .snapshots()
-        .map((snap) => snap.docs
+    Stream<List<CallSessionModel>> watch(Query<Map<String, dynamic>> query) =>
+        query.snapshots().map((snap) => snap.docs
             .map((d) => CallSessionModel.fromFirestore(d.data(), d.id))
             .toList());
+
+    return mergeCallHistory(
+      watch(_calls
+          .where('receiverUids', arrayContains: uid)
+          .orderBy('startedAt', descending: true)
+          .limit(50)),
+      // Unsorted on purpose: sorting here needs a new database index, and
+      // Recent would show nothing until that was deployed.
+      watch(_calls.where('callerUid', isEqualTo: uid)),
+    );
   }
 
   Stream<List<CallSessionModel>> watchIncomingCalls(String uid) {
@@ -752,16 +789,14 @@ class FirestoreService {
     batch.set(
       convRef,
       {
-        'participantNames.$senderUid': senderName,
-        'participantNames.$recipientUid': recipientName,
-        'participantPhotos.$senderUid': senderPhoto,
-        'participantPhotos.$recipientUid': recipientPhoto,
+        // set() does not treat dots as paths, so these have to be nested maps.
+        'participantNames': {senderUid: senderName, recipientUid: recipientName},
+        'participantPhotos': {senderUid: senderPhoto, recipientUid: recipientPhoto},
         'lastMessageText': preview,
         'lastSenderUid': senderUid,
         'lastMessageAt': now,
-        'unreadCounts.$recipientUid': FieldValue.increment(1),
-        'unreadCounts.$senderUid': 0,
-        'archivedBy.$senderUid': false,
+        'unreadCounts': {recipientUid: FieldValue.increment(1), senderUid: 0},
+        'archivedBy': {senderUid: false},
       },
       SetOptions(merge: true),
     );
@@ -773,10 +808,7 @@ class FirestoreService {
     required String uid,
     required bool archived,
   }) async {
-    await _conversations.doc(conversationId).set(
-      {'archivedBy.$uid': archived},
-      SetOptions(merge: true),
-    );
+    await _conversations.doc(conversationId).update({'archivedBy.$uid': archived});
   }
 
   Future<void> toggleMessageReaction({
