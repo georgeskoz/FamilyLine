@@ -26,6 +26,22 @@ export interface UseWebRTCReturn {
   error: string | null;
 }
 
+const CALL_FAILED_MESSAGE = 'We couldn’t connect this call. Please try again.';
+
+/** Why a call could not start, for the person making it. */
+function describeMediaError(err: unknown, callType: CallType): string {
+  console.error('[webrtc] call setup failed:', err);
+  const name = err instanceof Error ? err.name : '';
+  const devices = callType === 'video' ? 'microphone and camera' : 'microphone';
+  if (name === 'NotAllowedError') {
+    return `Your browser is blocking your ${devices}. Allow it for this website, then call again.`;
+  }
+  if (name === 'NotFoundError' || name === 'NotReadableError') {
+    return `We can’t use your ${devices}. Check that it’s connected and not in use, then call again.`;
+  }
+  return CALL_FAILED_MESSAGE;
+}
+
 type SimplePeerSignal = Parameters<Peer.Instance['signal']>[0];
 
 function applySignal(peer: Peer.Instance, raw: unknown): boolean {
@@ -134,12 +150,15 @@ export function useWebRTC({
         }
       });
 
+      let connected = false;
+
       peer.on('stream', (remote) => {
         setRemoteStream(remote);
         setCallStatus('active');
       });
 
       peer.on('connect', () => {
+        connected = true;
         setCallStatus('active');
       });
 
@@ -148,7 +167,9 @@ export function useWebRTC({
       });
 
       peer.on('error', (err) => {
-        setError(err.message);
+        console.error('[webrtc] connection failed:', err);
+        // The other person hanging up also arrives here as an error.
+        if (!connected) setError(CALL_FAILED_MESSAGE);
         setCallStatus('ended');
       });
 
@@ -209,11 +230,10 @@ export function useWebRTC({
         createdAt: Date.now(),
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to start call';
-      setError(message);
+      setError(describeMediaError(err, callType));
       setCallStatus('ended');
     }
-  }, [callId, callPath, createPeer, getMediaStream, queueOrApplySignal, uid]);
+  }, [callId, callPath, callType, createPeer, getMediaStream, queueOrApplySignal, uid]);
 
   const answerCall = useCallback(async () => {
     if (!callId) return;
@@ -255,11 +275,10 @@ export function useWebRTC({
         candidatesUnsub();
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to answer call';
-      setError(message);
+      setError(describeMediaError(err, callType));
       setCallStatus('ended');
     }
-  }, [callId, callPath, createPeer, getMediaStream, offerRef, queueOrApplySignal, uid]);
+  }, [callId, callPath, callType, createPeer, getMediaStream, offerRef, queueOrApplySignal, uid]);
 
   const endCall = useCallback(() => {
     setCallStatus('ended');

@@ -352,7 +352,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
           const SizedBox(height: 8),
           Text(
             pending == null
-                ? 'Type the 6-letter code someone in your family sent you.'
+                ? 'Type the code someone in your family sent you. It has 6 letters and numbers.'
                 : 'How are you related to ${pending.groupName}?',
           ),
           const SizedBox(height: 16),

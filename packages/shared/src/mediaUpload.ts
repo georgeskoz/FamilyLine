@@ -60,9 +60,7 @@ export function pickRecorderMimeType(kind: 'voice' | 'video'): string | undefine
 export function describeMediaFile(
   file: Pick<File, 'name' | 'type'>
 ): { kind: 'photo' | 'video'; contentType: string } | null {
-  const extension = file.name.includes('.')
-    ? file.name.split('.').pop()!.toLowerCase()
-    : '';
+  const extension = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
   const contentType = baseType(file.type) || TYPE_BY_EXTENSION[extension] || '';
   if (contentType === 'image/svg+xml') return null;
   if (contentType.startsWith('image/')) return { kind: 'photo', contentType };
@@ -86,7 +84,7 @@ export function describeUploadError(err: unknown): string {
     case 'retry-limit-exceeded':
       return 'The connection was lost during the upload. Check your internet and try again.';
     default:
-      return err instanceof Error && err.message ? err.message : 'Upload failed. Please try again.';
+      return 'We couldn’t send that. Please try again.';
   }
 }
 
@@ -105,8 +103,7 @@ export async function uploadMedia(
   }
   const contentType = baseType(mimeType);
   const extension =
-    EXTENSION_BY_TYPE[contentType] ??
-    (contentType.split('/')[1] ?? '').replace(/[^a-z0-9]/g, '');
+    EXTENSION_BY_TYPE[contentType] ?? (contentType.split('/')[1] ?? '').replace(/[^a-z0-9]/g, '');
   try {
     const storageRef = ref(getStorageInstance(), `${pathWithoutExtension}.${extension || 'bin'}`);
     await uploadBytesResumable(storageRef, data, { contentType });

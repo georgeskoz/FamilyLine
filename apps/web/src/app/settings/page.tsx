@@ -103,7 +103,7 @@ export default function SettingsPage() {
       await uploadProfilePhoto(firebaseUser, file);
       setSuccessToast('Profile photo updated');
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not upload photo.');
+      setSaveError(friendlyError(err, 'We couldn’t change your photo. Please try again.'));
     } finally {
       setUploadingPhoto(false);
     }
@@ -162,10 +162,18 @@ export default function SettingsPage() {
             </button>
             {photoMenu && (
               <div className="absolute left-1/2 top-full z-10 mt-2 w-44 -translate-x-1/2 rounded-xl bg-white p-1 text-left shadow-lg ring-1 ring-navy/10">
-                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5" onClick={() => openPhoto('user')}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5"
+                  onClick={() => openPhoto('user')}
+                >
                   <Camera className="h-4 w-4" /> Take photo
                 </button>
-                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5" onClick={() => openPhoto()}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5"
+                  onClick={() => openPhoto()}
+                >
                   <ImageIcon className="h-4 w-4" /> Photo library
                 </button>
               </div>
@@ -179,9 +187,7 @@ export default function SettingsPage() {
             />
           </div>
           <h2 className="text-xl font-bold text-navy">{userProfile?.displayName}</h2>
-          <p className="mt-1 text-sm text-navy/50">
-            {userProfile?.email}
-          </p>
+          <p className="mt-1 text-sm text-navy/50">{userProfile?.email}</p>
           <button
             type="button"
             onClick={() => setEditingProfile(!editingProfile)}
@@ -228,9 +234,7 @@ export default function SettingsPage() {
                 className="input-field"
               />
               {dateOfBirth && calcAge(dateOfBirth) !== null && (
-                <p className="mt-1 text-xs text-navy/50">
-                  Age {calcAge(dateOfBirth)}
-                </p>
+                <p className="mt-1 text-xs text-navy/50">Age {calcAge(dateOfBirth)}</p>
               )}
             </div>
             {saveError && (

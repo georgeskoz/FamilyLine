@@ -14,6 +14,7 @@ import { Phone, PhoneOff, Video } from 'lucide-react';
 import { useCallOver } from '@/lib/useCallOver';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
+import { CallControl } from '@/components/CallControl';
 import { CallOverlay } from '@/components/CallOverlay';
 import { playRingtone } from '@/lib/phoneTones';
 
@@ -123,7 +124,7 @@ function IncomingCallRingScreen({
     <div className="fixed inset-0 z-[110] flex flex-col bg-navy-dark text-white">
       {isFamily && (
         <div className="bg-accent/90 px-4 py-2 text-center text-sm font-medium">
-          Family Call — {session.callerName} is calling the family
+          {session.callerName} is calling the whole family
         </div>
       )}
       <div className="flex flex-1 flex-col items-center justify-center px-6">
@@ -136,23 +137,9 @@ function IncomingCallRingScreen({
           Incoming {session.type === 'video' ? 'video' : 'voice'} call…
         </p>
       </div>
-      <div className="flex items-center justify-center gap-10 pb-14">
-        <button
-          type="button"
-          onClick={onDecline}
-          className="flex h-16 w-16 items-center justify-center rounded-full bg-red-500"
-          aria-label="Decline"
-        >
-          <PhoneOff className="h-7 w-7" />
-        </button>
-        <button
-          type="button"
-          onClick={onAccept}
-          className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500"
-          aria-label="Answer"
-        >
-          <Phone className="h-7 w-7" />
-        </button>
+      <div className="flex items-start justify-center gap-12 pb-14">
+        <CallControl label="Decline" icon={PhoneOff} onClick={onDecline} tone="danger" />
+        <CallControl label="Answer" icon={Icon} onClick={onAccept} tone="answer" />
       </div>
     </div>
   );
@@ -176,6 +163,7 @@ function ActiveIncomingCall({
   const startedRef = useRef(false);
 
   useCallOver(session.id, () => {
+    if (webrtc.error) return;
     webrtc.endCall();
     onEnd();
   });
@@ -200,10 +188,11 @@ function ActiveIncomingCall({
   useEffect(() => {
     if (webrtc.callStatus === 'ended') {
       void endCallSession(session.id).catch(() => undefined);
-      onEnd();
+      // With an error, stay open so the person can read why.
+      if (!webrtc.error) onEnd();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webrtc.callStatus]);
+  }, [webrtc.callStatus, webrtc.error]);
 
   const handleEnd = () => {
     webrtc.endCall();
@@ -216,6 +205,7 @@ function ActiveIncomingCall({
       localStream={webrtc.localStream}
       remoteStream={webrtc.remoteStream}
       callStatus={webrtc.callStatus}
+      error={webrtc.error}
       callType={session.type}
       participantName={session.callerName}
       isCallee
@@ -223,7 +213,7 @@ function ActiveIncomingCall({
       onFlipCamera={() => void webrtc.switchCamera()}
       familyCallBanner={
         session.queueSessionId || session.sequentialFamilyCall
-          ? `Family Call — ${session.callerName} is calling the family`
+          ? `${session.callerName} is calling the whole family`
           : undefined
       }
     />

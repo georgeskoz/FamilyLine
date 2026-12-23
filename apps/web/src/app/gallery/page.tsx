@@ -7,6 +7,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { getDb, useFamilyGroups, useAlbums } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
+import { friendlyError } from '@/lib/friendlyError';
 import { useAuthContext } from '@/components/AuthProvider';
 
 export default function GalleryPage() {
@@ -18,6 +19,7 @@ export default function GalleryPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [albumName, setAlbumName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   useEffect(() => {
     if (groups.length > 0 && !activeGroupId) {
@@ -29,9 +31,10 @@ export default function GalleryPage() {
     e.preventDefault();
     if (!firebaseUser || !activeGroupId || !albumName.trim()) return;
     const trimmed = albumName.trim();
+    setCreateError('');
     const taken = albums.some((album) => album.name.trim().toLowerCase() === trimmed.toLowerCase());
     if (taken) {
-      window.alert(`An album named "${trimmed}" already exists in this family.`);
+      setCreateError(`You already have an album called “${trimmed}”. Please pick another name.`);
       return;
     }
 
@@ -49,6 +52,9 @@ export default function GalleryPage() {
       });
       setAlbumName('');
       setShowCreate(false);
+    } catch (err) {
+      console.error('[gallery] could not create album:', err);
+      setCreateError(friendlyError(err, 'We couldn’t make that album. Please try again.'));
     } finally {
       setCreating(false);
     }
@@ -97,6 +103,11 @@ export default function GalleryPage() {
               required
               autoFocus
             />
+            {createError && (
+              <p className="text-sm text-red-700" role="alert">
+                {createError}
+              </p>
+            )}
             <div className="flex gap-3">
               <button type="submit" className="btn-primary flex-1" disabled={creating}>
                 {creating ? 'Creating…' : 'Create'}
@@ -107,6 +118,7 @@ export default function GalleryPage() {
                 onClick={() => {
                   setShowCreate(false);
                   setAlbumName('');
+                  setCreateError('');
                 }}
               >
                 Cancel
@@ -126,7 +138,9 @@ export default function GalleryPage() {
         ) : albums.length === 0 ? (
           <div className="card py-10 text-center">
             <Images className="mx-auto mb-3 h-12 w-12 text-navy/20" />
-            <p className="mb-4 text-navy/60">No albums yet. Make one and share your first photos.</p>
+            <p className="mb-4 text-navy/60">
+              No albums yet. Make one and share your first photos.
+            </p>
             <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
               Make an album
             </button>

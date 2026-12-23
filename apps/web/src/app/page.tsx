@@ -79,8 +79,9 @@ export default function DashboardPage() {
     groupName: string;
     code: string;
   } | null>(null);
-  const [joinRelationship, setJoinRelationship] = useState<Relationship>('cousin');
+  const [joinRelationship, setJoinRelationship] = useState<Relationship | ''>('');
   const [successToast, setSuccessToast] = useState('');
+  const [notice, setNotice] = useState('');
   const activeGroup = groups.find((g) => g.id === activeGroupId);
   const isActiveGroupAdmin = activeGroup?.adminUid === firebaseUser?.uid;
   const { requests: incomingConnectRequests } = useIncomingConnectRequests(
@@ -106,7 +107,15 @@ export default function DashboardPage() {
     }
   }, [groups, activeGroupId, createdGroupId]);
 
-  const { startCall, endCall, switchCamera, localStream, remoteStream, callStatus } = useWebRTC({
+  const {
+    startCall,
+    endCall,
+    switchCamera,
+    localStream,
+    remoteStream,
+    callStatus,
+    error: callError,
+  } = useWebRTC({
     callId: activeCall?.callId ?? '',
     uid: firebaseUser?.uid ?? '',
     isInitiator: activeCall?.isInitiator ?? false,
@@ -138,6 +147,7 @@ export default function DashboardPage() {
       (snap) => {
         const status = snap.data()?.status;
         if (status === 'skipped' || status === 'ended' || status === 'no_answer') {
+          if (!snap.data()?.answeredAt) setNotice(`${activeCall.participantName} didn’t answer.`);
           endCall();
           setActiveCall(null);
         }
@@ -148,20 +158,27 @@ export default function DashboardPage() {
     );
 
     return unsubscribe;
-  }, [activeCall?.callId, activeCall?.isInitiator, endCall]);
+  }, [activeCall?.callId, activeCall?.isInitiator, activeCall?.participantName, endCall]);
 
   useEffect(() => {
     if (!activeCall?.isInitiator || !activeCall.callId) return;
     if (callStatus !== 'ringing') return;
 
     const timer = window.setTimeout(() => {
+      setNotice(`${activeCall.participantName} didn’t answer.`);
       void endCallSession(activeCall.callId, 'no_answer').catch(() => undefined);
       endCall();
       setActiveCall(null);
     }, CALL_RING_TIMEOUT_MS);
 
     return () => window.clearTimeout(timer);
-  }, [activeCall?.callId, activeCall?.isInitiator, callStatus, endCall]);
+  }, [
+    activeCall?.callId,
+    activeCall?.isInitiator,
+    activeCall?.participantName,
+    callStatus,
+    endCall,
+  ]);
 
   useEffect(() => {
     if (!activeCall?.isInitiator || !activeCall.callId) return;
@@ -176,20 +193,26 @@ export default function DashboardPage() {
   const startPrivateCall = async (member: FamilyMember, type: 'voice' | 'video') => {
     if (!firebaseUser || !activeGroupId) return;
     const callId = `call_${Date.now()}_${firebaseUser.uid}`;
-    await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
-    await setDoc(doc(getDb(), 'callSessions', callId), {
-      groupId: activeGroupId,
-      callerUid: firebaseUser.uid,
-      callerName: userProfile?.displayName ?? 'Unknown',
-      receiverUid: member.uid,
-      receiverName: member.displayName,
-      receiverUids: [member.uid],
-      type,
-      status: 'ringing',
-      startedAt: Date.now(),
-      answeredAt: null,
-      endedAt: null,
-    });
+    try {
+      await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
+      await setDoc(doc(getDb(), 'callSessions', callId), {
+        groupId: activeGroupId,
+        callerUid: firebaseUser.uid,
+        callerName: userProfile?.displayName ?? 'Unknown',
+        receiverUid: member.uid,
+        receiverName: member.displayName,
+        receiverUids: [member.uid],
+        type,
+        status: 'ringing',
+        startedAt: Date.now(),
+        answeredAt: null,
+        endedAt: null,
+      });
+    } catch (err) {
+      console.error('[home] could not start the call:', err);
+      setNotice(friendlyError(err, 'The call didn’t start. Please try again.'));
+      return;
+    }
     setActiveCall({
       callId,
       type,
@@ -203,7 +226,7 @@ export default function DashboardPage() {
     if (!firebaseUser || !activeGroupId) return;
     const receivers = members.filter((m) => m.uid !== firebaseUser.uid);
     if (receivers.length === 0) {
-      setSuccessToast('No other family members to call yet');
+      setNotice('There’s no one else to call yet.');
       return;
     }
     setShowFamilyCallPreflight(true);
@@ -214,7 +237,7 @@ export default function DashboardPage() {
 
     const name = newGroupName.trim();
     if (!name) {
-      setGroupActionError('Please enter a name for your family group.');
+      setGroupActionError('Please enter a name for your family.');
       return;
     }
 
@@ -266,9 +289,7 @@ export default function DashboardPage() {
       setShowInviteMemberModal(true);
     } catch (err) {
       console.error('Failed to create family group:', err);
-      setGroupActionError(
-        friendlyError(err, 'We couldn’t create your family. Please try again.')
-      );
+      setGroupActionError(friendlyError(err, 'We couldn’t create your family. Please try again.'));
     } finally {
       setCreatingGroup(false);
     }
@@ -277,7 +298,7 @@ export default function DashboardPage() {
   const resetJoinFlow = () => {
     setJoinStep('code');
     setPendingJoinGroup(null);
-    setJoinRelationship('cousin');
+    setJoinRelationship('');
     setJoinModalCode('');
     setGroupActionError('');
   };
@@ -335,9 +356,7 @@ export default function DashboardPage() {
       setShowJoinGroupModal(true);
     } catch (err) {
       console.error('Failed to validate invite code:', err);
-      setGroupActionError(
-        friendlyError(err, 'We couldn’t check that code. Please try again.')
-      );
+      setGroupActionError(friendlyError(err, 'We couldn’t check that code. Please try again.'));
     } finally {
       setJoiningGroup(false);
     }
@@ -345,8 +364,8 @@ export default function DashboardPage() {
 
   const joinFamilyGroup = async () => {
     if (!firebaseUser || !pendingJoinGroup) return;
-    if (joinRelationship === 'admin') {
-      setGroupActionError('Please choose your relationship to this family.');
+    if (!joinRelationship || joinRelationship === 'admin') {
+      setGroupActionError('Please choose how you’re related.');
       return;
     }
 
@@ -382,7 +401,7 @@ export default function DashboardPage() {
 
       if (isUserMinor(profileForMinorCheck, threshold)) {
         if (!userProfile?.dateOfBirth) {
-          setGroupActionError('Please add your date of birth in Settings before joining a group.');
+          setGroupActionError('Please add your date of birth in Settings before joining a family.');
           return;
         }
 
@@ -400,7 +419,7 @@ export default function DashboardPage() {
 
         setShowJoinGroupModal(false);
         resetJoinFlow();
-        setSuccessToast(`Request sent! An admin will review your request to join ${groupName}.`);
+        setSuccessToast(`We’ve asked the ${groupName} admin to let you in.`);
         return;
       }
 
@@ -417,7 +436,7 @@ export default function DashboardPage() {
       setActiveGroupId(groupId);
       setShowJoinGroupModal(false);
       resetJoinFlow();
-      setSuccessToast(`Joined ${groupName}`);
+      setSuccessToast(`Welcome to ${groupName}!`);
     } catch (err) {
       console.error('Failed to join family group:', err);
       setGroupActionError(
@@ -449,6 +468,7 @@ export default function DashboardPage() {
             localStream={localStream}
             remoteStream={remoteStream}
             callStatus={callStatus}
+            error={callError}
             callType={activeCall.type}
             participantName={activeCall.participantName}
             participantPhotoURL={activeCall.participantPhotoURL}
@@ -487,7 +507,9 @@ export default function DashboardPage() {
           <h1 className="text-2xl font-bold text-navy">
             Hello, {userProfile?.displayName?.split(' ')[0] ?? 'there'} 👋
           </h1>
-          <p className="text-navy/60">{groups.length > 0 ? 'Who would you like to talk to?' : 'Let’s find your family.'}</p>
+          <p className="text-navy/60">
+            {groups.length > 0 ? 'Who would you like to talk to?' : 'Let’s find your family.'}
+          </p>
         </div>
 
         <MinorJoinPendingBanner pending={pendingMinorJoins} />
@@ -495,9 +517,7 @@ export default function DashboardPage() {
         {groupsError && !groupsError.includes('permission') && (
           <div role="alert" className="mb-6 rounded-xl bg-red-50 px-4 py-3 text-red-700">
             <p className="font-semibold">We couldn’t load your family</p>
-            <p className="mt-1 text-sm">
-              Check your internet connection, then refresh this page.
-            </p>
+            <p className="mt-1 text-sm">Check your internet connection, then refresh this page.</p>
           </div>
         )}
 
@@ -699,6 +719,13 @@ export default function DashboardPage() {
           />
         )}
 
+        <Toast
+          message={notice}
+          open={Boolean(notice)}
+          onClose={() => setNotice('')}
+          durationMs={6000}
+          tone="info"
+        />
         <Toast
           message={successToast}
           open={Boolean(successToast)}

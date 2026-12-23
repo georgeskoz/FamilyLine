@@ -5,7 +5,6 @@ import {
   CallType,
   CallQueueMemberStatus,
   FamilyMember,
-  RELATIONSHIP_LABELS,
   useCallQueue,
   useWebRTC,
 } from '@familyline/shared';
@@ -16,16 +15,16 @@ import {
   PhoneOff,
   SkipForward,
   SwitchCamera,
-  Timer,
   XCircle,
 } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
+import { CallControl } from '@/components/CallControl';
 import { useCallOver } from '@/lib/useCallOver';
 
 const STATUS_LABELS: Record<CallQueueMemberStatus, string> = {
   waiting: 'Waiting',
-  calling: 'Calling...',
-  answered: 'Connected',
+  calling: 'Ringing…',
+  answered: 'Answered',
   skipped: 'Skipped',
   no_answer: 'No answer',
 };
@@ -111,7 +110,7 @@ export function FamilyCallQueue({
     const status = queue.statuses[queue.currentMember.uid];
     if (status === 'answered' && queue.isActive) {
       ignoreEndedCallId.current = queue.currentCallId;
-      void queue.advanceAfterCallEnded();
+      void queue.endEntireQueue();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webrtc.callStatus, queue.currentCallId, queue.statuses, queue.currentMember, queue.isActive]);
@@ -122,12 +121,12 @@ export function FamilyCallQueue({
     const answered = queue.statuses[queue.currentMember.uid] === 'answered';
     ignoreEndedCallId.current = queue.currentCallId;
     webrtc.endCall();
-    void (answered ? queue.advanceAfterCallEnded() : queue.skipCurrent());
+    void (answered ? queue.endEntireQueue() : queue.skipCurrent());
   });
 
   useEffect(() => {
     if (!queue.currentCallId || !queue.currentMember) return;
-    if (queue.ringSecondsLeft > 0) return;
+    if (queue.ringSecondsLeft > 0 || webrtc.error) return;
     if (queue.statuses[queue.currentMember.uid] !== 'calling') return;
     if (handledTimeoutCallId.current === queue.currentCallId) return;
 
@@ -154,10 +153,10 @@ export function FamilyCallQueue({
   const currentStatus = current ? queue.statuses[current.uid] : null;
   const progressLabel =
     queue.members.length === 0
-      ? 'Preparing...'
+      ? 'Getting ready…'
       : queue.isComplete
-        ? `${queue.members.length} of ${queue.members.length} members`
-        : `${Math.min(queue.currentIndex + 1, queue.members.length)} of ${queue.members.length} members`;
+        ? ''
+        : `Person ${Math.min(queue.currentIndex + 1, queue.members.length)} of ${queue.members.length}`;
 
   const handleSkip = async () => {
     if (busy || !queue.currentCallId) return;
@@ -171,28 +170,8 @@ export function FamilyCallQueue({
     }
   };
 
-  const handleEndCurrent = async () => {
-    if (busy || !queue.currentCallId || !current) return;
-    setBusy(true);
-    try {
-      if (currentStatus === 'answered') {
-        // Natural hang-up path advances via the ended effect
-        webrtc.endCall();
-        return;
-      }
-      ignoreEndedCallId.current = queue.currentCallId;
-      webrtc.endCall();
-      await queue.skipCurrent();
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const handleEndQueue = async () => {
     if (busy) return;
-    if (!window.confirm('End the entire family call queue? Remaining members will be skipped.')) {
-      return;
-    }
     setBusy(true);
     try {
       if (queue.currentCallId) {
@@ -220,9 +199,13 @@ export function FamilyCallQueue({
       <div className="fixed inset-0 z-[100] flex flex-col bg-navy-dark text-white">
         <div className="flex flex-1 flex-col items-center justify-center px-6 py-10">
           <CheckCircle2 className="mb-4 h-14 w-14 text-emerald-400" />
-          <h2 className="text-2xl font-bold">Family Call Complete</h2>
+          <h2 className="text-2xl font-bold">Finished calling</h2>
           <p className="mt-2 text-white/60">
-            {answered.length} answered · {missed.length} skipped / no answer
+            {answered.length === 0
+              ? 'No one answered this time. You can send a message instead.'
+              : answered.length === 1
+                ? '1 person answered'
+                : `${answered.length} people answered`}
           </p>
 
           <div className="mt-8 w-full max-w-md space-y-4">
@@ -247,7 +230,7 @@ export function FamilyCallQueue({
             {missed.length > 0 && (
               <div>
                 <p className="mb-2 text-sm font-semibold uppercase tracking-wide text-white/40">
-                  Skipped / No answer
+                  Not reached
                 </p>
                 <ul className="space-y-2">
                   {missed.map((m) => (
@@ -268,7 +251,11 @@ export function FamilyCallQueue({
           </div>
         </div>
         <div className="px-6 pb-10">
-          <button type="button" onClick={handleCloseSummary} className="btn-primary w-full">
+          <button
+            type="button"
+            onClick={handleCloseSummary}
+            className="min-h-touch w-full rounded-full bg-white font-semibold text-navy hover:bg-white/90"
+          >
             Done
           </button>
         </div>
@@ -280,7 +267,7 @@ export function FamilyCallQueue({
     <div className="fixed inset-0 z-[100] flex flex-col bg-navy-dark text-white">
       <header className="border-b border-white/10 px-4 py-4 text-center">
         <p className="text-xs font-semibold uppercase tracking-wide text-white/50">
-          Family Call in Progress
+          Calling your family
         </p>
         <p className="mt-1 text-lg font-semibold">{progressLabel}</p>
       </header>
@@ -303,25 +290,16 @@ export function FamilyCallQueue({
             />
           )}
 
-          <h2 className="text-2xl font-bold">{current?.displayName ?? 'Connecting...'}</h2>
-          {current && (
-            <p className="mt-1 text-sm text-white/50">
-              {current.relationshipPending
-                ? 'Pending relationship'
-                : RELATIONSHIP_LABELS[current.relationship]}
-            </p>
-          )}
+          <h2 className="text-2xl font-bold">{current?.displayName ?? 'Getting ready…'}</h2>
 
           <p className="mt-4 text-base font-medium text-accent">
-            {currentStatus ? STATUS_LABELS[currentStatus] : 'Preparing...'}
+            {webrtc.error ??
+              (currentStatus === 'answered'
+                ? 'Connected'
+                : currentStatus
+                  ? STATUS_LABELS[currentStatus]
+                  : 'Getting ready…')}
           </p>
-
-          {currentStatus === 'calling' && (
-            <div className="mt-3 flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm text-white/80">
-              <Timer className="h-4 w-4" />
-              {queue.ringSecondsLeft}s
-            </div>
-          )}
 
           {callType === 'video' && webrtc.localStream && (
             <video
@@ -333,31 +311,20 @@ export function FamilyCallQueue({
             />
           )}
 
-          <div className="mt-6 flex items-center justify-center gap-3">
-            {callType === 'video' && (
-              <button
-                type="button"
-                onClick={() => void webrtc.switchCamera()}
-                className="flex min-h-touch items-center gap-2 rounded-full bg-white/15 px-5 py-3 font-semibold"
-              >
-                <SwitchCamera className="h-5 w-5" />
-                Flip
-              </button>
-            )}
+          {callType === 'video' && (
             <button
               type="button"
-              onClick={handleEndCurrent}
-              disabled={busy || !current}
-              className="flex min-h-touch items-center gap-2 rounded-full bg-red-500 px-6 py-3 font-semibold hover:bg-red-600 disabled:opacity-50"
+              onClick={() => void webrtc.switchCamera()}
+              className="mt-4 flex min-h-touch items-center gap-2 rounded-full bg-white/15 px-5 py-3 font-semibold"
             >
-              <PhoneOff className="h-5 w-5" />
-              End Current Call
+              <SwitchCamera className="h-5 w-5" />
+              Flip
             </button>
-          </div>
+          )}
         </div>
 
         <div className="mx-auto mt-8 w-full max-w-md">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-white/40">Queue</p>
+          <p className="mb-3 text-sm font-semibold text-white/60">Who we’re calling</p>
           <ul className="space-y-2">
             {queue.members.map((member, index) => {
               const status = queue.statuses[member.uid] ?? 'waiting';
@@ -382,24 +349,22 @@ export function FamilyCallQueue({
         </div>
       </div>
 
-      <div className="flex gap-3 border-t border-white/10 px-4 py-4">
-        <button
-          type="button"
-          onClick={handleSkip}
-          disabled={busy || !current || currentStatus === 'answered'}
-          className="btn-secondary flex flex-1 items-center justify-center gap-2 border-white/20 bg-white/10 text-white disabled:opacity-40"
-        >
-          <SkipForward className="h-5 w-5" />
-          Skip Current
-        </button>
-        <button
-          type="button"
-          onClick={handleEndQueue}
+      <div className="flex items-start justify-center gap-12 border-t border-white/10 px-4 py-4">
+        {currentStatus !== 'answered' && !webrtc.error && (
+          <CallControl
+            label="Next person"
+            icon={SkipForward}
+            onClick={() => void handleSkip()}
+            disabled={busy || !current}
+          />
+        )}
+        <CallControl
+          label={currentStatus === 'answered' ? 'Hang up' : 'Stop calling'}
+          icon={PhoneOff}
+          onClick={() => void handleEndQueue()}
+          tone="danger"
           disabled={busy}
-          className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-red-500/90 px-4 py-3 font-semibold text-white hover:bg-red-500 disabled:opacity-40"
-        >
-          End Entire Queue
-        </button>
+        />
       </div>
     </div>
   );

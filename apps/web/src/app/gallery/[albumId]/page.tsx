@@ -4,24 +4,12 @@ import { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, Camera, Image as ImageIcon, Video } from 'lucide-react';
-import {
-  collection,
-  addDoc,
-  doc,
-  getDoc,
-  updateDoc,
-  increment,
-} from 'firebase/firestore';
-import {
-  getDb,
-  describeMediaFile,
-  uploadMedia,
-  useAlbumMedia,
-  Album,
-} from '@familyline/shared';
+import { collection, addDoc, doc, getDoc, updateDoc, increment } from 'firebase/firestore';
+import { getDb, describeMediaFile, uploadMedia, useAlbumMedia, Album } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
+import { friendlyError } from '@/lib/friendlyError';
 
 export default function AlbumPage() {
   const params = useParams();
@@ -31,16 +19,33 @@ export default function AlbumPage() {
   const [album, setAlbum] = useState<Album | null>(null);
   const [albumLoading, setAlbumLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [picked, setPicked] = useState<{
+    file: File;
+    previewUrl: string;
+    kind: 'photo' | 'video';
+    contentType: string;
+  } | null>(null);
   const [caption, setCaption] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const openPicker = (accept: string, capture?: 'user') => {
-    const input = fileInputRef.current;
-    if (!input) return;
-    input.accept = accept;
-    if (capture) input.setAttribute('capture', capture);
-    else input.removeAttribute('capture');
-    input.click();
+  const chooseFile = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const chosen = event.target.files?.[0];
+    event.target.value = '';
+    if (!chosen) return;
+    const media = describeMediaFile(chosen);
+    if (!media) {
+      setUploadError('Please choose a photo or a video.');
+      return;
+    }
+    setUploadError('');
+    setPicked({ file: chosen, previewUrl: URL.createObjectURL(chosen), ...media });
+  };
+
+  const clearPicked = () => {
+    if (picked) URL.revokeObjectURL(picked.previewUrl);
+    setPicked(null);
+    setCaption('');
   };
 
   useEffect(() => {
@@ -63,22 +68,15 @@ export default function AlbumPage() {
     });
   }, [albumId]);
 
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !firebaseUser || !album) return;
-
-    const picked = describeMediaFile(file);
-    if (!picked) {
-      alert('Please choose a photo or video.');
-      return;
-    }
+  const handleUpload = async () => {
+    if (!picked || !firebaseUser || !album) return;
+    setUploadError('');
     const isPhoto = picked.kind === 'photo';
     setUploading(true);
     try {
       const url = await uploadMedia(
         `gallery/${album.groupId}/${albumId}/${crypto.randomUUID()}`,
-        file,
+        picked.file,
         picked.contentType
       );
 
@@ -102,7 +100,7 @@ export default function AlbumPage() {
       }
       await updateDoc(albumRef, updates);
 
-      setCaption('');
+      clearPicked();
       setAlbum((prev) =>
         prev
           ? {
@@ -113,7 +111,8 @@ export default function AlbumPage() {
           : prev
       );
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Upload failed');
+      console.error('[album] upload failed:', err);
+      setUploadError(friendlyError(err, 'We couldn’t add that. Please try again.'));
     } finally {
       setUploading(false);
     }
@@ -123,9 +122,12 @@ export default function AlbumPage() {
     <AuthGuard>
       <AppShell>
         <div className="mb-6">
-          <Link href="/gallery" className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-navy/70">
+          <Link
+            href="/gallery"
+            className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-navy/70"
+          >
             <ArrowLeft className="h-4 w-4" />
-            All Albums
+            Photo albums
           </Link>
           {albumLoading ? (
             <div className="h-8 w-48 animate-pulse rounded bg-navy/10" />
@@ -134,60 +136,75 @@ export default function AlbumPage() {
           )}
         </div>
 
-        <div className="card mb-6 space-y-4">
-          <input
-            type="text"
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            placeholder="Caption for next upload (optional)"
-            className="input-field"
-          />
+        <div className="mb-6 space-y-3">
           <input
             ref={fileInputRef}
             type="file"
             accept="image/*,video/*"
             className="hidden"
-            onChange={handleUpload}
+            onChange={chooseFile}
           />
-          <div className="grid grid-cols-2 gap-3">
+          {picked ? (
+            <div className="card space-y-4">
+              {picked.kind === 'video' ? (
+                <video
+                  src={picked.previewUrl}
+                  controls
+                  playsInline
+                  className="max-h-64 w-full rounded-xl bg-black"
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={picked.previewUrl}
+                  alt="The photo you chose"
+                  className="max-h-64 w-full rounded-xl object-contain"
+                />
+              )}
+              <input
+                type="text"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                aria-label="Say something about it"
+                placeholder="Say something about it (optional)"
+                className="input-field"
+                disabled={uploading}
+              />
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={clearPicked}
+                  disabled={uploading}
+                  className="btn-secondary flex-1"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleUpload()}
+                  disabled={uploading}
+                  className="btn-primary flex-1"
+                >
+                  {uploading ? 'Adding…' : 'Add to album'}
+                </button>
+              </div>
+            </div>
+          ) : (
             <button
               type="button"
-              disabled={uploading || !album}
-              onClick={() => openPicker('image/*', 'user')}
-              className="btn-primary flex items-center justify-center gap-2 px-3 py-3 text-sm"
+              disabled={!album}
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-primary w-full"
             >
-              <Camera className="h-4 w-4" />
-              Take photo
+              <Camera className="h-5 w-5" />
+              Add a photo or video
             </button>
-            <button
-              type="button"
-              disabled={uploading || !album}
-              onClick={() => openPicker('image/*')}
-              className="btn-secondary flex items-center justify-center gap-2 px-3 py-3 text-sm"
-            >
-              <ImageIcon className="h-4 w-4" />
-              Photo library
-            </button>
-            <button
-              type="button"
-              disabled={uploading || !album}
-              onClick={() => openPicker('video/*', 'user')}
-              className="btn-primary flex items-center justify-center gap-2 px-3 py-3 text-sm"
-            >
-              <Video className="h-4 w-4" />
-              Record video
-            </button>
-            <button
-              type="button"
-              disabled={uploading || !album}
-              onClick={() => openPicker('video/*')}
-              className="btn-secondary flex items-center justify-center gap-2 px-3 py-3 text-sm"
-            >
-              <Video className="h-4 w-4" />
-              Video library
-            </button>
-          </div>
-          {uploading && <p className="text-sm text-navy/60">Uploading...</p>}
+          )}
+          {uploadError && (
+            <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+              {uploadError}
+            </p>
+          )}
         </div>
 
         {loading ? (
@@ -199,7 +216,7 @@ export default function AlbumPage() {
         ) : media.length === 0 ? (
           <div className="card py-10 text-center">
             <ImageIcon className="mx-auto mb-3 h-12 w-12 text-navy/20" />
-            <p className="text-navy/60">This album is empty. Upload your first photo or video.</p>
+            <p className="text-navy/60">This album is empty. Add the first photo or video.</p>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3">
@@ -217,7 +234,11 @@ export default function AlbumPage() {
                     </>
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.thumbnailUrl || item.url} alt="" className="h-full w-full object-cover" />
+                    <img
+                      src={item.thumbnailUrl || item.url}
+                      alt=""
+                      className="h-full w-full object-cover"
+                    />
                   )}
                 </div>
                 {item.caption && (

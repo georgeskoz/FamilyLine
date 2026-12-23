@@ -1,29 +1,15 @@
 'use client';
 
-import {
-  ASSIGNABLE_RELATIONSHIPS,
-  Relationship,
-} from '@familyline/shared';
+import { ASSIGNABLE_RELATIONSHIPS, Relationship } from '@familyline/shared';
 import { X } from 'lucide-react';
-
-const JOIN_RELATIONSHIP_LABELS: Record<
-  Exclude<Relationship, 'admin'>,
-  string
-> = {
-  parent: 'Parent',
-  sibling: 'Sibling',
-  uncle_aunt: 'Uncle/Aunt',
-  cousin: 'Cousin',
-  niece_nephew: 'Niece/Nephew',
-  in_law: 'In-law',
-};
+import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
 
 interface JoinGroupModalProps {
   open: boolean;
   step: 'code' | 'relationship';
   code: string;
   groupName: string;
-  relationship: Relationship;
+  relationship: Relationship | '';
   loading: boolean;
   error: string;
   onCodeChange: (value: string) => void;
@@ -51,20 +37,27 @@ export function JoinGroupModal({
 }: JoinGroupModalProps) {
   if (!open) return null;
 
-  const normalized = code.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6);
+  const normalized = code
+    .replace(/[^A-Z0-9]/gi, '')
+    .toUpperCase()
+    .slice(0, 6);
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-navy/40 p-4 sm:items-center">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" role="dialog" aria-modal="true">
+      <div
+        className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
+        role="dialog"
+        aria-modal="true"
+      >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-navy">
-              {step === 'code' ? 'Join a Group' : 'Your Relationship'}
+              {step === 'code' ? 'Join your family' : 'Almost done'}
             </h2>
             <p className="text-sm text-navy/60">
               {step === 'code'
-                ? 'Enter the 6-character invite code from your family admin.'
-                : `What is your relationship to ${groupName || 'this family'}?`}
+                ? 'Type the code someone in your family sent you. It has 6 letters and numbers.'
+                : `How are you related to ${groupName || 'this family'}?`}
             </p>
           </div>
           <button
@@ -89,11 +82,17 @@ export function JoinGroupModal({
               type="text"
               inputMode="text"
               autoComplete="off"
+              aria-label="Family code"
               placeholder="ABC123"
               maxLength={6}
               value={normalized}
               onChange={(e) =>
-                onCodeChange(e.target.value.replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 6))
+                onCodeChange(
+                  e.target.value
+                    .replace(/[^A-Z0-9]/gi, '')
+                    .toUpperCase()
+                    .slice(0, 6)
+                )
               }
               className="input-field text-center text-2xl tracking-[0.35em] uppercase"
               autoFocus
@@ -101,7 +100,10 @@ export function JoinGroupModal({
               aria-describedby={error ? 'join-group-error' : undefined}
             />
             {error && (
-              <div id="join-group-error" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+              <div
+                id="join-group-error"
+                className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+              >
                 {error}
               </div>
             )}
@@ -110,7 +112,7 @@ export function JoinGroupModal({
               disabled={loading || normalized.length !== 6}
               className="btn-primary w-full"
             >
-              {loading ? 'Checking...' : 'Continue'}
+              {loading ? 'Checking…' : 'Next'}
             </button>
           </form>
         ) : (
@@ -122,16 +124,20 @@ export function JoinGroupModal({
             className="space-y-4"
           >
             <label className="block">
-              <span className="mb-1 block text-sm font-medium text-navy/70">Relationship</span>
+              <span className="mb-1 block text-sm font-medium text-navy/70">I’m a…</span>
               <select
-                value={relationship === 'admin' ? 'cousin' : relationship}
+                value={relationship}
                 onChange={(e) => onRelationshipChange(e.target.value as Relationship)}
                 className="input-field"
                 autoFocus
+                required
               >
+                <option value="" disabled>
+                  Choose one
+                </option>
                 {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
                   <option key={rel} value={rel}>
-                    {JOIN_RELATIONSHIP_LABELS[rel as Exclude<Relationship, 'admin'>]}
+                    {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
                   </option>
                 ))}
               </select>
@@ -140,7 +146,7 @@ export function JoinGroupModal({
               <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>
             )}
             <button type="submit" disabled={loading} className="btn-primary w-full">
-              {loading ? 'Joining...' : 'Join Group'}
+              {loading ? 'Joining…' : 'Join family'}
             </button>
             <button
               type="button"

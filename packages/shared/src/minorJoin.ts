@@ -73,7 +73,7 @@ export async function submitMinorJoinRequest(params: {
     )
   );
   if (!existing.empty) {
-    throw new Error('You already have a pending request for this group.');
+    throw new Error('You’ve already asked to join this family. The family admin will answer soon.');
   }
 
   const docRef = await addDoc(collection(getDb(), 'minorJoinRequests'), {
@@ -91,10 +91,7 @@ export async function submitMinorJoinRequest(params: {
 }
 
 export async function approveMinorJoinRequest(
-  request: Pick<
-    MinorJoinRequest,
-    'id' | 'userUid' | 'userName' | 'groupId' | 'relationship'
-  >,
+  request: Pick<MinorJoinRequest, 'id' | 'userUid' | 'userName' | 'groupId' | 'relationship'>,
   reviewedByUid: string,
   notes = ''
 ): Promise<void> {

@@ -32,7 +32,7 @@ function chatHref(member: FamilyMember, groupId?: string): string {
   return `/chat/${member.uid}?${params.toString()}`;
 }
 
-function PersonCard({
+export function PersonCard({
   member,
   groupId,
   onCall,
@@ -107,9 +107,7 @@ export function ContactList({
   const pendingMembers = others.filter((m) => m.relationshipPending);
   const grouped = RELATIONSHIP_ORDER.reduce(
     (acc, rel) => {
-      const relMembers = others.filter((m) =>
-        getMemberRelationshipSection(m, rel, groupAdminUid)
-      );
+      const relMembers = others.filter((m) => getMemberRelationshipSection(m, rel, groupAdminUid));
       if (relMembers.length > 0) {
         acc[rel] = relMembers;
       }

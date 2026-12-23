@@ -1,17 +1,11 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
-import { Mic, Square, Camera, Plus } from 'lucide-react';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  onSnapshot,
-  addDoc,
-} from 'firebase/firestore';
+import { useState, useEffect, useRef, type ChangeEvent } from 'react';
+import { Camera, Image as ImageIcon, Mic, Video } from 'lucide-react';
+import { collection, query, where, orderBy, onSnapshot, addDoc } from 'firebase/firestore';
 import {
   getDb,
+  describeMediaFile,
   pickRecorderMimeType,
   uploadMedia,
   Moment,
@@ -22,6 +16,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
+import { friendlyError } from '@/lib/friendlyError';
 import { AnnouncementsSection } from '@/components/announcements/AnnouncementsSection';
 
 export default function MomentsPage() {
@@ -35,13 +30,16 @@ export default function MomentsPage() {
   const [recordType, setRecordType] = useState<'voice' | 'video'>('voice');
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'voice' | 'video'>('all');
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'all' | Moment['type']>('all');
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const recordStartedAtRef = useRef(0);
+  const discardRef = useRef(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (groups.length > 0 && !activeGroupId) {
@@ -91,6 +89,8 @@ export default function MomentsPage() {
   }, [recording, recordType]);
 
   const startRecording = async (type: 'voice' | 'video') => {
+    setError('');
+    discardRef.current = false;
     try {
       setRecordType(type);
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -121,7 +121,11 @@ export default function MomentsPage() {
         });
       }, 1000);
     } catch {
-      alert('Could not access microphone or camera. Please check permissions.');
+      setError(
+        type === 'video'
+          ? 'We can’t use your camera and microphone. Allow them for this website, then try again.'
+          : 'We can’t use your microphone. Allow it for this website, then try again.'
+      );
     }
   };
 
@@ -137,8 +141,13 @@ export default function MomentsPage() {
     setRecording(false);
   };
 
+  const cancelRecording = () => {
+    discardRef.current = true;
+    stopRecording();
+  };
+
   const handleRecordingComplete = async (type: 'voice' | 'video', recorderType: string) => {
-    if (!firebaseUser || !activeGroupId || chunksRef.current.length === 0) return;
+    if (discardRef.current || chunksRef.current.length === 0) return;
 
     const duration = Math.min(
       MAX_MOMENT_DURATION_SECONDS,
@@ -147,24 +156,43 @@ export default function MomentsPage() {
     const mimeType = recorderType || (type === 'video' ? 'video/webm' : 'audio/webm');
     const blob = new Blob(chunksRef.current, { type: mimeType });
 
+    await share(type, blob, mimeType, duration);
+  };
+
+  const handlePhoto = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const picked = describeMediaFile(file);
+    if (picked?.kind !== 'photo') {
+      setError('Please choose a photo.');
+      return;
+    }
+    void share('photo', file, picked.contentType, 0);
+  };
+
+  const share = async (type: Moment['type'], data: Blob, mimeType: string, duration: number) => {
+    if (!firebaseUser || !activeGroupId) return;
     setSaving(true);
+    setError('');
     try {
       const url = await uploadMedia(
         `moments/${activeGroupId}/${firebaseUser.uid}/${crypto.randomUUID()}`,
-        blob,
+        data,
         mimeType
       );
       await addDoc(collection(getDb(), 'moments'), {
         groupId: activeGroupId,
         senderUid: firebaseUser.uid,
-        senderName: userProfile?.displayName ?? 'You',
+        senderName: userProfile?.displayName ?? 'Family member',
         type,
         url,
         duration,
         createdAt: Date.now(),
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Could not share this moment.');
+      console.error('[moments] share failed:', err);
+      setError(friendlyError(err, 'We couldn’t share that. Please try again.'));
     } finally {
       setSaving(false);
       setRecordSeconds(0);
@@ -179,35 +207,11 @@ export default function MomentsPage() {
   return (
     <AuthGuard>
       <AppShell hideHeader>
-        <div className="mb-6 flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-navy/50">Our Moments</p>
-            <h1 className="text-2xl font-bold text-navy">Digital Hearth</h1>
-          </div>
-          {saving && <p className="text-sm text-navy/60">Sharing...</p>}
-          {!recording && !saving && (
-            <div className="flex shrink-0 gap-2">
-              <button
-                type="button"
-                onClick={() => startRecording('voice')}
-                className="btn-secondary px-3 py-2 text-sm"
-              >
-                <Mic className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => startRecording('video')}
-                className="btn-navy gap-2 px-4 py-2 text-sm"
-              >
-                <Plus className="h-4 w-4" />
-                Add New
-              </button>
-            </div>
-          )}
-        </div>
+        <h1 className="mb-4 text-2xl font-bold text-navy">Moments</h1>
 
         {groups.length > 1 && (
           <select
+            aria-label="Which family"
             value={activeGroupId}
             onChange={(e) => setActiveGroupId(e.target.value)}
             className="input-field mb-4"
@@ -229,28 +233,54 @@ export default function MomentsPage() {
           />
         )}
 
-        <div className="mb-6 flex gap-2 overflow-x-auto pb-1">
-          {(
-            [
-              ['all', 'All Memories'],
-              ['video', 'Video Moments'],
-              ['voice', 'Voice Notes'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
-                filter === key
-                  ? 'bg-brand text-white'
-                  : 'bg-white text-navy/60 ring-1 ring-navy/10'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <h2 className="mb-3 text-lg font-extrabold text-navy">Photos, videos and voice notes</h2>
+
+        {!activeGroupId && !loading && (
+          <p className="card mb-6 text-center text-navy/70">
+            Join or start a family on the Home page, then share moments with them here.
+          </p>
+        )}
+
+        {activeGroupId && !recording && (
+          <div className="mb-6 grid grid-cols-3 gap-2">
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={handlePhoto}
+            />
+            {(
+              [
+                ['Add a photo', ImageIcon, () => photoInputRef.current?.click()],
+                ['Record a video', Video, () => void startRecording('video')],
+                ['Record your voice', Mic, () => void startRecording('voice')],
+              ] as const
+            ).map(([label, Icon, onClick]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={onClick}
+                disabled={saving}
+                className="flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-xl border border-navy/10 bg-white p-2 text-sm font-semibold text-navy hover:bg-warm-cream disabled:opacity-50"
+              >
+                <Icon className="h-6 w-6 text-brand" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {saving && (
+          <p className="mb-4 text-center text-navy/70" role="status">
+            Sharing with your family…
+          </p>
+        )}
+        {error && (
+          <p className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+            {error}
+          </p>
+        )}
 
         {recording && (
           <div className="card mb-6 space-y-4 text-center">
@@ -265,14 +295,45 @@ export default function MomentsPage() {
             )}
             <div className="flex items-center justify-center gap-2">
               <span className="h-3 w-3 animate-pulse rounded-full bg-red-500" />
-              <span className="text-lg font-mono font-semibold text-navy">
-                {recordSeconds}s / {MAX_MOMENT_DURATION_SECONDS}s
+              <span className="text-lg font-semibold text-navy">
+                Recording · {MAX_MOMENT_DURATION_SECONDS - recordSeconds} seconds left
               </span>
             </div>
-            <button type="button" onClick={stopRecording} className="btn-navy mx-auto flex items-center gap-2">
-              <Square className="h-5 w-5" />
-              Stop Recording
-            </button>
+            <div className="flex justify-center gap-3">
+              <button type="button" onClick={cancelRecording} className="btn-secondary">
+                Cancel
+              </button>
+              <button type="button" onClick={stopRecording} className="btn-primary">
+                Stop and share
+              </button>
+            </div>
+          </div>
+        )}
+
+        {moments.length > 3 && (
+          <div className="mb-6 flex gap-2 overflow-x-auto pb-1">
+            {(
+              [
+                ['all', 'All'],
+                ['photo', 'Photos'],
+                ['video', 'Videos'],
+                ['voice', 'Voice notes'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFilter(key)}
+                aria-pressed={filter === key}
+                className={`min-h-touch shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
+                  filter === key
+                    ? 'bg-brand text-white'
+                    : 'bg-white text-navy/60 ring-1 ring-navy/10'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         )}
 
@@ -281,28 +342,26 @@ export default function MomentsPage() {
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-brand" />
           </div>
         ) : filteredMoments.length === 0 ? (
-          <div className="card py-10 text-center">
-            <Camera className="mx-auto mb-3 h-12 w-12 text-navy/20" />
-            <p className="text-navy/60">No moments yet. Be the first to share!</p>
-          </div>
+          activeGroupId && (
+            <div className="card py-10 text-center">
+              <Camera className="mx-auto mb-3 h-12 w-12 text-navy/20" />
+              <p className="text-navy/70">Nothing here yet. Add the first photo.</p>
+            </div>
+          )
         ) : (
           <div className="space-y-4">
-            {filteredMoments.map((moment, index) => (
+            {filteredMoments.map((moment) => (
               <div
                 key={moment.id}
-                className={`overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-navy/10 ${
-                  index === 0 && moment.type === 'video' ? '' : ''
-                }`}
+                className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-navy/10"
               >
                 {moment.type === 'video' ? (
-                  <div className="relative">
+                  <div>
                     <video src={moment.url} controls className="aspect-video w-full object-cover" />
-                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-4">
-                      <p className="font-semibold text-white">
-                        {moment.senderName}&apos;s moment
-                      </p>
-                      <p className="text-xs text-white/70">
-                        Shared · {formatRelativeTime(moment.createdAt)}
+                    <div className="p-4">
+                      <p className="font-semibold text-navy">{moment.senderName}</p>
+                      <p className="text-sm text-navy/60">
+                        Video · {formatRelativeTime(moment.createdAt)}
                       </p>
                     </div>
                   </div>

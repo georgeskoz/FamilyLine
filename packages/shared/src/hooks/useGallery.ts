@@ -1,13 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-  collection,
-  query,
-  where,
-  orderBy,
-  onSnapshot,
-} from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 import { getDb } from '../firebaseConfig';
 import { Album, Media } from '../types';
 
@@ -70,7 +64,8 @@ export function useAlbums(groupId: string | undefined) {
         setError(null);
       },
       (err) => {
-        setError(err.message);
+        console.error('[gallery] listener failed:', err);
+        setError('We couldn’t load these photos. Please try again in a moment.');
         setLoading(false);
       }
     );
@@ -108,7 +103,8 @@ export function useAlbumMedia(albumId: string | undefined) {
         setError(null);
       },
       (err) => {
-        setError(err.message);
+        console.error('[gallery] listener failed:', err);
+        setError('We couldn’t load these photos. Please try again in a moment.');
         setLoading(false);
       }
     );
