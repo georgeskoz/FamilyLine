@@ -12,6 +12,12 @@ final groupMembersProvider = StreamProvider<List<FamilyMemberModel>>((ref) {
   return ref.watch(firestoreServiceProvider).watchMembers(group.id);
 });
 
+/// The people in any one family, whether or not it is showing on Home.
+final familyPeopleProvider =
+    StreamProvider.autoDispose.family<List<FamilyMemberModel>, String>((ref, groupId) {
+  return ref.watch(firestoreServiceProvider).watchMembers(groupId);
+});
+
 typedef GroupedMembers = Map<String, List<FamilyMemberModel>>;
 
 final groupedMembersProvider = Provider<GroupedMembers>((ref) {

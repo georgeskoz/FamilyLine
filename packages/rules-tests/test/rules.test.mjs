@@ -259,6 +259,68 @@ describe('family groups', () => {
       setDoc(at('bob', 'inviteCodeIndex/ABC234'), { groupId: 'A', groupName: 'A', adminUid: 'bob' })
     );
   });
+  // The writes the iPhone app makes, each as one all-or-nothing change.
+  const write = (uid, ...steps) => {
+    const f = db(uid);
+    const batch = writeBatch(f);
+    for (const [op, path, data] of steps) {
+      if (op === 'delete') batch.delete(doc(f, path));
+      else batch[op](doc(f, path), data);
+    }
+    return batch.commit();
+  };
+  const handOver = ['update', 'familyMembers/bob__A', {
+    role: 'admin', relationship: 'admin', relationshipPending: false,
+  }];
+  const newCode = (group, code = 'NEW234') => [
+    'set', `inviteCodeIndex/${code}`, { groupId: group, groupName: group, adminUid: 'ann' },
+  ];
+  const removeBob = [
+    ['update', 'familyGroups/A', { memberUids: arrayRemove('bob'), inviteCode: 'NEW234' }],
+    ['delete', 'familyMembers/bob__A'],
+    ['delete', 'inviteCodeIndex/ABC234'],
+    newCode('A'),
+  ];
+
+  test('an admin can hand over and leave in one step', async () => {
+    const leave = ['update', 'familyGroups/A', { adminUid: 'bob', memberUids: arrayRemove('ann') }];
+    await assertFails(write('ann',
+      ['update', 'familyGroups/A', { memberUids: arrayRemove('ann') }],
+      ['delete', 'familyMembers/ann__A']));
+    await assertFails(write('ann',
+      ['update', 'familyGroups/A', { adminUid: 'eve', memberUids: arrayRemove('ann') }]));
+    await assertSucceeds(write('ann', leave, handOver, ['delete', 'familyMembers/ann__A']));
+    await assertFails(getDoc(at('ann', 'familyGroups/A')));
+    await assertSucceeds(updateDoc(at('bob', 'familyGroups/A'), { name: 'Bob runs it' }));
+  });
+  test('the last person can close the family, and its code stops working', async () => {
+    await assertSucceeds(write('cat',
+      ['update', 'familyGroups/B', { archived: true }], ['delete', 'inviteCodeIndex/XYZ234']));
+    await assertFails(write('eve',
+      ['update', 'familyGroups/B', { memberUids: arrayUnion('eve') }],
+      ['set', 'familyMembers/eve__B', {
+        uid: 'eve', groupId: 'B', role: 'member', relationship: 'cousin', inviteCode: 'XYZ234',
+      }]));
+  });
+  test('an admin can remove someone, who cannot come back with the old code', async () => {
+    await assertFails(write('bob',
+      ['update', 'familyGroups/A', { memberUids: arrayRemove('connie') }]));
+    await assertFails(write('cat', ...removeBob));
+    await assertSucceeds(write('ann', ...removeBob));
+    await assertFails(getDoc(at('bob', 'familyGroups/A')));
+    await assertFails(getDoc(at('bob', 'moments/m')));
+    await assertFails(join('bob', 'ABC234'));
+    await assertSucceeds(join('bob', 'NEW234'));
+  });
+  test('a new code must be saved with its lookup entry and only by the admin', async () => {
+    const change = (code) => ['update', 'familyGroups/A', { inviteCode: code }];
+    await assertFails(write('ann', change('NEW234')));
+    await assertFails(write('ann', change('XYZ234')));
+    await assertFails(write('ann', change('new'), newCode('A', 'new')));
+    await assertFails(write('bob', change('NEW234'), newCode('A')));
+    await assertSucceeds(write('ann', change('NEW234'), newCode('A')));
+  });
+
   test('anyone can found and delete their own group', async () => {
     const f = db('eve');
     const batch = writeBatch(f);
