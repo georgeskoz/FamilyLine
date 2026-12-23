@@ -55,5 +55,12 @@ export {
 export { syncInviteCodeIndex, normalizeInviteCode } from './inviteCodeIndex';
 export { assignMemberRelationship } from './familyMembers';
 export { uploadProfilePhoto } from './profilePhoto';
+export {
+  uploadMedia,
+  describeMediaFile,
+  describeUploadError,
+  pickRecorderMimeType,
+  MAX_MEDIA_BYTES,
+} from './mediaUpload';
 export { leaveFamilyGroup, transferGroupAdmin } from './familyGroupActions';
 export { ensureUserProfile } from './ensureUserProfile';

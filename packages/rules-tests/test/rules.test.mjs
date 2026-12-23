@@ -434,6 +434,12 @@ describe('files', () => {
     await assertFails(read('connie', 'chats/ann__bob/voice/1.m4a'));
     await assertFails(put('eve', 'chats/ann__bob/media/1.jpg'));
   });
+  test('website recordings are accepted in every format browsers produce', async () => {
+    await assertSucceeds(put('bob', 'moments/A/bob/1.webm', 'video/webm'));
+    await assertSucceeds(put('bob', 'moments/A/bob/2.mp4', 'video/mp4'));
+    await assertSucceeds(put('ann', 'chats/ann__bob/voice/2.webm', 'audio/webm'));
+    await assertSucceeds(put('ann', 'chats/ann__bob/voice/3.m4a', 'audio/mp4'));
+  });
   test('profile photos can be changed only by their owner', async () => {
     await assertSucceeds(put('ann', 'users/ann/avatar.jpg'));
     await assertSucceeds(put('ann', 'users/ann/avatar.jpg'));
