@@ -11,7 +11,6 @@ import '../../../providers/call_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../providers/members_provider.dart';
 import '../../../services/auth_service.dart';
-import '../../../services/call_diagnostics.dart';
 import '../../../services/call_permissions.dart';
 import 'connect_requests_inbox.dart';
 import 'doorbell_button.dart';
@@ -182,19 +181,7 @@ class ContactList extends ConsumerWidget {
       // ignore: avoid_print
       print('Stack: $stack');
       if (context.mounted) {
-        showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('The call didn’t start'),
-            content: Text(describeCallError(e)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        showCallErrorDialog(context, e);
       }
     }
   }

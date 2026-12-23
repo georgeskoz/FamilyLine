@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
-import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/incoming_call_ringer.dart';
@@ -55,7 +54,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           .watchCallSession(widget.callId)
           .first;
       if (session == null || session.status != CallSessionStatus.ringing) {
-        throw StateError('This call has already ended.');
+        throw Exception('This call has already ended.');
       }
       final granted = await requestCallMediaPermissions(
         video: session.type == CallType.video,
@@ -96,19 +95,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       // ignore: avoid_print
       print('Stack: $stack');
       if (mounted) {
-        showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Call Error'),
-            content: Text(describeCallError(e)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        showCallErrorDialog(context, e);
       }
     }
   }
@@ -146,7 +133,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       builder: (context, snap) {
         final call = snap.data;
         _leaveIfCallGone(call);
-        final name = call?.callerName ?? 'Unknown';
+        final name = call?.callerName ?? 'Family member';
 
         return PopScope(
           canPop: false,
@@ -170,7 +157,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Text(
-                        'Family Call',
+                        'Calling the whole family',
                         style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),

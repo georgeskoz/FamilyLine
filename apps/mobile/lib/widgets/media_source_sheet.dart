@@ -7,10 +7,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
 
+import '../core/friendly_errors.dart';
+
 /// Why a photo or video could not be picked, worded for the person using the app.
-class MediaPickException implements Exception {
+class MediaPickException implements FriendlyException {
   const MediaPickException(this.message);
 
+  @override
   final String message;
 
   @override
@@ -82,24 +85,23 @@ class MediaSourceSheet extends StatelessWidget {
         children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take photo'),
-            subtitle: const Text('Selfie or rear camera'),
+            title: const Text('Take a photo'),
             onTap: () => onSelected(MediaChoice.takePhoto),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Photo library'),
+            title: const Text('Choose a photo'),
             onTap: () => onSelected(MediaChoice.photoLibrary),
           ),
           if (videos) ...[
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Record video'),
+              title: const Text('Record a video'),
               onTap: () => onSelected(MediaChoice.recordVideo),
             ),
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Video library'),
+              title: const Text('Choose a video'),
               onTap: () => onSelected(MediaChoice.videoLibrary),
             ),
           ],
@@ -214,11 +216,11 @@ Future<bool?> confirmCapturedPhoto(BuildContext context, Uint8List bytes) {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Retake'),
+            child: const Text('Take again'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
+            child: const Text('Use photo'),
           ),
         ],
       );

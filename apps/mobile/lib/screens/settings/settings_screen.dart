@@ -73,7 +73,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not change your photo. $err')),
+          SnackBar(content: Text(friendlyError(err, fallback: 'We couldn’t change your photo. Please try again.'))),
         );
       }
     } finally {

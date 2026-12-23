@@ -85,13 +85,12 @@ class StorageService {
         bytes = await file.readAsBytes();
       } on FileSystemException {
         throw const StorageUploadException(
-          'Upload failed: the selected file is no longer available on this '
-          'device. Please pick it again.',
+          'That photo is no longer on this phone. Please pick it again.',
         );
       }
       if (bytes.isEmpty) {
         throw const StorageUploadException(
-          'Upload failed: the selected file is empty. Please pick it again.',
+          'That file is empty. Please pick it again.',
         );
       }
       await _guard(ref, () => ref.putData(bytes, meta));
@@ -103,9 +102,10 @@ class StorageService {
     try {
       final snapshot = await start();
       if (snapshot.state != TaskState.success) {
-        throw StorageUploadException(
-          'Upload failed: Firebase Storage reported "${snapshot.state.name}" '
-          'for ${ref.fullPath}.',
+        // ignore: avoid_print
+        print('[Storage] upload of ${ref.fullPath} ended as ${snapshot.state.name}');
+        throw const StorageUploadException(
+          'We couldn’t send that. Please try again.',
           stage: StorageStage.upload,
         );
       }
@@ -127,12 +127,12 @@ class StorageService {
     Reference ref,
     StorageStage stage,
   ) {
+    // ignore: avoid_print
+    print('[Storage] ${stage.name} failed for ${ref.bucket}/${ref.fullPath}: $e');
     return StorageUploadException(
       storageErrorMessage(
         code: e.code,
         stage: stage,
-        bucket: ref.bucket,
-        detail: e.message,
       ),
       code: e.code,
       stage: stage,

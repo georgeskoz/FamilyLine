@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants.dart';
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/moment_model.dart';
 import '../../providers/groups_provider.dart';
@@ -42,7 +42,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('$e')),
+            SnackBar(content: Text(friendlyError(e))),
           );
         }
         return;
@@ -78,7 +78,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not save this moment. $e')),
+          SnackBar(content: Text(friendlyError(e, fallback: 'We couldn’t share that. Please try again.'))),
         );
       }
     } finally {
@@ -130,32 +130,31 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Digital Hearth'),
-        actions: [
-          IconButton(
-            tooltip: 'New announcement',
-            onPressed: group == null
-                ? null
-                : () => context.push('/moments/new-announcement'),
-            icon: const Icon(Icons.campaign_outlined),
-          ),
-        ],
+        title: const Text('Moments'),
       ),
-      floatingActionButton: _uploading
-          ? const FloatingActionButton(
-              onPressed: null,
-              child: SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-              ),
-            )
-          : FloatingActionButton(
-              onPressed: () => _showUploadOptions(context),
-              child: const Icon(Icons.add_a_photo),
+      floatingActionButton: group == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _uploading ? null : () => _showUploadOptions(context),
+              icon: _uploading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.add_a_photo),
+              label: Text(_uploading ? 'Sharing…' : 'Share'),
             ),
       body: group == null
-          ? const Center(child: Text('Select a family group first.'))
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Join or start a family on the Home screen, then share moments with them here.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            )
           : StreamBuilder<List<MomentModel>>(
               stream: ref.read(firestoreServiceProvider).watchMoments(group.id),
               builder: (context, snap) {
@@ -170,7 +169,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                       sliver: SliverToBoxAdapter(
                         child: Text(
-                          'Moments',
+                          'Photos and videos',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
@@ -182,7 +181,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 24, 16, 88),
                           child: Text(
-                            'Could not load moments. ${snap.error}',
+                            'We couldn’t load your family’s photos. Please try again in a moment.',
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -192,7 +191,10 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                         child: Padding(
                           padding: EdgeInsets.fromLTRB(16, 24, 16, 88),
                           child: Center(
-                            child: Text('Share your first family moment!'),
+                            child: Text(
+                              'Nothing here yet. Tap Share to add the first photo.',
+                              textAlign: TextAlign.center,
+                            ),
                           ),
                         ),
                       )
@@ -263,57 +265,8 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
     );
   }
 
-  void _showUploadOptions(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.campaign_outlined),
-              title: const Text('Family announcement'),
-              subtitle: const Text('Births, weddings, passings, and flyers'),
-              onTap: () {
-                Navigator.pop(ctx);
-                context.push('/moments/new-announcement');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take photo'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickAndUpload(MediaChoice.takePhoto);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Photo library'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickAndUpload(MediaChoice.photoLibrary);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Record video'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickAndUpload(MediaChoice.recordVideo);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Video library'),
-              onTap: () {
-                Navigator.pop(ctx);
-                _pickAndUpload(MediaChoice.videoLibrary);
-              },
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _showUploadOptions(BuildContext context) async {
+    final choice = await showMediaSourceSheet(context);
+    if (choice != null && mounted) await _pickAndUpload(choice);
   }
 }

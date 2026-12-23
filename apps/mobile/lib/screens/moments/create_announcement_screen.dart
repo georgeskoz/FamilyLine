@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
+import '../../core/friendly_errors.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../../models/announcement_model.dart';
 import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
-import '../../services/storage_errors.dart';
 import '../../services/storage_service.dart';
 import 'widgets/announcement_card.dart';
 
@@ -115,7 +115,7 @@ class _CreateAnnouncementScreenState
       case AnnouncementCategory.passing:
         return 'Service card';
       default:
-        return 'Flyer';
+        return 'Card or flyer';
     }
   }
 
@@ -145,7 +145,7 @@ class _CreateAnnouncementScreenState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$e')),
+        SnackBar(content: Text(friendlyError(e))),
       );
       return;
     }
@@ -202,7 +202,7 @@ class _CreateAnnouncementScreenState
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add a title.')),
+        const SnackBar(content: Text('Please add a headline.')),
       );
       return;
     }
@@ -210,7 +210,7 @@ class _CreateAnnouncementScreenState
     final customTitle = _customTitleController.text.trim();
     if (_category == AnnouncementCategory.custom && customTitle.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add an announcement title for Custom / Other.')),
+        const SnackBar(content: Text('Please say what kind of news it is.')),
       );
       return;
     }
@@ -260,9 +260,8 @@ class _CreateAnnouncementScreenState
       if (mounted) context.pop();
     } catch (err) {
       if (mounted) {
-        final message = err is StorageUploadException
-            ? '${err.message} Your announcement was not posted.'
-            : err.toString().replaceFirst('Exception: ', '');
+        final message =
+            '${friendlyError(err)} Your news was not shared.';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(message),
@@ -294,25 +293,13 @@ class _CreateAnnouncementScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('New announcement'),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : _submit,
-            child: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Post'),
-          ),
-        ],
+        title: const Text('Add family news'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Major family event',
+            'What’s the news about?',
             style: TextStyle(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
@@ -346,8 +333,8 @@ class _CreateAnnouncementScreenState
               maxLength: maxAnnouncementCustomTitleLength,
               textCapitalization: TextCapitalization.words,
               decoration: const InputDecoration(
-                labelText: 'Announcement title',
-                hintText: 'e.g. Graduation, Retirement, Reunion...',
+                labelText: 'What kind of news?',
+                hintText: 'Graduation, retirement, reunion…',
               ),
             ),
           ],
@@ -357,7 +344,7 @@ class _CreateAnnouncementScreenState
             maxLength: maxAnnouncementTitleLength,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: 'Title',
+              labelText: 'Headline',
               hintText: switch (_category) {
                 AnnouncementCategory.wedding => 'Maya & James are getting married',
                 AnnouncementCategory.celebration => "Maya's 30th birthday party",
@@ -367,173 +354,6 @@ class _CreateAnnouncementScreenState
               },
             ),
           ),
-          if (_showsEventDetails) ...[
-            const SizedBox(height: 20),
-            Text(
-              switch (_category) {
-                AnnouncementCategory.wedding => 'Wedding details',
-                AnnouncementCategory.celebration => 'Birthday / party details',
-                AnnouncementCategory.passing => 'Funeral & service details',
-                AnnouncementCategory.birth => 'Birth details',
-                _ => 'Event details',
-              },
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-            if (_showsWeddingFields)
-              _field(
-                _honoreeController,
-                label: 'Couple names',
-                hint: 'Maya & James',
-              ),
-            if (_showsBirthdayFields)
-              _field(
-                _honoreeController,
-                label: 'Birthday person',
-                hint: 'Maya',
-              ),
-            if (_showsBirthFields)
-              _field(
-                _honoreeController,
-                label: 'Baby name',
-                hint: 'Maya',
-              ),
-            if (_showsPassingFields)
-              _field(
-                _honoreeController,
-                label: 'Name of loved one',
-                hint: 'Rose Haddad',
-              ),
-            if (_category == AnnouncementCategory.custom)
-              _field(
-                _honoreeController,
-                label: 'Who is this for?',
-                hint: 'Optional',
-              ),
-            const SizedBox(height: 12),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                _showsPassingFields
-                    ? 'Service date'
-                    : _showsBirthFields
-                        ? 'Birth date'
-                        : 'Event date',
-              ),
-              subtitle: Text(
-                _eventDate == null
-                    ? 'Tap to choose a date'
-                    : formatAnnouncementDate(_eventDate!.millisecondsSinceEpoch),
-              ),
-              trailing: const Icon(Icons.calendar_today),
-              onTap: _pickEventDate,
-            ),
-            _field(
-              _eventTimeController,
-              label: 'Time',
-              hint: '2:00 PM',
-            ),
-            if (_showsWeddingFields) ...[
-              _field(
-                _ceremonyLocationController,
-                label: 'Ceremony location',
-                hint: 'St. George Church',
-              ),
-              _field(
-                _ceremonyTimeController,
-                label: 'Ceremony time',
-                hint: '3:00 PM',
-              ),
-              _field(
-                _receptionLocationController,
-                label: 'Restaurant / reception',
-                hint: 'Cedar Restaurant',
-              ),
-              _field(
-                _receptionTimeController,
-                label: 'Reception time',
-                hint: '6:00 PM',
-              ),
-            ],
-            if (_showsBirthdayFields || _category == AnnouncementCategory.custom) ...[
-              _field(
-                _locationNameController,
-                label: 'Venue',
-                hint: 'Home / restaurant name',
-              ),
-              _field(
-                _locationAddressController,
-                label: 'Address',
-                hint: 'Optional',
-              ),
-            ],
-            if (_showsBirthFields)
-              _field(
-                _locationNameController,
-                label: 'Hospital / place',
-                hint: 'Optional',
-              ),
-            if (_showsPassingFields) ...[
-              _field(
-                _visitationLocationController,
-                label: 'Visitation / viewing',
-                hint: 'Funeral home name',
-              ),
-              _field(
-                _visitationTimeController,
-                label: 'Visitation time',
-                hint: 'Friday 4–8 PM',
-              ),
-              _field(
-                _ceremonyLocationController,
-                label: 'Funeral / memorial service',
-                hint: 'Church or hall',
-              ),
-              _field(
-                _ceremonyTimeController,
-                label: 'Service time',
-                hint: 'Saturday 11:00 AM',
-              ),
-              _field(
-                _burialLocationController,
-                label: 'Burial / graveside',
-                hint: 'Optional',
-              ),
-              _field(
-                _burialTimeController,
-                label: 'Burial time',
-                hint: 'Optional',
-              ),
-              _field(
-                _receptionLocationController,
-                label: 'Reception afterward',
-                hint: 'Optional gathering place',
-              ),
-              _field(
-                _flowersController,
-                label: 'Flowers / donations',
-                hint: 'In lieu of flowers, donate to…',
-              ),
-            ],
-            if (_showsWeddingFields ||
-                _showsBirthdayFields ||
-                _showsPassingFields ||
-                _category == AnnouncementCategory.custom) ...[
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Ask family to RSVP'),
-                subtitle: Text(
-                  _showsWeddingFields
-                      ? 'Ceremony, restaurant, and how many people'
-                      : _showsPassingFields
-                          ? 'Service, reception, and how many people'
-                          : 'Confirm attendance and guest count',
-                ),
-                value: _rsvpEnabled,
-                onChanged: (v) => setState(() => _rsvpEnabled = v),
-              ),
-            ],
-          ],
           const SizedBox(height: 12),
           TextField(
             controller: _bodyController,
@@ -542,17 +362,15 @@ class _CreateAnnouncementScreenState
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
-              labelText: 'Message',
+              labelText: 'Message (optional)',
               hintText: 'Add a personal note for the family.',
               alignLabelWithHint: true,
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            _category == AnnouncementCategory.wedding
-                ? 'Add a couple photo and invitation card'
-                : 'Photos & cards',
-            style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+          const Text(
+            'Photos (optional)',
+            style: TextStyle(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Row(
@@ -639,10 +457,174 @@ class _CreateAnnouncementScreenState
               ),
             ),
           ],
+          if (_showsEventDetails) ...[
+            const SizedBox(height: 16),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 12),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              title: const Text(
+                'Add the date, place and names',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: const Text('Optional'),
+              children: [
+            if (_showsWeddingFields)
+              _field(
+                _honoreeController,
+                label: 'Couple names',
+                hint: 'Maya & James',
+              ),
+            if (_showsBirthdayFields)
+              _field(
+                _honoreeController,
+                label: 'Birthday person',
+                hint: 'Maya',
+              ),
+            if (_showsBirthFields)
+              _field(
+                _honoreeController,
+                label: 'Baby name',
+                hint: 'Maya',
+              ),
+            if (_showsPassingFields)
+              _field(
+                _honoreeController,
+                label: 'Name of loved one',
+                hint: 'Rose Haddad',
+              ),
+            if (_category == AnnouncementCategory.custom)
+              _field(
+                _honoreeController,
+                label: 'Who is this for?',
+                hint: 'Optional',
+              ),
+            const SizedBox(height: 12),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                _showsPassingFields
+                    ? 'Service date'
+                    : _showsBirthFields
+                        ? 'Birth date'
+                        : 'Event date',
+              ),
+              subtitle: Text(
+                _eventDate == null
+                    ? 'Tap to choose a date'
+                    : formatAnnouncementDate(_eventDate!.millisecondsSinceEpoch),
+              ),
+              trailing: const Icon(Icons.calendar_today),
+              onTap: _pickEventDate,
+            ),
+            _field(
+              _eventTimeController,
+              label: 'Time',
+              hint: '2:00 PM',
+            ),
+            if (_showsWeddingFields) ...[
+              _field(
+                _ceremonyLocationController,
+                label: 'Ceremony place',
+                hint: 'St. George Church',
+              ),
+              _field(
+                _ceremonyTimeController,
+                label: 'Ceremony time',
+                hint: '3:00 PM',
+              ),
+              _field(
+                _receptionLocationController,
+                label: 'Reception place',
+                hint: 'Cedar Restaurant',
+              ),
+              _field(
+                _receptionTimeController,
+                label: 'Reception time',
+                hint: '6:00 PM',
+              ),
+            ],
+            if (_showsBirthdayFields || _category == AnnouncementCategory.custom) ...[
+              _field(
+                _locationNameController,
+                label: 'Place',
+                hint: 'Home / restaurant name',
+              ),
+              _field(
+                _locationAddressController,
+                label: 'Address',
+                hint: 'Optional',
+              ),
+            ],
+            if (_showsBirthFields)
+              _field(
+                _locationNameController,
+                label: 'Hospital / place',
+                hint: 'Optional',
+              ),
+            if (_showsPassingFields) ...[
+              _field(
+                _visitationLocationController,
+                label: 'Visitation place',
+                hint: 'Funeral home name',
+              ),
+              _field(
+                _visitationTimeController,
+                label: 'Visitation time',
+                hint: 'Friday 4–8 PM',
+              ),
+              _field(
+                _ceremonyLocationController,
+                label: 'Service place',
+                hint: 'Church or hall',
+              ),
+              _field(
+                _ceremonyTimeController,
+                label: 'Service time',
+                hint: 'Saturday 11:00 AM',
+              ),
+              _field(
+                _burialLocationController,
+                label: 'Burial place',
+                hint: 'Optional',
+              ),
+              _field(
+                _burialTimeController,
+                label: 'Burial time',
+                hint: 'Optional',
+              ),
+              _field(
+                _receptionLocationController,
+                label: 'Gathering afterwards',
+                hint: 'Optional gathering place',
+              ),
+              _field(
+                _flowersController,
+                label: 'Flowers / donations',
+                hint: 'In lieu of flowers, donate to…',
+              ),
+            ],
+              ],
+            ),
+            if (_showsWeddingFields ||
+                _showsBirthdayFields ||
+                _showsPassingFields ||
+                _category == AnnouncementCategory.custom) ...[
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Ask who is coming'),
+                subtitle: const Text('Family can answer yes or no, and how many people'),
+                value: _rsvpEnabled,
+                onChanged: (v) => setState(() => _rsvpEnabled = v),
+              ),
+            ],
+          ],
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: _saving ? null : _submit,
-            child: Text(_saving ? 'Posting…' : 'Pin announcement'),
+            child: Text(_saving ? 'Sharing…' : 'Share with family'),
           ),
         ],
       ),

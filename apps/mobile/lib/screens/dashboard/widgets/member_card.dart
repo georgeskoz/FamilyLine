@@ -11,13 +11,13 @@ class MemberCard extends StatelessWidget {
     required this.member,
     required this.onVoiceCall,
     required this.onVideoCall,
-    required this.onMessage,
+    this.onMessage,
   });
 
   final FamilyMemberModel member;
   final VoidCallback onVoiceCall;
   final VoidCallback onVideoCall;
-  final VoidCallback onMessage;
+  final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -42,12 +42,12 @@ class MemberCard extends StatelessWidget {
             const SizedBox(height: 4),
             Row(
               children: [
-                _ContactAction(
+                if (onMessage != null) _ContactAction(
                   icon: Icons.chat_bubble,
                   label: 'Message',
                   color: AppColors.primary,
                   semanticsLabel: 'Message ${member.displayName}',
-                  onPressed: onMessage,
+                  onPressed: onMessage!,
                 ),
                 _ContactAction(
                   icon: Icons.phone,

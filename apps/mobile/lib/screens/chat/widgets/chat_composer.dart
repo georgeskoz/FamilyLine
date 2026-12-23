@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import 'package:video_player/video_player.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants.dart';
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/chat_message_model.dart';
 import '../../../widgets/media_source_sheet.dart';
@@ -99,7 +100,9 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
     if (!allowed) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Microphone permission is required.')),
+          const SnackBar(content: Text(
+              'Turn on Microphone for FamilyLine in your phone Settings to record.',
+            )),
         );
       }
       return;
@@ -192,7 +195,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$err')),
+          SnackBar(content: Text(friendlyError(err))),
         );
       }
       return;
@@ -342,7 +345,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
-                    tooltip: 'Attach',
+                    tooltip: 'Add a photo or video',
                     onPressed: _sending || _recording ? null : _pickAttachment,
                     style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
                     icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
@@ -372,6 +375,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                       onLongPressStart: (_) => _startRecording(),
                       onLongPressEnd: (_) => _stopRecording(),
                       child: IconButton.filled(
+                        tooltip: _recording ? 'Stop recording' : 'Record a voice message',
                         // Tap to start and tap to stop, or hold while talking.
                         onPressed: _recording ? _stopRecording : _startRecording,
                         style: IconButton.styleFrom(

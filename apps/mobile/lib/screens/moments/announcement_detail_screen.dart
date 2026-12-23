@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/announcement_model.dart';
 import '../../providers/announcement_provider.dart';
@@ -25,13 +26,15 @@ class AnnouncementDetailScreen extends ConsumerWidget {
     final ranked = ref.watch(rankedAnnouncementsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Announcement')),
+      appBar: AppBar(title: const Text('Family news')),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('$err')),
+        error: (_, __) => const Center(
+          child: Text('We couldn’t load this news. Please try again in a moment.'),
+        ),
         data: (announcement) {
           if (announcement == null) {
-            return const Center(child: Text('This announcement is no longer available.'));
+            return const Center(child: Text('This news is no longer available.'));
           }
 
           final isDirect = announcement.groupId == group?.id;
@@ -135,7 +138,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Text(
-                                'Flyer / brochure',
+                                'Card',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,
@@ -193,7 +196,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
     } catch (err) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(friendlyError(err, fallback: 'We couldn’t share that. Please try again.'))),
         );
       }
     }

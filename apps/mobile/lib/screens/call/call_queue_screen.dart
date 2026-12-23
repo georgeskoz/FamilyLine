@@ -9,7 +9,6 @@ import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
 import '../../services/auth_service.dart';
-import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/ringback_player.dart';
@@ -114,19 +113,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
       // ignore: avoid_print
       print('Stack: $stack');
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Call Error'),
-          content: Text(describeCallError(e)),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
+      await showCallErrorDialog(context, e);
     }
   }
 
@@ -145,7 +132,6 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
     if (queue.isComplete) {
       return _SummaryScreen(
         answered: queue.answeredCount,
-        skipped: queue.skippedCount,
         onDone: () {
           ref.read(callQueueProvider.notifier).reset();
           context.pop();
@@ -159,8 +145,9 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('$position of $total members'),
+        title: Text('Person $position of $total'),
         leading: IconButton(
+          tooltip: 'Stop calling',
           icon: const Icon(Icons.close),
           onPressed: () => ref.read(callQueueProvider.notifier).endEntireQueue(),
         ),
@@ -187,7 +174,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Ringing… ${queue.ringSecondsLeft}s',
+                'Ringing…',
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.textSecondary,
                     ),
@@ -206,10 +193,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
                       child: Text(initialsFromName(m.displayName)),
                     ),
                     title: Text(m.displayName),
-                    trailing: _StatusIcon(
-                      status: status,
-                      isCurrent: i == queue.currentIndex,
-                    ),
+                    trailing: _StatusLabel(status),
                   );
                 },
               ),
@@ -220,7 +204,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
                   child: OutlinedButton(
                     onPressed: () =>
                         ref.read(callQueueProvider.notifier).skipCurrent(),
-                    child: const Text('Skip'),
+                    child: const Text('Next person'),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -231,7 +215,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
                     ),
                     onPressed: () =>
                         ref.read(callQueueProvider.notifier).endEntireQueue(),
-                    child: const Text('End Queue'),
+                    child: const Text('Stop calling'),
                   ),
                 ),
               ],
@@ -243,55 +227,68 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
   }
 }
 
-class _StatusIcon extends StatelessWidget {
-  const _StatusIcon({required this.status, required this.isCurrent});
+class _StatusLabel extends StatelessWidget {
+  const _StatusLabel(this.status);
 
   final CallQueueMemberStatus status;
-  final bool isCurrent;
 
   @override
   Widget build(BuildContext context) {
-    if (isCurrent && status == CallQueueMemberStatus.calling) {
-      return const Icon(Icons.ring_volume, color: AppColors.accent);
-    }
-    return switch (status) {
-      CallQueueMemberStatus.waiting =>
-        const Icon(Icons.hourglass_empty, color: AppColors.textSecondary),
-      CallQueueMemberStatus.calling =>
-        const Icon(Icons.ring_volume, color: AppColors.accent),
-      CallQueueMemberStatus.answered =>
-        const Icon(Icons.check_circle, color: AppColors.success),
-      CallQueueMemberStatus.skipped =>
-        const Icon(Icons.skip_next, color: AppColors.textSecondary),
-      CallQueueMemberStatus.noAnswer =>
-        const Icon(Icons.phone_missed, color: AppColors.danger),
+    final (label, color) = switch (status) {
+      CallQueueMemberStatus.waiting => ('Waiting', AppColors.textSecondary),
+      CallQueueMemberStatus.calling => ('Ringing…', AppColors.primary),
+      CallQueueMemberStatus.answered => ('Answered', AppColors.voiceCallText),
+      CallQueueMemberStatus.skipped => ('Skipped', AppColors.textSecondary),
+      CallQueueMemberStatus.noAnswer => ('No answer', AppColors.dangerText),
     };
+    return Text(
+      label,
+      style: TextStyle(color: color, fontSize: 14, fontWeight: FontWeight.w600),
+    );
   }
 }
 
 class _SummaryScreen extends StatelessWidget {
   const _SummaryScreen({
     required this.answered,
-    required this.skipped,
     required this.onDone,
   });
 
   final int answered;
-  final int skipped;
   final VoidCallback onDone;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Family call complete')),
+      appBar: AppBar(title: const Text('Finished calling')),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const Icon(Icons.check_circle, color: AppColors.success, size: 64),
+            Icon(
+              answered > 0 ? Icons.check_circle : Icons.phone_missed,
+              color: answered > 0 ? AppColors.success : AppColors.textSecondary,
+              size: 64,
+            ),
             const SizedBox(height: 16),
-            Text('Answered: $answered'),
-            Text('Skipped / no answer: $skipped'),
+            Text(
+              switch (answered) {
+                0 => 'No one answered this time',
+                1 => '1 person answered',
+                _ => '$answered people answered',
+              },
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            if (answered == 0) ...[
+              const SizedBox(height: 8),
+              const Text(
+                'You can send a message, and they’ll see it later.',
+                textAlign: TextAlign.center,
+              ),
+            ],
             const Spacer(),
             ElevatedButton(onPressed: onDone, child: const Text('Done')),
           ],

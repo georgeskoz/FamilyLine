@@ -1,5 +1,10 @@
 import 'package:firebase_auth/firebase_auth.dart';
 
+/// An error whose [message] was written for the person using the app.
+abstract interface class FriendlyException implements Exception {
+  String get message;
+}
+
 const _offlineMessage =
     'We can’t reach FamilyLine right now. Check your internet connection and try again.';
 
@@ -28,6 +33,7 @@ String friendlyError(
   Object error, {
   String fallback = 'Something went wrong. Please try again.',
 }) {
+  if (error is FriendlyException) return error.message;
   if (error is FirebaseException) {
     switch (error.code) {
       case 'network-request-failed':

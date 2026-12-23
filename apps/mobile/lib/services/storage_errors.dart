@@ -1,11 +1,14 @@
 // Plain-language explanations for Firebase Storage failures. Pure Dart so it
 // can be unit tested without a device or Firebase.
 
+import '../core/friendly_errors.dart';
+
 enum StorageStage { upload, downloadUrl }
 
-class StorageUploadException implements Exception {
+class StorageUploadException implements FriendlyException {
   const StorageUploadException(this.message, {this.code, this.stage});
 
+  @override
   final String message;
   final String? code;
   final StorageStage? stage;
@@ -14,45 +17,27 @@ class StorageUploadException implements Exception {
   String toString() => message;
 }
 
-String storageErrorMessage({
-  required String? code,
-  required StorageStage stage,
-  required String bucket,
-  String? detail,
-}) {
-  final normalized = (code ?? '').replaceFirst('storage/', '');
-  final suffix = code == null || code.isEmpty ? '' : ' ($code)';
-  switch (normalized) {
+/// What to tell the person. The code and bucket go to the log instead.
+String storageErrorMessage({required String? code, required StorageStage stage}) {
+  switch ((code ?? '').replaceFirst('storage/', '')) {
     case 'object-not-found':
     case 'bucket-not-found':
     case 'project-not-found':
-      if (stage == StorageStage.upload) {
-        return 'Upload failed: Firebase Storage bucket "$bucket" was '
-            'not found, so nothing was uploaded. Storage has to be enabled '
-            'for this Firebase project (Firebase Console > Storage > Get '
-            'started).$suffix';
-      }
-      return 'Upload finished but the file could not be found at "$bucket" '
-          'afterwards. Try again, and check Firebase Storage is set up for '
-          'this project.$suffix';
+      return stage == StorageStage.upload
+          ? 'Photo and video storage is not switched on for FamilyLine yet, so '
+              'nothing was sent.'
+          : 'We couldn’t finish sending that. Please try again.';
     case 'unauthorized':
     case 'unauthenticated':
-      return 'Upload was blocked by Firebase Storage rules. Make sure '
-          'you are signed in and the Storage rules from the FamilyLine repo '
-          'are published.$suffix';
+      return 'You can’t add that here. Sign out, sign in again, and retry.';
     case 'quota-exceeded':
-      return 'Upload failed: the Firebase Storage quota for this project '
-          'is used up.$suffix';
+      return 'FamilyLine’s photo and video storage is full for now.';
     case 'retry-limit-exceeded':
     case 'network-request-failed':
-      return 'Upload failed because the connection was lost. Check your '
-          'internet and try again.$suffix';
+      return 'The connection was lost. Check your internet and try again.';
     case 'canceled':
-      return 'Upload was canceled.$suffix';
-    case 'invalid-checksum':
-      return 'Upload was corrupted in transit. Please try again.$suffix';
+      return 'Sending was cancelled.';
     default:
-      final extra = detail == null || detail.isEmpty ? '' : ' $detail';
-      return 'Upload failed.$extra$suffix'.replaceAll('  ', ' ');
+      return 'We couldn’t send that. Please try again.';
   }
 }
