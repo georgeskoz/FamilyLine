@@ -61,6 +61,25 @@ class FirestoreService {
   CollectionReference<Map<String, dynamic>> get _announcements =>
       _db.collection('announcements');
 
+  CollectionReference<Map<String, dynamic>> get _voipTokens =>
+      _db.collection('voipTokens');
+
+  /// One document per phone, so a phone only ever rings for the person who
+  /// signed in on it last.
+  Future<void> saveVoipToken({
+    required String uid,
+    required String token,
+    required String environment,
+  }) {
+    return _voipTokens.doc(token).set({
+      'uid': uid,
+      'environment': environment,
+      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+    });
+  }
+
+  Future<void> deleteVoipToken(String token) => _voipTokens.doc(token).delete();
+
   Future<UserModel?> getUser(String uid) async {
     final snap = await _users.doc(uid).get();
     if (!snap.exists) return null;

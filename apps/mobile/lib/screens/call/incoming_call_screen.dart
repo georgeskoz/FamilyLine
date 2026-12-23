@@ -12,6 +12,7 @@ import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/incoming_call_ringer.dart';
 import '../../services/notification_service.dart';
+import 'widgets/call_button.dart';
 
 class IncomingCallScreen extends ConsumerStatefulWidget {
   const IncomingCallScreen({super.key, required this.callId});
@@ -218,16 +219,18 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      _ActionButton(
+                      CallButton(
                         icon: Icons.call_end,
                         color: AppColors.danger,
                         label: 'Decline',
+                        size: 72,
                         onTap: _decline,
                       ),
-                      _ActionButton(
+                      CallButton(
                         icon: Icons.call,
                         color: AppColors.success,
                         label: 'Answer',
+                        size: 72,
                         onTap: _answer,
                       ),
                     ],
@@ -239,43 +242,6 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           ),
         );
       },
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({
-    required this.icon,
-    required this.color,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final Color color;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Material(
-          color: color,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 72,
-              height: 72,
-              child: Icon(icon, color: Colors.white, size: 32),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Text(label, style: const TextStyle(color: Colors.white)),
-      ],
     );
   }
 }

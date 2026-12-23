@@ -63,7 +63,7 @@ void main() {
       final ui = caller(rtc: WebRtcCallStatus.ringing, s: session());
       expect(ui.phase, CallPhase.ringing);
       expect(ui.title, 'Calling…');
-      expect(ui.detail, contains('only rings while FamilyLine is open'));
+      expect(ui.detail, contains('Trying to reach'));
     });
 
     test('says Ringing once the callee device acknowledged the call', () {

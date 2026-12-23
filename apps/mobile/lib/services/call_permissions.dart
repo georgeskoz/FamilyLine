@@ -9,7 +9,18 @@ class CallPermissionDeniedException implements Exception {
 
 /// Requests microphone access, plus camera access for video calls only.
 /// Voice calls must not be blocked by a denied camera permission.
-Future<bool> requestCallMediaPermissions({bool video = true}) async {
+///
+/// Requests wait their turn: iOS rejects one made while another is on screen.
+Future<bool> requestCallMediaPermissions({bool video = true}) {
+  final result =
+      _previousRequest.then((_) => _requestMediaPermissions(video: video));
+  _previousRequest = result.then((_) {}, onError: (_) {});
+  return result;
+}
+
+Future<void> _previousRequest = Future.value();
+
+Future<bool> _requestMediaPermissions({required bool video}) async {
   final microphone = await Permission.microphone.request();
   if (!video) return microphone.isGranted;
   final camera = await Permission.camera.request();
