@@ -425,6 +425,36 @@ describe('calls', () => {
   });
 });
 
+describe('phones that ring', () => {
+  const phone = 'ab'.repeat(32);
+  const register = (uid, extra = {}, token = phone) =>
+    setDoc(at(uid, `voipTokens/${token}`), {
+      uid, environment: 'production', updatedAt: NOW, ...extra,
+    });
+
+  test('people register their own phone, and nobody can read it back', async () => {
+    await assertSucceeds(register('bob'));
+    await assertSucceeds(register('bob'));
+    await assertFails(getDoc(at('bob', `voipTokens/${phone}`)));
+    await assertFails(getDocs(collection(db('eve'), 'voipTokens')));
+    await assertFails(register('eve', { uid: 'bob' }));
+    await assertFails(register('bad'));
+    await assertFails(register(null));
+  });
+  test('only a real token is accepted', async () => {
+    await assertFails(register('bob', {}, 'short'));
+    await assertFails(register('bob', { environment: 'other' }));
+    await assertFails(register('bob', { note: 'x' }));
+  });
+  test('a shared phone passes to the next person who signs in', async () => {
+    await register('bob');
+    await assertFails(deleteDoc(at('ann', `voipTokens/${phone}`)));
+    await assertSucceeds(register('ann'));
+    await assertFails(deleteDoc(at('bob', `voipTokens/${phone}`)));
+    await assertSucceeds(deleteDoc(at('ann', `voipTokens/${phone}`)));
+  });
+});
+
 describe('files', () => {
   const file = (uid, path) => fileRef(as(uid).storage(), path);
   const put = (uid, path, contentType = 'image/jpeg') =>

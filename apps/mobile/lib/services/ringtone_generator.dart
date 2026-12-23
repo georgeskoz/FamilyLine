@@ -6,6 +6,8 @@ const ringtoneSampleRate = 22050;
 /// Builds one cycle of a classic two-burst phone ring as a mono 16-bit PCM
 /// WAV file: two short bursts of a dual tone, then silence. Looping the file
 /// gives a continuous ring without bundling a binary asset.
+///
+/// [buildRingbackWav] is the single long tone a caller hears.
 Uint8List buildRingtoneWav({
   int sampleRate = ringtoneSampleRate,
   double lowHz = 440,
@@ -14,24 +16,18 @@ Uint8List buildRingtoneWav({
   double burstGapSeconds = 0.3,
   double cycleSeconds = 4.0,
   double amplitude = 0.7,
+  int bursts = 2,
 }) {
   final totalSamples = (cycleSeconds * sampleRate).round();
   final burstSamples = (burstSeconds * sampleRate).round();
   final gapSamples = (burstGapSeconds * sampleRate).round();
   final fadeSamples = (0.02 * sampleRate).round();
-  final firstBurstStart = 0;
-  final secondBurstStart = burstSamples + gapSamples;
 
   final pcm = Int16List(totalSamples);
   for (var i = 0; i < totalSamples; i++) {
-    final int local;
-    if (i >= firstBurstStart && i < firstBurstStart + burstSamples) {
-      local = i - firstBurstStart;
-    } else if (i >= secondBurstStart && i < secondBurstStart + burstSamples) {
-      local = i - secondBurstStart;
-    } else {
-      continue;
-    }
+    final burst = i ~/ (burstSamples + gapSamples);
+    final local = i % (burstSamples + gapSamples);
+    if (burst >= bursts || local >= burstSamples) continue;
 
     var envelope = 1.0;
     if (local < fadeSamples) {
@@ -74,3 +70,12 @@ Uint8List buildRingtoneWav({
   out.setRange(44, out.length, pcm.buffer.asUint8List());
   return out;
 }
+
+/// The North American "ringing" tone: two seconds on, four seconds off.
+Uint8List buildRingbackWav() => buildRingtoneWav(
+      bursts: 1,
+      burstSeconds: 2,
+      burstGapSeconds: 0,
+      cycleSeconds: 6,
+      amplitude: 0.25,
+    );

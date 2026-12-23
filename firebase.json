@@ -9,6 +9,10 @@
   "storage": {
     "rules": "storage.rules"
   },
+  "functions": {
+    "source": "functions",
+    "ignore": ["node_modules", "test", ".git", "*.log"]
+  },
   "emulators": {
     "firestore": {
       "port": 8080

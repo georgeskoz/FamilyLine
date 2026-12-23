@@ -13,6 +13,7 @@ familyline/
 │   └── admin/        # Super-admin dashboard (Next.js 14 + shadcn/ui)
 ├── packages/
 │   └── shared/       # Firebase init, TypeScript types, WebRTC hook
+├── functions/             # Cloud Function that rings iPhones (own npm install)
 ├── firestore.rules        # Firestore security rules
 ├── database.rules.json    # RTDB WebRTC signaling rules
 └── turbo.json             # Turborepo pipeline
@@ -56,6 +57,7 @@ All apps share a single Firebase project:
 | `connectRequests` | fromGroupId, toGroupId, status |
 | `conversations` | participantUids[], groupId, lastMessageText, lastMessageAt, unreadCounts |
 | `conversations/{id}/messages` | senderUid, recipientUid, text, createdAt, read |
+| `voipTokens` | {pushToken}: uid, environment (iPhones that ring; server-read only) |
 | `doorbellEvents` | groupId, ringerUid, ringerName, createdAt, status |
 | `announcements` | groupId, title, body, category, media[], pinned, originAnnouncementId |
 | `adminLogs` | action, adminUid, targetId, timestamp |
@@ -71,6 +73,10 @@ Caller                          RTDB                           Receiver
   |<-- read answer -------------|                              |
   |-- ICE candidates ---------> /calls/{id}/candidates/{uid} <-|-- ICE candidates
 ```
+
+## Ringing a closed iPhone
+
+A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes. Android does not ring when closed yet.
 
 ## Environment Variables
 
@@ -110,6 +116,7 @@ npm run format       # Prettier format all files
 - **Web**: Vercel or Firebase Hosting — set env vars, deploy `apps/web`
 - **Admin**: Separate Vercel project or subdomain — deploy `apps/admin`
 - **Firebase rules**: `firebase deploy --only firestore:rules,database,storage --project familyline-51af8` (run `npm run test:rules` first; ship app builds before rules they depend on)
+- **Ringing function**: `firebase functions:secrets:set APNS_AUTH_KEY --data-file AuthKey_XXXX.p8`, then `firebase deploy --only functions --project familyline-51af8`, which asks for the Key ID. Needs the Blaze plan. Test with `npm test` in `functions/`.
 
 ## Design Tokens
 
