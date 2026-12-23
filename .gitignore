@@ -12,10 +12,19 @@ build
 
 # Environment
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+!.env.*.example
+
+# Keys, certificates and signing files (keep these out of the repository)
 *.p8
-AuthKey*.p8
+*.p12
+*.pem
+*.mobileprovision
+*service-account*.json
+*service_account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
 
 # Debug
 npm-debug.log*
