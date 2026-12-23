@@ -13,6 +13,8 @@ export interface User {
   isMinor?: boolean;
   status?: UserStatus;
   suspended?: boolean;
+  /** Set when an admin removed this person. Their account is also suspended. */
+  removedAt?: number;
   notificationsEnabled?: boolean;
 }
 
@@ -155,6 +157,11 @@ export interface ConnectRequest {
   createdAt: number;
   reviewedByUid?: string;
   reviewedAt?: number;
+  /**
+   * Set when an admin unlinked the families. The status goes back to
+   * 'rejected' so that either family can ask again.
+   */
+  disconnectedAt?: number;
 }
 
 export interface AdminLog {

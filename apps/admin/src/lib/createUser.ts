@@ -1,13 +1,14 @@
 import { initializeApp, deleteApp, getApps, getApp } from 'firebase/app';
-import {
-  getAuth,
-  createUserWithEmailAndPassword,
-  updateProfile,
-  signOut,
-} from 'firebase/auth';
+import { getAuth, createUserWithEmailAndPassword, updateProfile, signOut } from 'firebase/auth';
 import { getFirestore, doc, setDoc, updateDoc } from 'firebase/firestore';
-import { getDb, getFirebasePublicEnv, UserRole, UserStatus } from '@familyline/shared';
-import { calcAge } from './normalize';
+import {
+  getDb,
+  getFirebasePublicEnv,
+  getMinorAgeThreshold,
+  minorFieldsFromDateOfBirth,
+  UserRole,
+  UserStatus,
+} from '@familyline/shared';
 
 const SECONDARY_APP_NAME = 'AdminUserCreator';
 
@@ -49,17 +50,12 @@ export async function createUserAccount(input: CreateUserInput): Promise<string>
     const auth = getAuth(app);
     const db = getFirestore(app);
 
-    const cred = await createUserWithEmailAndPassword(
-      auth,
-      input.email.trim(),
-      input.password
-    );
+    const cred = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
     const uid = cred.user.uid;
 
     await updateProfile(cred.user, { displayName: input.displayName.trim() });
 
-    const age = calcAge(input.dateOfBirth);
-    const isMinor = age !== null && age < 18;
+    const threshold = await getMinorAgeThreshold();
 
     await setDoc(doc(db, 'users', uid), {
       uid,
@@ -68,8 +64,7 @@ export async function createUserAccount(input: CreateUserInput): Promise<string>
       phone: input.phone.trim(),
       photoURL: '',
       role: 'member',
-      dateOfBirth: input.dateOfBirth,
-      isMinor,
+      ...minorFieldsFromDateOfBirth(input.dateOfBirth, threshold),
       status: 'active',
       suspended: false,
       createdAt: Date.now(),
@@ -93,18 +88,5 @@ export async function createUserAccount(input: CreateUserInput): Promise<string>
     } catch {
       await deleteApp(app);
     }
-  }
-}
-
-export function getFirebaseAuthErrorMessage(code: string): string {
-  switch (code) {
-    case 'auth/email-already-in-use':
-      return 'This email is already registered.';
-    case 'auth/invalid-email':
-      return 'Invalid email address.';
-    case 'auth/weak-password':
-      return 'Password must be at least 6 characters.';
-    default:
-      return 'Failed to create user. Please try again.';
   }
 }

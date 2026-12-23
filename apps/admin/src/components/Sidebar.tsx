@@ -21,49 +21,51 @@ import { signOut } from 'firebase/auth';
 import { getAuthInstance } from '@familyline/shared';
 import { useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { usePendingCounts } from '@/hooks/usePendingCounts';
+import { useWaiting } from '@/hooks/useAdminData';
 import { useState } from 'react';
 
-const navItems = [
-  { href: '/', label: 'Dashboard', icon: LayoutDashboard },
-  { href: '/groups', label: 'Groups', icon: UsersRound },
-  { href: '/users', label: 'Users', icon: Users },
-  { href: '/connections', label: 'Connections', icon: Link2 },
-  { href: '/moderation', label: 'Moderation', icon: ShieldAlert, badgeKey: 'moderation' as const },
-  { href: '/minors', label: 'Minors', icon: Baby, badgeKey: 'minors' as const },
-  { href: '/moments', label: 'Moments', icon: Heart },
-  { href: '/analytics', label: 'Analytics', icon: BarChart3 },
+type WaitingKey = 'children' | 'connections' | 'flagged';
+
+const navItems: {
+  href: string;
+  label: string;
+  icon: typeof Users;
+  waitingKey?: WaitingKey;
+}[] = [
+  { href: '/', label: 'Home', icon: LayoutDashboard },
+  { href: '/groups', label: 'Families', icon: UsersRound },
+  { href: '/users', label: 'People', icon: Users },
+  { href: '/minors', label: 'Children waiting', icon: Baby, waitingKey: 'children' },
+  { href: '/connections', label: 'Linked families', icon: Link2, waitingKey: 'connections' },
+  { href: '/moderation', label: 'Flagged content', icon: ShieldAlert, waitingKey: 'flagged' },
+  { href: '/moments', label: 'Photos and posts', icon: Heart },
+  { href: '/analytics', label: 'Activity', icon: BarChart3 },
+  { href: '/logs', label: 'History', icon: ScrollText },
   { href: '/settings', label: 'Settings', icon: Settings },
-  { href: '/logs', label: 'Logs', icon: ScrollText },
 ];
 
 function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { moderationCount, minorsCount } = usePendingCounts();
+  const waiting = useWaiting();
 
   const handleLogout = async () => {
     await signOut(getAuthInstance());
     router.replace('/login');
   };
 
-  const badgeFor = (key?: 'moderation' | 'minors') => {
-    if (key === 'moderation') return moderationCount;
-    if (key === 'minors') return minorsCount;
-    return 0;
-  };
-
   return (
     <>
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-        {navItems.map(({ href, label, icon: Icon, badgeKey }) => {
+        {navItems.map(({ href, label, icon: Icon, waitingKey }) => {
           const isActive = pathname === href;
-          const count = badgeFor(badgeKey);
+          const count = waitingKey ? waiting[waitingKey] : 0;
           return (
             <Link
               key={href}
               href={href}
               onClick={onNavigate}
+              aria-current={isActive ? 'page' : undefined}
               className={cn(
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                 isActive
@@ -76,6 +78,7 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
               {count > 0 && (
                 <span className="rounded-full bg-red-500 px-2 py-0.5 text-xs font-bold text-white">
                   {count}
+                  <span className="sr-only"> waiting</span>
                 </span>
               )}
             </Link>
@@ -97,57 +100,61 @@ function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-export function Sidebar() {
-  const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  if (pathname === '/login') return null;
-
+function SidebarPanel({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setMobileOpen(true)}
-        className="fixed left-4 top-4 z-50 rounded-lg bg-sidebar p-2 text-white lg:hidden"
-        aria-label="Open menu"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
-
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute left-0 top-0 flex h-full w-64 flex-col bg-sidebar text-sidebar-foreground">
-            <div className="flex h-16 items-center justify-between border-b border-white/10 px-6">
-              <span className="text-lg font-bold">FamilyLine Admin</span>
-              <button type="button" onClick={() => setMobileOpen(false)} aria-label="Close menu">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <SidebarNav onNavigate={() => setMobileOpen(false)} />
-          </aside>
-        </div>
-      )}
-
-      <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col bg-sidebar text-sidebar-foreground lg:flex">
-        <div className="flex h-16 items-center border-b border-white/10 px-6">
-          <span className="text-lg font-bold">FamilyLine Admin</span>
-        </div>
-        <SidebarNav />
-      </aside>
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-white/10 px-6">
+        <span className="text-lg font-bold">FamilyLine Admin</span>
+        {onNavigate && (
+          <button type="button" onClick={onNavigate} className="p-2" aria-label="Close menu">
+            <X className="h-5 w-5" />
+          </button>
+        )}
+      </div>
+      <SidebarNav onNavigate={onNavigate} />
     </>
   );
 }
 
-export function AdminShell({ children, title }: { children: React.ReactNode; title: string }) {
+interface AdminShellProps {
+  children: React.ReactNode;
+  title: string;
+  /** One plain sentence on what this page is for. */
+  intro?: string;
+}
+
+export function AdminShell({ children, title, intro }: AdminShellProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-gray-50">
-      <Sidebar />
+      <aside className="fixed left-0 top-0 z-40 hidden h-screen w-64 flex-col bg-sidebar text-sidebar-foreground lg:flex">
+        <SidebarPanel />
+      </aside>
+      {menuOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setMenuOpen(false)} />
+          <aside className="absolute left-0 top-0 flex h-full w-72 flex-col bg-sidebar text-sidebar-foreground">
+            <SidebarPanel onNavigate={() => setMenuOpen(false)} />
+          </aside>
+        </div>
+      )}
       <div className="lg:pl-64">
-        <header className="sticky top-0 z-30 border-b bg-white px-4 py-4 lg:px-8">
-          <h1 className="text-xl font-bold text-gray-900 lg:ml-0 lg:text-2xl">{title}</h1>
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-white px-4 py-3 lg:px-8 lg:py-4">
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            className="rounded-lg bg-sidebar p-2.5 text-white lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+          <h1 className="text-xl font-bold text-gray-900 lg:text-2xl">{title}</h1>
         </header>
-        <main className="p-4 lg:p-8">{children}</main>
+        <main className="p-4 lg:p-8">
+          {intro && <p className="mb-6 max-w-3xl text-gray-600">{intro}</p>}
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -1,223 +1,167 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
-  collection,
-  onSnapshot,
-  orderBy,
-  query,
-} from 'firebase/firestore';
-import {
-  getDb,
-  MinorJoinRequest,
   approveMinorJoinRequest,
+  calcAge,
+  MinorJoinRequest,
   rejectMinorJoinRequest,
 } from '@familyline/shared';
-import { Baby, Check, X } from 'lucide-react';
+import { Baby } from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AdminShell } from '@/components/Sidebar';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { logAdminAction } from '@/lib/adminLog';
-import { useAdminUser } from '@/hooks/useAdminUser';
-import { usePagination } from '@/hooks/usePagination';
-import { useToast } from '@/components/providers/ToastProvider';
+import { Badge } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { Column, DataList } from '@/components/admin/DataList';
+import { DataState } from '@/components/admin/DataState';
 import { EmptyState } from '@/components/admin/EmptyState';
-import { Pagination } from '@/components/admin/Pagination';
 import { TableSkeleton } from '@/components/admin/Skeletons';
-import { normalizeMinorRequest, formatDate, calcAge } from '@/lib/normalize';
+import { useAdminAction } from '@/hooks/useAdminAction';
+import { useChildRequests } from '@/hooks/useAdminData';
+import { formatDate } from '@/lib/normalize';
+
+const childColumns: Column<MinorJoinRequest>[] = [
+  {
+    label: 'Child',
+    cell: (r) => (
+      <>
+        <span className="font-medium">{r.userName}</span>
+        <span className="block break-all text-sm text-gray-500">{r.userEmail}</span>
+      </>
+    ),
+  },
+  { label: 'Age', cell: (r) => calcAge(r.dateOfBirth ?? '') ?? 'Not given' },
+  { label: 'Family', cell: (r) => r.groupName },
+  { label: 'Asked on', cell: (r) => formatDate(r.requestedAt) },
+];
 
 export default function MinorsPage() {
-  const { adminUid, adminName } = useAdminUser();
-  const { toast } = useToast();
-  const [requests, setRequests] = useState<MinorJoinRequest[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [reviewTarget, setReviewTarget] = useState<{
-    request: MinorJoinRequest;
-    action: 'approved' | 'rejected';
-  } | null>(null);
+  const requests = useChildRequests();
+  const { busy, run } = useAdminAction();
+  const [review, setReview] = useState<{ request: MinorJoinRequest; approve: boolean } | null>(
+    null
+  );
   const [notes, setNotes] = useState('');
-  const [actionLoading, setActionLoading] = useState(false);
 
-  useEffect(() => {
-    return onSnapshot(
-      query(collection(getDb(), 'minorJoinRequests'), orderBy('requestedAt', 'desc')),
-      (snap) => {
-        setRequests(
-          snap.docs.map((d) => normalizeMinorRequest(d.id, d.data() as Record<string, unknown>))
-        );
-        setLoading(false);
-      },
-      () => {
-        onSnapshot(collection(getDb(), 'minorJoinRequests'), (snap) => {
-          setRequests(
-            snap.docs.map((d) => normalizeMinorRequest(d.id, d.data() as Record<string, unknown>))
-          );
-          setLoading(false);
-        });
-      }
-    );
-  }, []);
+  const newestFirst = [...(requests.data ?? [])].sort((a, b) => b.requestedAt - a.requestedAt);
+  const waiting = newestFirst.filter((r) => r.status === 'pending');
+  const decided = newestFirst.filter((r) => r.status !== 'pending');
 
-  const pending = useMemo(() => requests.filter((r) => r.status === 'pending'), [requests]);
+  const close = () => {
+    setReview(null);
+    setNotes('');
+  };
 
-  const { page, setPage, totalPages, paginatedItems, pageSize, totalItems } = usePagination(pending);
+  const confirm = async () => {
+    if (!review) return;
+    const { request, approve } = review;
+    await run({
+      work: (adminUid) =>
+        approve
+          ? approveMinorJoinRequest(request, adminUid, notes.trim())
+          : rejectMinorJoinRequest(request.id, adminUid, notes.trim()),
+      success: approve ? `${request.userName} is now in ${request.groupName}` : 'Request declined',
+      failure: 'That didn’t work. Please try again.',
+      action: approve ? 'approved_minor_request' : 'rejected_minor_request',
+      targetType: 'minorJoinRequest',
+      targetId: request.id,
+      details: approve
+        ? `Let ${request.userName} join ${request.groupName}`
+        : `Declined ${request.userName} joining ${request.groupName}`,
+      notes: notes.trim(),
+    });
+    close();
+  };
 
-  const handleReview = async () => {
-    if (!reviewTarget) return;
-    setActionLoading(true);
-    const { request, action } = reviewTarget;
-    try {
-      if (action === 'approved') {
-        await approveMinorJoinRequest(request, adminUid, notes.trim());
-      } else {
-        await rejectMinorJoinRequest(request.id, adminUid, notes.trim());
-      }
-      await logAdminAction(
-        adminUid,
-        adminName,
-        `${action}_minor_request`,
-        request.id,
-        'minorJoinRequest',
-        `${action} minor join request for ${request.userName}`,
-        notes.trim()
-      );
-      toast(action === 'approved' ? 'Request approved and user added to group' : 'Request rejected');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Failed to update request', 'error');
-    } finally {
-      setActionLoading(false);
-      setReviewTarget(null);
-      setNotes('');
-    }
+  const ask = (request: MinorJoinRequest, approve: boolean) => {
+    setNotes('');
+    setReview({ request, approve });
   };
 
   return (
     <AdminGuard>
-      <AdminShell title="Minor Join Requests">
-        {loading ? (
-          <TableSkeleton rows={6} cols={7} />
-        ) : pending.length === 0 ? (
-          <EmptyState
-            title="No pending requests"
-            description="All minor join requests have been reviewed."
-            icon={Baby}
-          />
-        ) : (
-          <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>User Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Date of Birth</TableHead>
-                  <TableHead>Age</TableHead>
-                  <TableHead>Requested Group</TableHead>
-                  <TableHead>Requested At</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedItems.map((request) => (
-                  <TableRow key={request.id}>
-                    <TableCell className="font-medium">{request.userName}</TableCell>
-                    <TableCell>{request.userEmail}</TableCell>
-                    <TableCell>{request.dateOfBirth || '—'}</TableCell>
-                    <TableCell>
-                      {calcAge(request.dateOfBirth ?? '') ?? '—'}
-                    </TableCell>
-                    <TableCell>{request.groupName}</TableCell>
-                    <TableCell>{formatDate(request.requestedAt)}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setReviewTarget({ request, action: 'approved' });
-                            setNotes('');
-                          }}
-                        >
-                          <Check className="h-4 w-4 text-green-600" />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setReviewTarget({ request, action: 'rejected' });
-                            setNotes('');
-                          }}
-                        >
-                          <X className="h-4 w-4 text-red-600" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              pageSize={pageSize}
-              onPageChange={setPage}
-            />
-          </div>
-        )}
-
-        <Dialog
-          open={!!reviewTarget}
-          onOpenChange={(open) => {
-            if (!open) {
-              setReviewTarget(null);
-              setNotes('');
-            }
-          }}
-        >
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>
-                {reviewTarget?.action === 'approved' ? 'Approve' : 'Reject'} Request
-              </DialogTitle>
-            </DialogHeader>
-            <p className="text-sm text-gray-600">
-              {reviewTarget?.action === 'approved'
-                ? `Approve ${reviewTarget.request.userName} joining ${reviewTarget.request.groupName}?`
-                : `Reject ${reviewTarget?.request.userName}'s request?`}
-            </p>
-            <div>
-              <label className="mb-1 block text-sm font-medium">Notes (optional)</label>
-              <textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                className="w-full rounded-md border border-input px-3 py-2 text-sm"
-                rows={3}
-                placeholder="Add review notes..."
+      <AdminShell
+        title="Children waiting to join"
+        intro="Children can’t join a family until you say yes. Check with the family before you approve."
+      >
+        <DataState sources={[requests]} skeleton={<TableSkeleton rows={6} cols={5} />}>
+          <div className="space-y-8">
+            {waiting.length === 0 ? (
+              <EmptyState title="No children are waiting" icon={Baby} />
+            ) : (
+              <DataList
+                items={waiting}
+                itemKey={(r) => r.id}
+                columns={childColumns}
+                actions={(r) => (
+                  <>
+                    <Button size="sm" onClick={() => ask(r, true)}>
+                      Approve
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => ask(r, false)}>
+                      Decline
+                    </Button>
+                  </>
+                )}
               />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setReviewTarget(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant={reviewTarget?.action === 'rejected' ? 'destructive' : 'default'}
-                disabled={actionLoading}
-                onClick={handleReview}
-              >
-                {actionLoading ? 'Saving...' : reviewTarget?.action === 'approved' ? 'Approve' : 'Reject'}
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+            )}
+            {decided.length > 0 && (
+              <section>
+                <h2 className="mb-3 text-lg font-semibold text-gray-900">Past decisions</h2>
+                <DataList
+                  items={decided}
+                  itemKey={(r) => r.id}
+                  columns={[
+                    ...childColumns,
+                    {
+                      label: 'Decision',
+                      cell: (r) => (
+                        <>
+                          <Badge variant={r.status === 'approved' ? 'success' : 'secondary'}>
+                            {r.status === 'approved' ? 'Approved' : 'Declined'}
+                          </Badge>
+                          {!!r.reviewedAt && (
+                            <span className="mt-1 block text-xs text-gray-500">
+                              {formatDate(r.reviewedAt)}
+                            </span>
+                          )}
+                        </>
+                      ),
+                    },
+                    { label: 'Notes', cell: (r) => r.notes || '—' },
+                  ]}
+                />
+              </section>
+            )}
+          </div>
+        </DataState>
+
+        <ConfirmDialog
+          open={!!review}
+          title={review?.approve ? 'Let this child join?' : 'Decline this request?'}
+          description={
+            review?.approve
+              ? `${review.request.userName} will be able to call, message and see photos in ${review.request.groupName}.`
+              : `${review?.request.userName ?? ''} will not join ${review?.request.groupName ?? ''}. They can ask again.`
+          }
+          confirmLabel={review?.approve ? 'Approve' : 'Decline'}
+          loading={busy}
+          onConfirm={confirm}
+          onCancel={close}
+        >
+          <label htmlFor="notes" className="mb-1 block text-sm font-medium">
+            Notes (optional)
+          </label>
+          <textarea
+            id="notes"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full rounded-md border border-input px-3 py-2 text-sm"
+            rows={3}
+            placeholder="For example: spoke to the mother"
+          />
+        </ConfirmDialog>
       </AdminShell>
     </AdminGuard>
   );

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -5,6 +6,8 @@ interface StatCardProps {
   label: string;
   value: number | string;
   icon: LucideIcon;
+  /** Page to open when the card is clicked. */
+  href?: string;
   accent?: 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'pink';
 }
 
@@ -17,9 +20,9 @@ const accents = {
   pink: 'bg-pink-50 text-pink-600',
 };
 
-export function StatCard({ label, value, icon: Icon, accent = 'blue' }: StatCardProps) {
-  return (
-    <div className="rounded-xl border bg-white p-6 shadow-sm">
+export function StatCard({ label, value, icon: Icon, href, accent = 'blue' }: StatCardProps) {
+  const card = (
+    <div className="h-full rounded-xl border bg-white p-6 shadow-sm">
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-medium text-gray-500">{label}</p>
@@ -30,5 +33,13 @@ export function StatCard({ label, value, icon: Icon, accent = 'blue' }: StatCard
         </div>
       </div>
     </div>
+  );
+
+  return href ? (
+    <Link href={href} className="block rounded-xl transition-shadow hover:shadow-md">
+      {card}
+    </Link>
+  ) : (
+    card
   );
 }
