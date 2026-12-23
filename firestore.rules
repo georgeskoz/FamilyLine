@@ -157,12 +157,21 @@ service cloud.firestore {
     }
 
     // Group admins can rename, archive, remove people and hand over to an
-    // existing member. They cannot add people without an invite.
-    function isAdminEditingFamilyGroup() {
+    // existing member. They cannot add people without an invite. Removing
+    // someone also replaces the invite code, which they would still know.
+    function isAdminEditingFamilyGroup(groupId) {
       return resource.data.adminUid == request.auth.uid &&
-        changedKeys().hasOnly(['name', 'archived', 'adminUid', 'memberUids']) &&
+        changedKeys().hasOnly(['name', 'archived', 'adminUid', 'memberUids', 'inviteCode']) &&
+        (!changedKeys().hasAny(['inviteCode']) || hasOwnNewCode(groupId)) &&
         familyMemberUids(resource.data).hasAll(familyMemberUids(request.resource.data)) &&
         request.resource.data.adminUid in familyMemberUids(request.resource.data);
+    }
+
+    function hasOwnNewCode(groupId) {
+      let code = request.resource.data.inviteCode;
+      return code is string && code.matches('^[A-Z0-9]{6}$') &&
+        getAfter(/databases/$(database)/documents/inviteCodeIndex/$(code)).data.groupId
+          == groupId;
     }
 
     match /familyGroups/{groupId} {
@@ -176,7 +185,7 @@ service cloud.firestore {
         request.resource.data.get('connectedGroupIds', []) == [];
       allow update: if isSuperAdmin() || (
         isSignedIn() && (
-          isAdminEditingFamilyGroup() ||
+          isAdminEditingFamilyGroup(groupId) ||
           isLeavingFamilyGroup() ||
           isJoiningFamilyGroup(groupId)
         )

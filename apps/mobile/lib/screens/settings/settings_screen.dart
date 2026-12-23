@@ -17,6 +17,7 @@ import '../../services/callkit_coordinator.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/storage_service.dart';
+import 'family_people_screen.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.inviteCode});
@@ -321,12 +322,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               onDelete: group.adminUid == profile?.uid
                   ? () => _confirmDeleteGroup(group.id, group.name, group.inviteCode)
                   : null,
+              onPeople: () => context.go('/settings/family/${group.id}'),
+              onLeave: () => startLeavingFamily(context, ref, group),
             ),
           if (selectedGroup != null && !isSelectedAdmin) ...[
             const SizedBox(height: 8),
             DropdownButtonFormField<Relationship>(
-              key: ValueKey('${selectedGroup.id}-${currentMember?.relationship}'),
-              initialValue: currentMember?.relationship == Relationship.admin
+              key: ValueKey(
+                '${selectedGroup.id}-${currentMember?.relationship}-'
+                '${currentMember?.relationshipPending}',
+              ),
+              // Someone who just handed over the family hasn't chosen yet.
+              initialValue: currentMember?.relationship == Relationship.admin ||
+                      currentMember?.relationshipPending == true
                   ? null
                   : currentMember?.relationship,
               isExpanded: true,
@@ -420,6 +428,8 @@ class _FamilyCard extends StatelessWidget {
     required this.onShow,
     required this.onInvite,
     required this.onDelete,
+    required this.onPeople,
+    required this.onLeave,
   });
 
   final String name;
@@ -430,6 +440,8 @@ class _FamilyCard extends StatelessWidget {
   final VoidCallback onShow;
   final VoidCallback onInvite;
   final VoidCallback? onDelete;
+  final VoidCallback onPeople;
+  final VoidCallback onLeave;
 
   @override
   Widget build(BuildContext context) {
@@ -454,10 +466,11 @@ class _FamilyCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (onDelete != null)
-                  PopupMenuButton<void>(
-                    tooltip: 'More choices for $name',
-                    itemBuilder: (_) => [
+                PopupMenuButton<void>(
+                  tooltip: 'More choices for $name',
+                  itemBuilder: (_) => [
+                    PopupMenuItem(onTap: onLeave, child: const Text('Leave this family')),
+                    if (onDelete != null)
                       PopupMenuItem(
                         onTap: onDelete,
                         child: const Text(
@@ -465,10 +478,8 @@ class _FamilyCard extends StatelessWidget {
                           style: TextStyle(color: AppColors.dangerText),
                         ),
                       ),
-                    ],
-                  )
-                else
-                  const SizedBox(height: 48),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 4),
@@ -481,6 +492,12 @@ class _FamilyCard extends StatelessWidget {
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                   icon: const Icon(Icons.person_add, size: 20),
                   label: const Text('Invite'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onPeople,
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                  icon: const Icon(Icons.people_outline, size: 20),
+                  label: const Text('People'),
                 ),
                 if (showing == true)
                   const Text(

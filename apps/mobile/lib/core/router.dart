@@ -19,6 +19,7 @@ import '../screens/gallery/media_viewer_screen.dart';
 import '../screens/moments/announcement_detail_screen.dart';
 import '../screens/moments/create_announcement_screen.dart';
 import '../screens/moments/moments_screen.dart';
+import '../screens/settings/family_people_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../services/auth_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -326,6 +327,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (_, state) => SettingsScreen(
               inviteCode: state.uri.queryParameters['invite'],
             ),
+            routes: [
+              GoRoute(
+                path: 'family/:groupId',
+                builder: (_, state) => FamilyPeopleScreen(
+                  groupId: state.pathParameters['groupId']!,
+                ),
+              ),
+            ],
           ),
         ],
       ),

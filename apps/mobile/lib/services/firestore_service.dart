@@ -235,6 +235,202 @@ class FirestoreService {
     await batch.commit();
   }
 
+  /// The family's own people, straight from the server. Choosing who takes over
+  /// a family, or whether anyone is left in it, must not rely on a stale copy.
+  /// People who are only here through a linked family are left out.
+  Future<List<FamilyMemberModel>> fetchMembers(FamilyGroupModel group) async {
+    final snap = await _members
+        .where('groupId', isEqualTo: group.id)
+        .get(const GetOptions(source: Source.server));
+    return snap.docs
+        .map((d) => FamilyMemberModel.fromFirestore(d.data(), d.id))
+        .where((m) => group.memberUids.contains(m.uid))
+        .toList();
+  }
+
+  // The changes below use transactions, not batches: a batch made without a
+  // connection is saved up and applied later, which nobody expects here.
+
+  Future<FamilyGroupModel> _groupIn(Transaction tx, String groupId) async {
+    final snap = await tx.get(_groups.doc(groupId));
+    if (!snap.exists) throw Exception('This family no longer exists.');
+    return FamilyGroupModel.fromFirestore(snap.data()!, snap.id);
+  }
+
+  Future<FamilyGroupModel> _groupRunBy(Transaction tx, String groupId, String adminUid) async {
+    final group = await _groupIn(tx, groupId);
+    if (group.adminUid != adminUid) {
+      throw Exception('Only the family admin can do this.');
+    }
+    return group;
+  }
+
+  static const _adminMembership = {
+    'role': 'admin',
+    'relationship': 'admin',
+    'relationshipPending': false,
+  };
+
+  /// Makes someone else the admin. The old admin stays as a member and is asked
+  /// how they are related, because "admin" was stored in its place.
+  Future<void> transferFamilyAdmin({
+    required String groupId,
+    required String adminUid,
+    required String newAdminUid,
+  }) {
+    return _db.runTransaction((tx) async {
+      final group = await _groupRunBy(tx, groupId, adminUid);
+      final newMember = _members.doc(familyMemberDocId(newAdminUid, groupId));
+      final oldMember = _members.doc(familyMemberDocId(adminUid, groupId));
+      final newSnap = await tx.get(newMember);
+      final oldSnap = await tx.get(oldMember);
+      if (!newSnap.exists || !group.memberUids.contains(newAdminUid)) {
+        throw Exception('That person is no longer in this family.');
+      }
+
+      tx.update(_groups.doc(groupId), {'adminUid': newAdminUid});
+      tx.update(newMember, _adminMembership);
+      if (oldSnap.exists) {
+        tx.update(oldMember, {
+          'role': 'member',
+          'relationship': 'cousin',
+          'relationshipPending': true,
+        });
+      }
+    });
+  }
+
+  /// Takes someone out of the family. The family code changes with it, or they
+  /// could walk straight back in with the one they already have.
+  Future<void> removeFamilyMember({
+    required String groupId,
+    required String adminUid,
+    required String memberUid,
+  }) {
+    if (memberUid == adminUid) {
+      throw Exception('To leave the family yourself, choose “Leave this family”.');
+    }
+    final newCode = generateInviteCode();
+    return _db.runTransaction((tx) async {
+      final group = await _groupRunBy(tx, groupId, adminUid);
+      final member = _members.doc(familyMemberDocId(memberUid, groupId));
+      final memberSnap = await tx.get(member);
+      final oldCode = await _codeIndexIn(tx, group);
+
+      tx.update(_groups.doc(groupId), {
+        'memberUids': FieldValue.arrayRemove([memberUid]),
+        'inviteCode': newCode,
+      });
+      if (memberSnap.exists) tx.delete(member);
+      if (oldCode != null) tx.delete(oldCode);
+      tx.set(_inviteIndex.doc(newCode), {
+        'groupId': groupId,
+        'groupName': group.name,
+        'adminUid': adminUid,
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+      });
+    });
+  }
+
+  /// The lookup entry for the family's current code, if it has one. Deleting an
+  /// entry that isn't there is refused by the security rules.
+  Future<DocumentReference<Map<String, dynamic>>?> _codeIndexIn(
+    Transaction tx,
+    FamilyGroupModel group,
+  ) async {
+    final code = normalizeInviteCode(group.inviteCode);
+    if (code.isEmpty) return null;
+    final snap = await tx.get(_inviteIndex.doc(code));
+    return snap.data()?['groupId'] == group.id ? snap.reference : null;
+  }
+
+  /// Leaves a family. An admin must name [newAdminUid] to take over, unless
+  /// nobody else is left. Then the family is archived, as the admin panel does:
+  /// everything in it is kept, and FamilyLine support can bring it back.
+  Future<void> leaveFamilyGroup({
+    required FamilyGroupModel group,
+    required String uid,
+    String? newAdminUid,
+  }) async {
+    final onlyLinkedThroughThis = await _linkedOnlyThrough(group, uid);
+    if (group.adminUid == uid && newAdminUid == null) {
+      final fresh = await _groups.doc(group.id).get(const GetOptions(source: Source.server));
+      if (!fresh.exists) throw Exception('This family no longer exists.');
+      final people =
+          await fetchMembers(FamilyGroupModel.fromFirestore(fresh.data()!, fresh.id));
+      if (people.any((m) => m.uid != uid)) {
+        throw Exception('Someone else is in this family now. Please choose a new admin first.');
+      }
+    }
+
+    await _db.runTransaction((tx) async {
+      final current = await _groupIn(tx, group.id);
+      final groupRef = _groups.doc(group.id);
+      final ownRef = _members.doc(familyMemberDocId(uid, group.id));
+      final ownSnap = await tx.get(ownRef);
+
+      if (current.adminUid != uid) {
+        tx.update(groupRef, {
+          'memberUids': FieldValue.arrayRemove([uid]),
+        });
+        if (ownSnap.exists) tx.delete(ownRef);
+      } else if (newAdminUid != null) {
+        final newRef = _members.doc(familyMemberDocId(newAdminUid, group.id));
+        final newSnap = await tx.get(newRef);
+        if (!newSnap.exists || !current.memberUids.contains(newAdminUid)) {
+          throw Exception('That person is no longer in this family.');
+        }
+        tx.update(groupRef, {
+          'adminUid': newAdminUid,
+          'memberUids': FieldValue.arrayRemove([uid]),
+        });
+        tx.update(newRef, _adminMembership);
+        if (ownSnap.exists) tx.delete(ownRef);
+      } else if (group.adminUid != uid) {
+        throw Exception('You’re the family admin now. Please choose a new admin first.');
+      } else {
+        final code = await _codeIndexIn(tx, current);
+        tx.update(groupRef, {'archived': true});
+        // Nobody should be able to join a family that is closed.
+        if (code != null) tx.delete(code);
+      }
+
+      for (final linked in onlyLinkedThroughThis) {
+        tx.update(linked, {
+          'memberUids': FieldValue.arrayRemove([uid]),
+        });
+      }
+    });
+  }
+
+  /// Linking two families puts everyone on both lists. These are the linked
+  /// families [uid] would keep seeing after leaving [group] without having any
+  /// other reason to be in them.
+  Future<List<DocumentReference<Map<String, dynamic>>>> _linkedOnlyThrough(
+    FamilyGroupModel group,
+    String uid,
+  ) async {
+    final linkedIds = group.connectedGroupIds ?? const [];
+    if (linkedIds.isEmpty) return const [];
+
+    const server = GetOptions(source: Source.server);
+    final memberships = await _members.where('uid', isEqualTo: uid).get(server);
+    final own = {for (final m in memberships.docs) m.data()['groupId']};
+    // Older accounts can lack a record; never take those out by guesswork.
+    if (!own.contains(group.id)) return const [];
+
+    final families = await _groups.where('memberUids', arrayContains: uid).get(server);
+    return [
+      for (final doc in families.docs)
+        if (linkedIds.contains(doc.id) &&
+            !own.contains(doc.id) &&
+            doc.data()['adminUid'] != uid &&
+            !List<String>.from(doc.data()['connectedGroupIds'] as List? ?? [])
+                .any((id) => id != group.id && own.contains(id)))
+          doc.reference,
+    ];
+  }
+
   Future<InviteLookup?> findGroupByInviteCode(String code) async {
     final normalized = normalizeInviteCode(code);
     if (normalized.length != 6) return null;
