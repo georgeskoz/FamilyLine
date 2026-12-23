@@ -117,7 +117,11 @@ class AuthService {
   }
 
   Future<void> signOut() async {
-    await GoogleSignIn().signOut();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {
+      // Only matters to people who used Google. It must not keep anyone signed in.
+    }
     await _auth.signOut();
   }
 }

@@ -160,6 +160,16 @@ void main() {
     });
   });
 
+  test('a call the other person ended is over even while audio is linked', () {
+    final ui = resolveCallUiState(
+      isCaller: false,
+      peerName: 'Caller',
+      rtc: WebRtcCallStatus.active,
+      session: session(status: CallSessionStatus.ended, answeredAt: 2000),
+    );
+    expect(ui.phase, CallPhase.ended);
+  });
+
   group('describeCallError', () {
     test('explains RTDB permission-denied', () {
       final text = describeCallError(

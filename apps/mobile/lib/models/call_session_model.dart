@@ -5,7 +5,9 @@ enum CallSessionStatus {
   active,
   ended,
   noAnswer,
-  skipped,
+  skipped;
+
+  bool get isOver => this != ringing && this != active;
 }
 
 class CallSessionModel {

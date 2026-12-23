@@ -14,6 +14,7 @@ import { Phone, PhoneOff, Video } from 'lucide-react';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
 import { CallOverlay } from '@/components/CallOverlay';
+import { useCallOver } from '@/lib/useCallOver';
 
 /**
  * Global listener for incoming 1:1 / sequential family call rings.
@@ -196,6 +197,11 @@ function ActiveIncomingCall({
     callType: session.type,
   });
   const startedRef = useRef(false);
+
+  useCallOver(session.id, () => {
+    webrtc.endCall();
+    onEnd();
+  });
 
   useEffect(() => {
     if (startedRef.current) return;

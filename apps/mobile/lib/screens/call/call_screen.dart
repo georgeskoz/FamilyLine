@@ -90,12 +90,25 @@ class _CallScreenState extends ConsumerState<CallScreen> {
             'delivered=${session?.deliveredAt} answered=${session?.answeredAt}');
         setState(() => _session = session);
         _syncTimers();
+        if (session != null && session.status.isOver) _onCallOver(session);
       },
       onError: (Object e) {
         _log('session listen error: $e');
         _setFailure(describeCallError(e));
       },
     );
+  }
+
+  /// The other person hung up, declined or was skipped. Turn off this phone's
+  /// microphone and camera at once. After a real conversation there is nothing
+  /// left to read, so close the screen too.
+  void _onCallOver(CallSessionModel session) {
+    if (_leaving) return;
+    if (session.answeredAt != null) {
+      unawaited(_safeEndAndLeave());
+    } else {
+      unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
+    }
   }
 
   /// Timers that guarantee the screen can never sit on a spinner forever.
