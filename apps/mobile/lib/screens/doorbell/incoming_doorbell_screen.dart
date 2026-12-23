@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/doorbell_event_model.dart';
 import '../../providers/doorbell_provider.dart';
@@ -75,7 +76,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(friendlyError(err))),
         );
         setState(() => _busy = false);
       }

@@ -7,6 +7,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { getDb, useFamilyGroups, useAlbums } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
+import { friendlyError } from '@/lib/friendlyError';
 import { useAuthContext } from '@/components/AuthProvider';
 
 export default function GalleryPage() {
@@ -18,6 +19,7 @@ export default function GalleryPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [albumName, setAlbumName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
 
   useEffect(() => {
     if (groups.length > 0 && !activeGroupId) {
@@ -29,9 +31,10 @@ export default function GalleryPage() {
     e.preventDefault();
     if (!firebaseUser || !activeGroupId || !albumName.trim()) return;
     const trimmed = albumName.trim();
+    setCreateError('');
     const taken = albums.some((album) => album.name.trim().toLowerCase() === trimmed.toLowerCase());
     if (taken) {
-      window.alert(`An album named "${trimmed}" already exists in this family.`);
+      setCreateError(`You already have an album called “${trimmed}”. Please pick another name.`);
       return;
     }
 
@@ -49,6 +52,9 @@ export default function GalleryPage() {
       });
       setAlbumName('');
       setShowCreate(false);
+    } catch (err) {
+      console.error('[gallery] could not create album:', err);
+      setCreateError(friendlyError(err, 'We couldn’t make that album. Please try again.'));
     } finally {
       setCreating(false);
     }
@@ -56,7 +62,7 @@ export default function GalleryPage() {
 
   return (
     <AuthGuard>
-      <AppShell title="Family Gallery">
+      <AppShell title="Photo albums">
         {groups.length > 1 && (
           <select
             value={activeGroupId}
@@ -72,7 +78,7 @@ export default function GalleryPage() {
         )}
 
         <div className="mb-6 flex items-center justify-between gap-3">
-          <p className="text-sm text-navy/60">Photo and video albums for your family group.</p>
+          <p className="text-sm text-navy/60">Photos and videos your family shares.</p>
           <button
             type="button"
             onClick={() => setShowCreate(true)}
@@ -80,25 +86,31 @@ export default function GalleryPage() {
             disabled={!activeGroupId}
           >
             <Plus className="h-4 w-4" />
-            New Album
+            New album
           </button>
         </div>
 
         {showCreate && (
           <form onSubmit={handleCreateAlbum} className="card mb-6 space-y-4">
-            <h2 className="text-lg font-semibold text-navy">Create Album</h2>
+            <h2 className="text-lg font-semibold text-navy">Name your album</h2>
             <input
               type="text"
               value={albumName}
               onChange={(e) => setAlbumName(e.target.value)}
-              placeholder="Album name, e.g. Summer 2026"
+              placeholder="For example, Summer 2026"
+              aria-label="Album name"
               className="input-field"
               required
               autoFocus
             />
+            {createError && (
+              <p className="text-sm text-red-700" role="alert">
+                {createError}
+              </p>
+            )}
             <div className="flex gap-3">
               <button type="submit" className="btn-primary flex-1" disabled={creating}>
-                {creating ? 'Creating...' : 'Create'}
+                {creating ? 'Creating…' : 'Create'}
               </button>
               <button
                 type="button"
@@ -106,6 +118,7 @@ export default function GalleryPage() {
                 onClick={() => {
                   setShowCreate(false);
                   setAlbumName('');
+                  setCreateError('');
                 }}
               >
                 Cancel
@@ -119,13 +132,17 @@ export default function GalleryPage() {
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-navy" />
           </div>
         ) : error ? (
-          <div className="card py-8 text-center text-sm text-red-600">{error}</div>
+          <div className="card py-8 text-center text-navy/70">
+            We couldn’t load your albums. Please try again in a moment.
+          </div>
         ) : albums.length === 0 ? (
           <div className="card py-10 text-center">
             <Images className="mx-auto mb-3 h-12 w-12 text-navy/20" />
-            <p className="mb-4 text-navy/60">No albums yet. Create one to start sharing photos.</p>
+            <p className="mb-4 text-navy/60">
+              No albums yet. Make one and share your first photos.
+            </p>
             <button type="button" onClick={() => setShowCreate(true)} className="btn-primary">
-              Create First Album
+              Make an album
             </button>
           </div>
         ) : (
@@ -147,7 +164,8 @@ export default function GalleryPage() {
                 <div className="p-4">
                   <p className="truncate font-semibold text-navy">{album.name}</p>
                   <p className="text-sm text-navy/50">
-                    {album.mediaCount ?? 0} item{(album.mediaCount ?? 0) === 1 ? '' : 's'}
+                    {album.mediaCount ?? 0}{' '}
+                    {album.mediaCount === 1 ? 'photo or video' : 'photos and videos'}
                   </p>
                 </div>
               </Link>

@@ -1,477 +1,432 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { collection, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { getDb, User, FamilyGroup, UserRole, UserStatus } from '@familyline/shared';
-import { Search, UserX, Eye, Trash2, UserPlus } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  calcAge,
+  DEFAULT_MINOR_AGE_THRESHOLD,
+  getMinorAgeThreshold,
+  isUserMinor,
+  User,
+  UserRole,
+} from '@familyline/shared';
+import { Search, UserPlus } from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AdminShell } from '@/components/Sidebar';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { logAdminAction } from '@/lib/adminLog';
-import { useAdminUser } from '@/hooks/useAdminUser';
-import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import { usePagination } from '@/hooks/usePagination';
-import { useToast } from '@/components/providers/ToastProvider';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { DataList } from '@/components/admin/DataList';
+import { DataState } from '@/components/admin/DataState';
 import { EmptyState } from '@/components/admin/EmptyState';
-import { Pagination } from '@/components/admin/Pagination';
 import { TableSkeleton } from '@/components/admin/Skeletons';
-import {
-  normalizeUser,
-  normalizeGroup,
-  safeLower,
-  formatDate,
-  calcAge,
-  displayField,
-} from '@/lib/normalize';
-import { createUserAccount, getFirebaseAuthErrorMessage } from '@/lib/createUser';
+import { useAdminAction } from '@/hooks/useAdminAction';
+import { useFamilies, useMemberships, usePeople } from '@/hooks/useAdminData';
+import { removePerson, setPersonPaused } from '@/lib/adminActions';
+import { createUserAccount } from '@/lib/createUser';
+import { displayField, formatDate, safeLower } from '@/lib/normalize';
 
-interface UserWithGroups extends User {
-  groupsCount: number;
-}
+type Filter = 'current' | 'active' | 'paused' | 'children' | 'owners' | 'removed';
+type Choice = 'pause' | 'unpause' | 'remove' | 'restore';
 
-const emptyAddUserForm = {
+const emptyForm = {
   displayName: '',
   email: '',
   phone: '',
   password: '',
   role: 'member' as UserRole,
   dateOfBirth: '',
-  status: 'active' as UserStatus,
 };
 
-export default function UsersPage() {
-  const { adminUid, adminName } = useAdminUser();
-  const { toast } = useToast();
-  const [users, setUsers] = useState<UserWithGroups[]>([]);
-  const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | UserStatus>('all');
-  const [loading, setLoading] = useState(true);
-  const [selectedUser, setSelectedUser] = useState<UserWithGroups | null>(null);
-  const [confirmAction, setConfirmAction] = useState<{
-    type: 'suspend' | 'remove';
-    user: UserWithGroups;
-  } | null>(null);
-  const [actionLoading, setActionLoading] = useState(false);
-  const [addUserOpen, setAddUserOpen] = useState(false);
-  const [addUserForm, setAddUserForm] = useState(emptyAddUserForm);
-  const [addUserLoading, setAddUserLoading] = useState(false);
+const isPaused = (user: User) => user.suspended || user.status === 'suspended';
 
-  const debouncedSearch = useDebouncedValue(search);
+export default function UsersPage() {
+  const people = usePeople();
+  const families = useFamilies();
+  const memberships = useMemberships();
+  const { busy, run } = useAdminAction();
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<Filter>('current');
+  const [childAge, setChildAge] = useState(DEFAULT_MINOR_AGE_THRESHOLD);
+  const [viewing, setViewing] = useState<User | null>(null);
+  const [choice, setChoice] = useState<{ type: Choice; user: User } | null>(null);
+  const [newAdmins, setNewAdmins] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
+  const [form, setForm] = useState(emptyForm);
 
   useEffect(() => {
-    let groups: FamilyGroup[] = [];
-
-    const unsubGroups = onSnapshot(collection(getDb(), 'familyGroups'), (snap) => {
-      groups = snap.docs.map((d) => normalizeGroup(d.id, d.data() as Record<string, unknown>));
-      setUsers((prev) =>
-        prev.map((u) => ({
-          ...u,
-          groupsCount: groups.filter((g) => g.memberUids.includes(u.uid)).length,
-        }))
-      );
-    });
-
-    const unsubUsers = onSnapshot(collection(getDb(), 'users'), (snap) => {
-      const userList = snap.docs.map((d) => {
-        const user = normalizeUser(d.id, d.data() as Record<string, unknown>);
-        const groupsCount = groups.filter((g) => g.memberUids.includes(user.uid)).length;
-        return { ...user, groupsCount };
-      });
-      setUsers(userList);
-      setLoading(false);
-    });
-
-    return () => {
-      unsubGroups();
-      unsubUsers();
-    };
+    void getMinorAgeThreshold().then(setChildAge);
   }, []);
 
-  const filtered = useMemo(() => {
-    const q = safeLower(debouncedSearch);
-    return users.filter((u) => {
-      const matchesSearch =
-        safeLower(u.displayName).includes(q) ||
-        safeLower(u.email).includes(q) ||
-        safeLower(u.phone).includes(q);
-      const status = u.status ?? 'active';
-      const matchesRole = roleFilter === 'all' || u.role === roleFilter;
-      const matchesStatus = statusFilter === 'all' || status === statusFilter;
-      return matchesSearch && matchesRole && matchesStatus;
+  const isChild = (user: User) => isUserMinor(user, childAge);
+  const familiesOf = (uid: string) =>
+    (families.data ?? []).filter(
+      (f) =>
+        f.adminUid === uid || memberships.data?.some((m) => m.groupId === f.id && m.uid === uid)
+    );
+
+  const matchesFilter = (user: User) => {
+    if (filter === 'removed') return !!user.removedAt;
+    if (user.removedAt) return false;
+    switch (filter) {
+      case 'active':
+        return !isPaused(user);
+      case 'paused':
+        return isPaused(user);
+      case 'children':
+        return isChild(user);
+      case 'owners':
+        return user.role === 'super_admin';
+      default:
+        return true;
+    }
+  };
+
+  const q = safeLower(search.trim());
+  const shown = (people.data ?? [])
+    .filter(matchesFilter)
+    .filter((u) => [u.displayName, u.email, u.phone].some((v) => safeLower(v).includes(q)))
+    .sort((a, b) => a.displayName.localeCompare(b.displayName));
+
+  // A family needs an admin, so whoever is removed has to hand theirs over.
+  const handovers =
+    choice?.type === 'remove'
+      ? (families.data ?? [])
+          .filter((f) => f.adminUid === choice.user.uid)
+          .map((family) => ({
+            family,
+            candidates: (memberships.data ?? []).filter((m) => {
+              const user = people.data?.find((p) => p.uid === m.uid);
+              return (
+                m.groupId === family.id && m.uid !== choice.user.uid && !!user && !isPaused(user)
+              );
+            }),
+          }))
+      : [];
+  const missingHandover = handovers.some(
+    ({ family, candidates }) => candidates.length > 0 && !newAdmins[family.id]
+  );
+
+  const choose = (type: Choice, user: User) => {
+    setNewAdmins({});
+    setChoice({ type, user });
+  };
+
+  const confirm = async () => {
+    if (!choice) return;
+    const { type, user } = choice;
+    const name = user.displayName;
+    const words = {
+      pause: {
+        action: 'suspend_user',
+        success: `${name}’s account is paused`,
+        details: `Paused ${name}`,
+      },
+      unpause: {
+        action: 'unsuspend_user',
+        success: `${name} can use FamilyLine again`,
+        details: `Unpaused ${name}`,
+      },
+      remove: { action: 'remove_user', success: `${name} was removed`, details: `Removed ${name}` },
+      restore: {
+        action: 'restore_user',
+        success: `${name} can sign in again`,
+        details: `Restored ${name}`,
+      },
+    }[type];
+    await run({
+      work: () =>
+        type === 'remove'
+          ? removePerson(user.uid, newAdmins)
+          : setPersonPaused(user.uid, type === 'pause'),
+      failure: 'That didn’t work. Please try again.',
+      targetType: 'user',
+      targetId: user.uid,
+      ...words,
     });
-  }, [users, debouncedSearch, roleFilter, statusFilter]);
+    setChoice(null);
+  };
 
-  const { page, setPage, totalPages, paginatedItems, resetPage, pageSize, totalItems } =
-    usePagination(filtered);
-
-  useEffect(() => {
-    resetPage();
-  }, [debouncedSearch, roleFilter, statusFilter, resetPage]);
-
-  const handleSuspend = async (user: UserWithGroups) => {
-    setActionLoading(true);
-    const newStatus: UserStatus = (user.status ?? 'active') === 'suspended' ? 'active' : 'suspended';
-    try {
-      await updateDoc(doc(getDb(), 'users', user.uid), {
-        status: newStatus,
-        suspended: newStatus === 'suspended',
-      });
-      await logAdminAction(
-        adminUid,
-        adminName,
-        newStatus === 'suspended' ? 'suspend_user' : 'unsuspend_user',
-        user.uid,
-        'user',
-        `${newStatus === 'suspended' ? 'Suspended' : 'Unsuspended'} ${user.displayName}`
-      );
-      toast(newStatus === 'suspended' ? 'User suspended' : 'User reactivated');
-    } catch {
-      toast('Failed to update user status', 'error');
-    } finally {
-      setActionLoading(false);
-      setConfirmAction(null);
+  const dialog = (() => {
+    const name = choice?.user.displayName ?? '';
+    switch (choice?.type) {
+      case 'pause':
+        return {
+          title: `Pause ${name}’s account?`,
+          description:
+            'They will see “Your account is paused” and can’t call, message or see photos until you unpause them. They stay in their families.',
+          confirmLabel: 'Pause account',
+        };
+      case 'unpause':
+        return {
+          title: `Unpause ${name}’s account?`,
+          description: 'They can use FamilyLine again straight away.',
+          confirmLabel: 'Unpause',
+        };
+      case 'remove':
+        return {
+          title: `Remove ${name}?`,
+          description:
+            'They will be taken out of their families and locked out of FamilyLine. What they already shared stays. You can restore the account later, but they will need new invites to their families.',
+          confirmLabel: 'Remove person',
+        };
+      case 'restore':
+        return {
+          title: `Restore ${name}?`,
+          description: 'They can sign in again, but need an invite code to rejoin a family.',
+          confirmLabel: 'Restore',
+        };
+      default:
+        return { title: '', description: '', confirmLabel: '' };
     }
-  };
+  })();
 
-  const handleRemove = async (user: UserWithGroups) => {
-    setActionLoading(true);
-    try {
-      await deleteDoc(doc(getDb(), 'users', user.uid));
-      await logAdminAction(adminUid, adminName, 'remove_user', user.uid, 'user', `Removed ${user.displayName}`);
-      toast('User removed successfully');
-    } catch {
-      toast('Failed to remove user', 'error');
-    } finally {
-      setActionLoading(false);
-      setConfirmAction(null);
-    }
-  };
-
-  const isMinor = (user: User) => {
-    if (user.isMinor) return true;
-    const age = calcAge(user.dateOfBirth ?? '');
-    return age !== null && age < 18;
-  };
-
-  const computedAge = calcAge(addUserForm.dateOfBirth);
-  const computedIsMinor = computedAge !== null && computedAge < 18;
-
-  const handleAddUser = async (e: React.FormEvent) => {
+  const addPerson = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!addUserForm.displayName.trim() || !addUserForm.email.trim() || !addUserForm.password) {
-      toast('Please fill in all required fields', 'error');
-      return;
-    }
-    if (addUserForm.password.length < 6) {
-      toast('Password must be at least 6 characters', 'error');
-      return;
-    }
-
-    setAddUserLoading(true);
-    try {
-      const uid = await createUserAccount({
-        displayName: addUserForm.displayName,
-        email: addUserForm.email,
-        phone: addUserForm.phone,
-        password: addUserForm.password,
-        role: addUserForm.role,
-        dateOfBirth: addUserForm.dateOfBirth,
-        status: addUserForm.status,
-      });
-
-      await logAdminAction(
-        adminUid,
-        adminName,
-        'create_user',
-        uid,
-        'user',
-        `Created user ${addUserForm.displayName.trim()} (${addUserForm.email.trim()})`
-      );
-
-      toast(`User created successfully. UID: ${uid}`);
-      setAddUserOpen(false);
-      setAddUserForm(emptyAddUserForm);
-    } catch (err: unknown) {
-      const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
-      toast(getFirebaseAuthErrorMessage(code), 'error');
-    } finally {
-      setAddUserLoading(false);
+    const done = await run({
+      work: () => createUserAccount({ ...form, status: 'active' }),
+      success: `${form.displayName.trim()} now has an account`,
+      failure: 'We couldn’t create the account. Please try again.',
+      action: 'create_user',
+      targetType: 'user',
+      targetId: '',
+      details: `Added ${form.displayName.trim()} (${form.email.trim()})`,
+    });
+    if (done) {
+      setAdding(false);
+      setForm(emptyForm);
     }
   };
+
+  const field = (key: keyof typeof emptyForm) => ({
+    id: `new-${key}`,
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm((f) => ({ ...f, [key]: e.target.value })),
+  });
+  const newAge = calcAge(form.dateOfBirth);
+
+  const status = (user: User) =>
+    user.removedAt ? (
+      <Badge variant="secondary">Removed</Badge>
+    ) : isPaused(user) ? (
+      <Badge variant="destructive">Paused</Badge>
+    ) : (
+      <Badge variant="success">Active</Badge>
+    );
 
   return (
     <AdminGuard>
-      <AdminShell title="Users">
-        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center">
-          <div className="relative max-w-sm flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              placeholder="Search by name, email, or phone..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-10"
-            />
+      <AdminShell title="People" intro="Everyone with a FamilyLine account.">
+        <DataState
+          sources={[people, families, memberships]}
+          skeleton={<TableSkeleton rows={8} cols={5} />}
+        >
+          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1 sm:max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                aria-label="Search people"
+                placeholder="Search by name, email or phone"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <select
+              aria-label="Show"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value as Filter)}
+              className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+            >
+              <option value="current">Everyone</option>
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="children">Children</option>
+              <option value="owners">Owners</option>
+              <option value="removed">Removed</option>
+            </select>
+            <Button onClick={() => setAdding(true)} className="sm:ml-auto">
+              <UserPlus className="mr-2 h-4 w-4" />
+              Add a person
+            </Button>
           </div>
-          <Button onClick={() => setAddUserOpen(true)}>
-            <UserPlus className="mr-2 h-4 w-4" />
-            Add User
-          </Button>
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as typeof roleFilter)}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-          >
-            <option value="all">All roles</option>
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-            <option value="super_admin">Super Admin</option>
-          </select>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
-            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="suspended">Suspended</option>
-          </select>
-        </div>
 
-        {loading ? (
-          <TableSkeleton rows={8} cols={9} />
-        ) : filtered.length === 0 ? (
-          <EmptyState title="No users found" description="Try adjusting your search or filters." />
-        ) : (
-          <div className="overflow-hidden rounded-xl border bg-white shadow-sm">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Phone</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Groups</TableHead>
-                  <TableHead>Minor</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Joined</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedItems.map((user) => (
-                  <TableRow key={user.uid}>
-                    <TableCell className="font-medium">{user.displayName}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{user.email}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {displayField(user.phone)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={user.role === 'super_admin' ? 'default' : 'secondary'}>
-                        {user.role}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{user.groupsCount}</TableCell>
-                    <TableCell>
-                      {isMinor(user) ? <Badge variant="warning">Minor</Badge> : '—'}
-                    </TableCell>
-                    <TableCell>
-                      {(user.status ?? 'active') === 'suspended' ? (
-                        <Badge variant="destructive">Suspended</Badge>
-                      ) : (
-                        <Badge variant="success">Active</Badge>
+          {shown.length === 0 ? (
+            <EmptyState title="No one found" description="Try another search or filter." />
+          ) : (
+            <DataList
+              key={`${filter}-${search}`}
+              items={shown}
+              itemKey={(u) => u.uid}
+              columns={[
+                {
+                  label: 'Person',
+                  cell: (u) => (
+                    <>
+                      <span className="font-medium">{u.displayName}</span>
+                      {u.role === 'super_admin' && <Badge className="ml-2">Owner</Badge>}
+                      {isChild(u) && (
+                        <Badge variant="warning" className="ml-2">
+                          Child
+                        </Badge>
                       )}
-                    </TableCell>
-                    <TableCell>{formatDate(user.createdAt)}</TableCell>
-                    <TableCell className="text-right">
-                      {user.role !== 'super_admin' && (
-                        <div className="flex justify-end gap-2">
-                          <Button variant="outline" size="sm" onClick={() => setSelectedUser(user)}>
-                            <Eye className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setConfirmAction({ type: 'suspend', user })}
-                          >
-                            <UserX className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => setConfirmAction({ type: 'remove', user })}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              pageSize={pageSize}
-              onPageChange={setPage}
+                      <span className="block break-all text-sm text-gray-500">
+                        {u.email !== '—' ? u.email : u.phone}
+                      </span>
+                    </>
+                  ),
+                },
+                {
+                  label: 'Families',
+                  cell: (u) =>
+                    familiesOf(u.uid)
+                      .map((f) => f.name)
+                      .join(', ') || 'None',
+                },
+                { label: 'Joined', cell: (u) => formatDate(u.createdAt) },
+                { label: 'Status', cell: status },
+              ]}
+              actions={(u) => (
+                <>
+                  <Button variant="outline" size="sm" onClick={() => setViewing(u)}>
+                    Details
+                  </Button>
+                  {u.role === 'super_admin' ? null : u.removedAt ? (
+                    <Button variant="outline" size="sm" onClick={() => choose('restore', u)}>
+                      Restore
+                    </Button>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => choose(isPaused(u) ? 'unpause' : 'pause', u)}
+                      >
+                        {isPaused(u) ? 'Unpause' : 'Pause'}
+                      </Button>
+                      <Button variant="destructive" size="sm" onClick={() => choose('remove', u)}>
+                        Remove
+                      </Button>
+                    </>
+                  )}
+                </>
+              )}
             />
-          </div>
-        )}
+          )}
+        </DataState>
 
-        <Dialog open={!!selectedUser} onOpenChange={(open) => !open && setSelectedUser(null)}>
-          <DialogContent>
+        <Dialog open={!!viewing} onOpenChange={(open) => !open && setViewing(null)}>
+          <DialogContent aria-describedby={undefined}>
             <DialogHeader>
-              <DialogTitle>User Details</DialogTitle>
+              <DialogTitle>{viewing?.displayName}</DialogTitle>
             </DialogHeader>
-            {selectedUser && (
+            {viewing && (
               <dl className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Name</dt>
-                  <dd className="font-medium">{selectedUser.displayName}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Email</dt>
-                  <dd>{selectedUser.email}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Phone</dt>
-                  <dd>{selectedUser.phone}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Role</dt>
-                  <dd>{selectedUser.role}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Status</dt>
-                  <dd>{selectedUser.status ?? 'active'}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Groups</dt>
-                  <dd>{selectedUser.groupsCount}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">Date of Birth</dt>
-                  <dd>{displayField(selectedUser.dateOfBirth)}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-gray-500">UID</dt>
-                  <dd className="font-mono text-xs">{selectedUser.uid}</dd>
-                </div>
+                {(
+                  [
+                    ['Email', viewing.email],
+                    ['Phone', viewing.phone],
+                    [
+                      'Families',
+                      familiesOf(viewing.uid)
+                        .map((f) =>
+                          f.adminUid === viewing.uid ? `${f.name} (family admin)` : f.name
+                        )
+                        .join(', ') || 'None',
+                    ],
+                    ['Date of birth', displayField(viewing.dateOfBirth, 'Not given')],
+                    ['Age', calcAge(viewing.dateOfBirth ?? '') ?? 'Not known'],
+                    ['Joined', formatDate(viewing.createdAt)],
+                    ['Status', status(viewing)],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div key={label} className="flex justify-between gap-4">
+                    <dt className="shrink-0 text-gray-500">{label}</dt>
+                    <dd className="min-w-0 break-words text-right">{value}</dd>
+                  </div>
+                ))}
               </dl>
             )}
           </DialogContent>
         </Dialog>
 
         <Dialog
-          open={addUserOpen}
+          open={adding}
           onOpenChange={(open) => {
-            setAddUserOpen(open);
-            if (!open) setAddUserForm(emptyAddUserForm);
+            setAdding(open);
+            if (!open) setForm(emptyForm);
           }}
         >
-          <DialogContent className="max-w-md">
+          <DialogContent aria-describedby={undefined}>
             <DialogHeader>
-              <DialogTitle>Add User</DialogTitle>
+              <DialogTitle>Add a person</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleAddUser} className="space-y-4">
+            <form onSubmit={addPerson} className="space-y-4">
               <div>
-                <label className="mb-1 block text-sm font-medium">Display Name</label>
-                <Input
-                  value={addUserForm.displayName}
-                  onChange={(e) => setAddUserForm((f) => ({ ...f, displayName: e.target.value }))}
-                  placeholder="Jane Doe"
-                  required
-                />
+                <label htmlFor="new-displayName" className="mb-1 block text-sm font-medium">
+                  Name
+                </label>
+                <Input {...field('displayName')} required />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">Email</label>
-                <Input
-                  type="email"
-                  value={addUserForm.email}
-                  onChange={(e) => setAddUserForm((f) => ({ ...f, email: e.target.value }))}
-                  placeholder="user@example.com"
-                  required
-                />
+                <label htmlFor="new-email" className="mb-1 block text-sm font-medium">
+                  Email
+                </label>
+                <Input {...field('email')} type="email" required />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">Phone Number</label>
-                <Input
-                  type="tel"
-                  value={addUserForm.phone}
-                  onChange={(e) => setAddUserForm((f) => ({ ...f, phone: e.target.value }))}
-                  placeholder="+1 555 123 4567"
-                />
+                <label htmlFor="new-phone" className="mb-1 block text-sm font-medium">
+                  Phone (optional)
+                </label>
+                <Input {...field('phone')} type="tel" />
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">Password</label>
-                <Input
-                  type="password"
-                  value={addUserForm.password}
-                  onChange={(e) => setAddUserForm((f) => ({ ...f, password: e.target.value }))}
-                  placeholder="Minimum 6 characters"
-                  minLength={6}
-                  required
-                />
+                <label htmlFor="new-password" className="mb-1 block text-sm font-medium">
+                  Password
+                </label>
+                <Input {...field('password')} minLength={6} autoComplete="off" required />
+                <p className="mt-1 text-xs text-gray-500">
+                  At least 6 characters. FamilyLine doesn’t send it, so tell them yourself.
+                </p>
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">Role</label>
-                <select
-                  value={addUserForm.role}
-                  onChange={(e) =>
-                    setAddUserForm((f) => ({ ...f, role: e.target.value as UserRole }))
-                  }
-                  className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                >
-                  <option value="member">Member</option>
-                  <option value="super_admin">Super Admin</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-sm font-medium">Date of Birth</label>
+                <label htmlFor="new-dateOfBirth" className="mb-1 block text-sm font-medium">
+                  Date of birth
+                </label>
                 <Input
+                  {...field('dateOfBirth')}
                   type="date"
-                  value={addUserForm.dateOfBirth}
-                  onChange={(e) => setAddUserForm((f) => ({ ...f, dateOfBirth: e.target.value }))}
+                  max={new Date().toISOString().slice(0, 10)}
+                  required
                 />
-                {addUserForm.dateOfBirth && (
-                  <p className="mt-1 text-xs text-gray-500">
-                    Age: {computedAge ?? '—'} · Minor: {computedIsMinor ? 'Yes' : 'No'}
+                {newAge !== null && newAge < childAge && (
+                  <p className="mt-1 text-xs text-gray-600">
+                    This is a child’s account, so you’ll approve each family they join.
                   </p>
                 )}
               </div>
               <div>
-                <label className="mb-1 block text-sm font-medium">Status</label>
+                <label htmlFor="new-role" className="mb-1 block text-sm font-medium">
+                  What they can do
+                </label>
                 <select
-                  value={addUserForm.status}
-                  onChange={(e) =>
-                    setAddUserForm((f) => ({ ...f, status: e.target.value as UserStatus }))
-                  }
+                  id="new-role"
+                  value={form.role}
+                  onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as UserRole }))}
                   className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
-                  <option value="active">Active</option>
-                  <option value="suspended">Suspended</option>
+                  <option value="member">Use the app</option>
+                  <option value="super_admin">Owner: use the app and this admin panel</option>
                 </select>
               </div>
               <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setAddUserOpen(false)}>
+                <Button type="button" variant="outline" onClick={() => setAdding(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={addUserLoading}>
-                  {addUserLoading ? 'Creating...' : 'Create User'}
+                <Button type="submit" disabled={busy}>
+                  {busy ? 'Creating…' : 'Create account'}
                 </Button>
               </div>
             </form>
@@ -479,37 +434,45 @@ export default function UsersPage() {
         </Dialog>
 
         <ConfirmDialog
-          open={!!confirmAction}
-          title={
-            confirmAction?.type === 'remove'
-              ? 'Remove user?'
-              : (confirmAction?.user.status ?? 'active') === 'suspended'
-                ? 'Reactivate user?'
-                : 'Suspend user?'
-          }
-          description={
-            confirmAction?.type === 'remove'
-              ? `This will permanently remove ${confirmAction?.user.displayName} from the platform.`
-              : (confirmAction?.user.status ?? 'active') === 'suspended'
-                ? `Reactivate ${confirmAction?.user.displayName}?`
-                : `Suspend ${confirmAction?.user.displayName}? They will lose access to the platform.`
-          }
-          confirmLabel={
-            confirmAction?.type === 'remove'
-              ? 'Remove'
-              : (confirmAction?.user.status ?? 'active') === 'suspended'
-                ? 'Reactivate'
-                : 'Suspend'
-          }
-          destructive={confirmAction?.type !== 'suspend' || (confirmAction?.user.status ?? 'active') !== 'suspended'}
-          loading={actionLoading}
-          onConfirm={() => {
-            if (!confirmAction) return;
-            if (confirmAction.type === 'remove') handleRemove(confirmAction.user);
-            else handleSuspend(confirmAction.user);
-          }}
-          onCancel={() => setConfirmAction(null)}
-        />
+          open={!!choice}
+          {...dialog}
+          destructive={choice?.type === 'remove'}
+          loading={busy}
+          confirmDisabled={missingHandover}
+          onConfirm={confirm}
+          onCancel={() => setChoice(null)}
+        >
+          {handovers.map(({ family, candidates }) => (
+            <div key={family.id} className="mt-3 text-sm">
+              {candidates.length === 0 ? (
+                <p className="rounded-md bg-yellow-50 px-3 py-2 text-yellow-900">
+                  {family.name} has no one else to run it, so it will be archived.
+                </p>
+              ) : (
+                <>
+                  <label htmlFor={`admin-${family.id}`} className="mb-1 block font-medium">
+                    Who should run {family.name} instead?
+                  </label>
+                  <select
+                    id={`admin-${family.id}`}
+                    value={newAdmins[family.id] ?? ''}
+                    onChange={(e) =>
+                      setNewAdmins((prev) => ({ ...prev, [family.id]: e.target.value }))
+                    }
+                    className="h-10 w-full rounded-md border border-input bg-background px-3"
+                  >
+                    <option value="">Choose a person</option>
+                    {candidates.map((m) => (
+                      <option key={m.uid} value={m.uid}>
+                        {m.displayName}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </div>
+          ))}
+        </ConfirmDialog>
       </AdminShell>
     </AdminGuard>
   );

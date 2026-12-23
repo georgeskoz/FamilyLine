@@ -4,12 +4,14 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/album_model.dart';
 import '../../providers/gallery_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
+import '../../widgets/error_notice.dart';
 import '../../widgets/media_source_sheet.dart';
 
 class AlbumScreen extends ConsumerStatefulWidget {
@@ -25,18 +27,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
   AlbumModel? _album;
   bool _loadingAlbum = true;
   bool _uploading = false;
-  final _captionController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadAlbum();
-  }
-
-  @override
-  void dispose() {
-    _captionController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadAlbum() async {
@@ -55,9 +50,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Delete this album?'),
-        content: Text('${album.name} and its photos will be removed.'),
+        content: Text('“${album.name}” and all its photos and videos will be gone for everyone. You can’t undo this.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it')),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
@@ -72,7 +67,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(content: Text(friendlyError(err))),
       );
     }
   }
@@ -82,14 +77,16 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (album == null || profile == null) return;
 
-    final picked = await pickFromChoice(
-      choice,
-      maxVideo: const Duration(minutes: 2),
-    );
-    if (picked == null) return;
-
-    setState(() => _uploading = true);
     try {
+      final picked = await pickFromChoice(
+        choice,
+        maxVideo: const Duration(minutes: 2),
+      );
+      if (picked == null || !mounted) return;
+      final caption = await _askCaption(isVideo: picked.isVideo);
+      if (caption == null || !mounted) return;
+
+      setState(() => _uploading = true);
       final url = await ref.read(storageServiceProvider).uploadGalleryMedia(
             groupId: album.groupId,
             albumId: album.id,
@@ -101,31 +98,48 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
             user: profile,
             url: url,
             type: picked.isVideo ? 'video' : 'photo',
-            caption: _captionController.text,
+            caption: caption,
           );
-      _captionController.clear();
       await _loadAlbum();
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+        SnackBar(content: Text(friendlyError(err))),
       );
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
   }
 
-  Widget _mediaButton(String label, IconData icon, MediaChoice choice, {bool filled = false}) {
-    final onPressed = _uploading ? null : () => _upload(choice);
-    final style = ButtonStyle(
-      minimumSize: const WidgetStatePropertyAll(Size(0, 48)),
-      padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 8)),
+  /// Returns null if the person changed their mind.
+  Future<String?> _askCaption({required bool isVideo}) {
+    var caption = '';
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isVideo ? 'Add this video?' : 'Add this photo?'),
+        content: TextField(
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Say something about it (optional)',
+          ),
+          onChanged: (value) => caption = value,
+          onSubmitted: (_) => Navigator.pop(ctx, caption),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, caption),
+            child: const Text('Add to album'),
+          ),
+        ],
+      ),
     );
-    final child = Text(label, textAlign: TextAlign.center);
-    if (filled) {
-      return ElevatedButton.icon(onPressed: onPressed, icon: Icon(icon), label: child, style: style);
-    }
-    return OutlinedButton.icon(onPressed: onPressed, icon: Icon(icon), label: child, style: style);
+  }
+
+  Future<void> _add() async {
+    final choice = await showMediaSourceSheet(context);
+    if (choice != null && mounted) await _upload(choice);
   }
 
   @override
@@ -156,46 +170,33 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
           if (_loadingAlbum)
             const LinearProgressIndicator()
           else if (_album == null)
-            const Text('Album not found.')
-          else ...[
-            TextField(
-              controller: _captionController,
-              decoration: const InputDecoration(
-                labelText: 'Caption for next upload (optional)',
-              ),
+            const Text('This album is no longer available.')
+          else
+            ElevatedButton.icon(
+              onPressed: _uploading ? null : _add,
+              icon: _uploading
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.add_a_photo_outlined),
+              label: Text(_uploading ? 'Adding…' : 'Add a photo or video'),
             ),
-            const SizedBox(height: 12),
-            if (_uploading) ...[
-              const LinearProgressIndicator(),
-              const SizedBox(height: 8),
-              const Text('Uploading...'),
-              const SizedBox(height: 8),
-            ],
-            Row(
-              children: [
-                Expanded(child: _mediaButton('Take photo', Icons.photo_camera_outlined, MediaChoice.takePhoto, filled: true)),
-                const SizedBox(width: 12),
-                Expanded(child: _mediaButton('Photo library', Icons.photo_library_outlined, MediaChoice.photoLibrary)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(child: _mediaButton('Record video', Icons.videocam_outlined, MediaChoice.recordVideo, filled: true)),
-                const SizedBox(width: 12),
-                Expanded(child: _mediaButton('Video library', Icons.video_library_outlined, MediaChoice.videoLibrary)),
-              ],
-            ),
-          ],
           const SizedBox(height: 20),
           mediaAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (err, _) => Text(err.toString(), style: const TextStyle(color: AppColors.danger)),
+            error: (_, __) => const ErrorNotice(
+              'We couldn’t load these photos. Please try again in a moment.',
+            ),
             data: (media) {
               if (media.isEmpty) {
                 return const Padding(
                   padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Center(child: Text('This album is empty. Upload your first photo or video.')),
+                  child: Center(child: Text(
+                      'This album is empty. Add the first photo or video.',
+                      textAlign: TextAlign.center,
+                    )),
                 );
               }
 
@@ -218,10 +219,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          CachedNetworkImage(
-                            imageUrl: item.thumbnailUrl.isEmpty ? item.url : item.thumbnailUrl,
-                            fit: BoxFit.cover,
-                          ),
+                          if (item.isVideo)
+                            const ColoredBox(color: AppColors.primary)
+                          else
+                            CachedNetworkImage(
+                              imageUrl: item.thumbnailUrl.isEmpty ? item.url : item.thumbnailUrl,
+                              fit: BoxFit.cover,
+                            ),
                           if (item.isVideo)
                             const Align(
                               alignment: Alignment.bottomRight,

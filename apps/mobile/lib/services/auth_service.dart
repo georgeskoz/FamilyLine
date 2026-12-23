@@ -77,6 +77,10 @@ class AuthService {
     return user;
   }
 
+  Future<void> sendPasswordReset(String email) {
+    return _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
   Future<void> startPhoneVerification(String phoneNumber) async {
     await _auth.verifyPhoneNumber(
       phoneNumber: phoneNumber,

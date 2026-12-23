@@ -132,10 +132,10 @@ export const CREATE_ANNOUNCEMENT_CATEGORIES: AnnouncementCategory[] = [
 export const ANNOUNCEMENT_CATEGORY_LABELS: Record<AnnouncementCategory, string> = {
   birth: 'Birth',
   wedding: 'Wedding',
-  passing: 'Passing',
+  passing: 'Loss in the family',
   celebration: 'Birthday',
   other: 'Family news',
-  custom: 'Custom / Other',
+  custom: 'Something else',
 };
 
 /** Badge text — uses customTitle when category is custom. */

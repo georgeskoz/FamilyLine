@@ -146,7 +146,7 @@ class AppShell extends ConsumerWidget {
                 ),
                 _NavItem(
                   icon: Icons.chat_bubble_rounded,
-                  label: 'Chat',
+                  label: 'Messages',
                   selected: currentIndex == 2,
                   badgeCount: unread,
                   onTap: () => context.go('/chat'),

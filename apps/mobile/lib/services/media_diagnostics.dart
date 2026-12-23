@@ -258,6 +258,21 @@ class MediaVerdict {
   final MediaProblem problem;
   final String message;
 
+  /// What to tell the people on the call. [message] is for diagnostics.
+  String get friendlyMessage => switch (problem) {
+        MediaProblem.none => '',
+        MediaProblem.waiting => 'Starting video…',
+        MediaProblem.notSendingVideo =>
+          'They can’t see you. Try turning your camera off and on.',
+        MediaProblem.peerNotSendingVideo =>
+          'You can hear them, but their camera isn’t coming through.',
+        MediaProblem.noNetworkPath ||
+        MediaProblem.onlyAudioFlowing ||
+        MediaProblem.decoderStalled ||
+        MediaProblem.rendererNotAttached =>
+          'The connection is weak. Moving closer to Wi-Fi may help.',
+      };
+
   bool get isProblem =>
       problem != MediaProblem.none && problem != MediaProblem.waiting;
 }

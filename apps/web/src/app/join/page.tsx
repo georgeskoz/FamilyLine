@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, KeyRound, Lock, Mail, User } from 'lucide-react';
 import {
   getAuthInstance,
   getDb,
@@ -22,29 +22,18 @@ import {
 } from '@familyline/shared';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
 import { useAuthContext } from '@/components/AuthProvider';
-
-const JOIN_LABELS: Record<Exclude<Relationship, 'admin'>, string> = {
-  parent: 'Parent',
-  sibling: 'Sibling',
-  uncle_aunt: 'Uncle / Aunt',
-  cousin: 'Cousin',
-  niece_nephew: 'Niece / Nephew',
-  in_law: 'In-law',
-};
+import { friendlyError } from '@/lib/friendlyError';
+import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
 
 function joinErrorMessage(err: unknown): string {
   const code = (err as { code?: string } | null)?.code ?? '';
   if (code === 'auth/email-already-in-use') {
-    return 'This email already has an account. Sign in below, then join with your invite code.';
-  }
-  if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
-  if (code === 'auth/network-request-failed' || code.endsWith('unavailable')) {
-    return 'Could not connect. Check your internet connection and try again.';
+    return 'You already have an account with this email. Sign in below, then type your code.';
   }
   if (code.endsWith('permission-denied')) {
-    return 'We could not add you to this family. Ask your family admin for a new invite code and try again.';
+    return 'We couldn’t add you to this family. Check the code with the person who sent it, then try again.';
   }
-  return err instanceof Error ? err.message : 'Could not join family circle.';
+  return friendlyError(err, 'We couldn’t add you to this family. Please try again.');
 }
 
 export default function JoinPage() {
@@ -55,7 +44,7 @@ export default function JoinPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [relationship, setRelationship] = useState<Relationship>('cousin');
+  const [relationship, setRelationship] = useState<Relationship | ''>('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -78,12 +67,16 @@ export default function JoinPage() {
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!relationship) {
+      setError('Please choose how you’re related.');
+      return;
+    }
     setLoading(true);
     setError('');
 
     const normalized = inviteCode.replace(/[^A-Z0-9]/gi, '').toUpperCase();
     if (normalized.length !== 6) {
-      setError('Please enter a valid 6-character invite code.');
+      setError('The code has 6 letters and numbers. Please check it.');
       setLoading(false);
       return;
     }
@@ -110,8 +103,8 @@ export default function JoinPage() {
       if (!group) {
         setError(
           account
-            ? 'Group not found. Check your invite code and try again.'
-            : 'Your account is ready, but we could not find that invite code. Check it and try again.'
+            ? 'We couldn’t find that code. Please check it and try again.'
+            : 'Your account is ready, but we couldn’t find that code. Please check it and try again.'
         );
         return;
       }
@@ -163,13 +156,13 @@ export default function JoinPage() {
   };
 
   return (
-    <AuthPageLayout tagline="The Digital Hearth for your loved ones.">
+    <AuthPageLayout tagline="A private place for your family to call, message and share photos.">
       <div className="auth-card">
-        <h1 className="text-xl font-bold text-navy">Join Your Family</h1>
+        <h1 className="text-xl font-bold text-navy">Join your family</h1>
         <p className="mt-1 text-sm text-navy/60">
           {account
-            ? 'Enter your invite code to connect with your circle.'
-            : 'Enter your details to connect with your circle.'}
+            ? 'Type your code and you’re in.'
+            : 'Type your code, then tell us a little about you.'}
         </p>
 
         {error && (
@@ -178,13 +171,17 @@ export default function JoinPage() {
 
         <form onSubmit={handleJoin} className="mt-6 space-y-5">
           <div>
-            <label className="mb-2 flex items-center gap-2 text-sm font-semibold text-brand">
+            <label
+              htmlFor="inviteCode"
+              className="mb-2 flex items-center gap-2 text-sm font-semibold text-brand"
+            >
               <KeyRound className="h-4 w-4" />
-              Family Invite Code
+              Your family code
             </label>
             <input
               type="text"
-              placeholder="ENTER THE 6-DIGIT CODE"
+              id="inviteCode"
+              placeholder="ABC123"
               value={inviteCode}
               onChange={(e) =>
                 setInviteCode(
@@ -198,31 +195,23 @@ export default function JoinPage() {
               maxLength={6}
               required
             />
-            <p className="mt-1.5 flex items-center gap-1 text-xs text-navy/50">
-              <KeyRound className="h-3 w-3" />
-              This code was shared by a family member.
+            <p className="mt-1.5 text-sm text-navy/60">
+              Someone in your family sent you this. It has 6 letters and numbers.
             </p>
-          </div>
-
-          <div className="relative py-2">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-navy/10" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-white px-3 text-xs font-bold uppercase tracking-wider text-navy/40">
-                Your Info
-              </span>
-            </div>
           </div>
 
           {!account?.name && (
             <div>
-              <label className="mb-1 block text-sm font-medium text-navy/70">Full Name</label>
+              <label htmlFor="joinName" className="mb-1 block text-sm font-medium text-navy/70">
+                Your name
+              </label>
               <div className="relative">
                 <User className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
                 <input
                   type="text"
-                  placeholder="Grandma Rose or Uncle Ben"
+                  id="joinName"
+                  autoComplete="name"
+                  placeholder="The name your family knows you by"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                   className="input-field-icon"
@@ -234,11 +223,15 @@ export default function JoinPage() {
 
           {!account && (
             <div>
-              <label className="mb-1 block text-sm font-medium text-navy/70">Email Address</label>
+              <label htmlFor="joinEmail" className="mb-1 block text-sm font-medium text-navy/70">
+                Email
+              </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
                 <input
                   type="email"
+                  id="joinEmail"
+                  autoComplete="email"
                   placeholder="name@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -251,11 +244,15 @@ export default function JoinPage() {
 
           {!account && (
             <div>
-              <label className="mb-1 block text-sm font-medium text-navy/70">Create Password</label>
+              <label htmlFor="joinPassword" className="mb-1 block text-sm font-medium text-navy/70">
+                Choose a password
+              </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  id="joinPassword"
+                  autoComplete="new-password"
                   placeholder="At least 12 characters"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -277,8 +274,11 @@ export default function JoinPage() {
 
           {!account?.dob && (
             <div>
-              <label className="mb-1 block text-sm font-medium text-navy/70">Date of Birth</label>
+              <label htmlFor="joinDob" className="mb-1 block text-sm font-medium text-navy/70">
+                Date of birth
+              </label>
               <input
+                id="joinDob"
                 type="date"
                 value={dateOfBirth}
                 onChange={(e) => setDateOfBirth(e.target.value)}
@@ -289,32 +289,32 @@ export default function JoinPage() {
           )}
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-navy/70">
-              Your Role in the Family
+            <label
+              htmlFor="joinRelationship"
+              className="mb-1 block text-sm font-medium text-navy/70"
+            >
+              In this family, I’m a…
             </label>
             <select
+              id="joinRelationship"
               value={relationship}
               onChange={(e) => setRelationship(e.target.value as Relationship)}
               className="input-field"
+              required
             >
+              <option value="" disabled>
+                Choose one
+              </option>
               {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
                 <option key={rel} value={rel}>
-                  {JOIN_LABELS[rel as Exclude<Relationship, 'admin'>]}
+                  {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="flex items-start gap-3 rounded-xl bg-emerald-50 px-4 py-3">
-            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-            <p className="text-sm text-emerald-900">
-              <span className="font-semibold">Your family circle is private and secure.</span> We
-              encrypt all shared memories and personal data.
-            </p>
-          </div>
-
           <button type="submit" disabled={loading} className="btn-navy w-full py-4">
-            {loading ? 'Joining...' : 'Join Your Family Circle'}
+            {loading ? 'Joining…' : 'Join my family'}
             {!loading && <ArrowRight className="h-5 w-5" />}
           </button>
         </form>

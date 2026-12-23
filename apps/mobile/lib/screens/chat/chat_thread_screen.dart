@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../models/chat_message_model.dart';
@@ -14,7 +15,6 @@ import '../../providers/chat_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
-import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
@@ -152,7 +152,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final groupId = user == null ? null : _resolveGroupId(user.uid);
     if (user == null) return;
     if (groupId == null) {
-      _showError('Join a family group to send private messages.');
+      _showError('Join a family first, then you can send messages.');
       return;
     }
     final members = ref.read(groupMembersProvider).valueOrNull ?? const [];
@@ -186,7 +186,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final groupId = user == null ? null : _resolveGroupId(user.uid);
     if (user == null) return;
     if (groupId == null) {
-      _showError('Join a family group to send private messages.');
+      _showError('Join a family first, then you can send messages.');
       return;
     }
     final conversationId = _conversationIdFor(user.uid);
@@ -244,7 +244,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       ref.read(groupMembersProvider).valueOrNull ?? const [],
     );
     if (member == null) {
-      _showError('You can only call people in your current family group.');
+      _showError('They’re in another family. Choose that family on the Home screen, then call.');
       return;
     }
 
@@ -276,19 +276,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       // ignore: avoid_print
       print('Stack: $stack');
       if (mounted) {
-        showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Call Error'),
-            content: Text(describeCallError(e)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        showCallErrorDialog(context, e);
       }
     }
   }
@@ -341,7 +329,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'Could not load this conversation.\n$err',
+                    'We couldn’t load these messages. Please try again in a moment.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: AppColors.danger),
                   ),
@@ -415,7 +403,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 await _sendText(text, reply);
                 if (mounted) setState(() => _replyTo = null);
               } catch (err) {
-                _showError(err.toString().replaceFirst('Exception: ', ''));
+                _showError(friendlyError(err, fallback: 'That didn’t send. Please try again.'));
                 rethrow;
               }
             },
@@ -440,7 +428,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 );
                 if (mounted) setState(() => _replyTo = null);
               } catch (err) {
-                _showError(err.toString().replaceFirst('Exception: ', ''));
+                _showError(friendlyError(err, fallback: 'That didn’t send. Please try again.'));
                 rethrow;
               }
             },

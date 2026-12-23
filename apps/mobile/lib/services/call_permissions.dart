@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-class CallPermissionDeniedException implements Exception {
+import '../core/friendly_errors.dart';
+import 'call_diagnostics.dart';
+
+class CallPermissionDeniedException implements FriendlyException {
   @override
-  String toString() =>
-      'Camera and microphone permission are required to start a call.';
+  String get message =>
+      'FamilyLine needs your microphone, and your camera for video calls. Turn '
+      'them on for FamilyLine in your phone Settings, then try again.';
+
+  @override
+  String toString() => message;
 }
 
 /// Requests microphone access, plus camera access for video calls only.
@@ -42,15 +49,15 @@ Future<void> showCallPermissionDeniedDialog(BuildContext context) {
   return showDialog<void>(
     context: context,
     builder: (_) => AlertDialog(
-      title: const Text('Permissions needed'),
+      title: const Text('Turn on your microphone'),
       content: const Text(
-        'FamilyLine needs microphone (and camera for video) access to start a call. '
-        'Please allow both permissions in Settings and try again.',
+        'FamilyLine needs your microphone so your family can hear you, and your '
+        'camera for video calls. Tap Open Settings and turn them on.',
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
+          child: const Text('Not now'),
         ),
         TextButton(
           onPressed: () {
@@ -64,15 +71,15 @@ Future<void> showCallPermissionDeniedDialog(BuildContext context) {
   );
 }
 
-void showCallErrorDialog(BuildContext context, Object error) {
-  showDialog<void>(
+Future<void> showCallErrorDialog(BuildContext context, Object error) {
+  return showDialog<void>(
     context: context,
-    builder: (_) => AlertDialog(
-      title: const Text('Call Error'),
-      content: Text('Could not start call: $error'),
+    builder: (ctx) => AlertDialog(
+      title: const Text('The call didn’t start'),
+      content: Text(describeCallError(error)),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () => Navigator.of(ctx).pop(),
           child: const Text('OK'),
         ),
       ],

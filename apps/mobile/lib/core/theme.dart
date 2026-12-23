@@ -10,7 +10,9 @@ class AppColors {
   static const textSecondary = Color(0xFF6B7280);
   static const success = Color(0xFF22C55E);
   static const danger = Color(0xFFEF4444);
+  static const dangerText = Color(0xFFB91C1C);
   static const voiceCall = Color(0xFF22C55E);
+  static const voiceCallText = Color(0xFF15803D);
   static const videoCall = Color(0xFF2563EB);
   static const announcementBorder = Color(0xFFC9A227);
   static const announcementFill = Color(0xFFFFF8EC);
@@ -87,6 +89,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: AppColors.card,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(12),
           side: const BorderSide(color: Color(0xFFE5E7EB)),

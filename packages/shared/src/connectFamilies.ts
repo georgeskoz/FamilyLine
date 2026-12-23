@@ -1,10 +1,4 @@
-import {
-  doc,
-  getDoc,
-  setDoc,
-  arrayUnion,
-  writeBatch,
-} from 'firebase/firestore';
+import { doc, getDoc, setDoc, arrayUnion, writeBatch } from 'firebase/firestore';
 import { getDb } from './firebaseConfig';
 import { ConnectRequest } from './types';
 import { findGroupByInviteCode } from './inviteCodeIndex';
@@ -20,10 +14,10 @@ export async function createConnectRequest(input: {
 }): Promise<void> {
   const targetGroup = await findGroupByInviteCode(input.targetInviteCode);
   if (!targetGroup) {
-    throw new Error('Family group not found. Check the invite code and try again.');
+    throw new Error('We couldn’t find that code. Please check it and try again.');
   }
   if (targetGroup.id === input.fromGroupId) {
-    throw new Error('You cannot connect a family group to itself.');
+    throw new Error('That’s your own family’s code. Ask the other family for theirs.');
   }
 
   const requestId = `${input.fromGroupId}_${targetGroup.id}`;
@@ -31,10 +25,10 @@ export async function createConnectRequest(input: {
   if (existing.exists()) {
     const status = existing.data()?.status;
     if (status === 'pending') {
-      throw new Error('A connection request to this family is already pending.');
+      throw new Error('You’ve already asked to link with this family.');
     }
     if (status === 'accepted') {
-      throw new Error('These families are already connected.');
+      throw new Error('These families are already linked.');
     }
   }
 

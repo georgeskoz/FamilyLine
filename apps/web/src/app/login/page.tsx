@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,8 +11,9 @@ import {
   ConfirmationResult,
 } from 'firebase/auth';
 import { getAuthInstance, ensureUserProfile, minorFieldsFromDateOfBirth } from '@familyline/shared';
-import { ArrowRight, Eye, EyeOff, Lock, Mail, Phone, Shield, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
+import { friendlyError } from '@/lib/friendlyError';
 
 type AuthMode = 'phone' | 'email';
 
@@ -31,6 +32,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('new')) setIsSignUp(true);
+  }, []);
 
   const handleEmailAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +58,7 @@ export default function LoginPage() {
       }
       router.replace('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed');
+      setError(friendlyError(err));
     } finally {
       setLoading(false);
     }
@@ -70,7 +75,7 @@ export default function LoginPage() {
       const result = await signInWithPhoneNumber(getAuthInstance(), phone, recaptcha);
       setConfirmation(result);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send verification code');
+      setError(friendlyError(err, 'We couldn’t send the code. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -90,17 +95,17 @@ export default function LoginPage() {
       });
       router.replace('/');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid verification code');
+      setError(friendlyError(err, 'That code didn’t work. Please try again.'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <AuthPageLayout tagline="Your digital hearth. Connect with those who matter most in a safe, private space.">
+    <AuthPageLayout tagline="A private place for your family to call, message and share photos.">
       <div className="auth-card">
         <h1 className="text-xl font-bold text-navy">
-          {isSignUp ? 'Create an Account' : 'Welcome Back'}
+          {isSignUp ? 'Create your account' : 'Welcome back'}
         </h1>
 
         <div className="mb-6 mt-4 flex rounded-full bg-surface p-1">
@@ -143,7 +148,7 @@ export default function LoginPage() {
             {isSignUp && (
               <>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-navy/70">Full Name</label>
+                  <label className="mb-1 block text-sm font-medium text-navy/70">Your name</label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
                     <input
@@ -164,7 +169,7 @@ export default function LoginPage() {
                   className="input-field"
                 />
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-navy/70">Date of Birth</label>
+                  <label className="mb-1 block text-sm font-medium text-navy/70">Date of birth</label>
                   <input
                     type="date"
                     value={dateOfBirth}
@@ -195,8 +200,8 @@ export default function LoginPage() {
               <div className="mb-1 flex items-center justify-between">
                 <label className="text-sm font-medium text-navy/70">Password</label>
                 {!isSignUp && (
-                  <Link href="/login/forgot-password" className="text-xs font-semibold text-brand">
-                    Forgot Password?
+                  <Link href="/login/forgot-password" className="text-sm font-semibold text-brand">
+                    Forgot your password?
                   </Link>
                 )}
               </div>
@@ -222,15 +227,8 @@ export default function LoginPage() {
               </div>
             </div>
 
-            {!isSignUp && (
-              <p className="rounded-lg bg-surface px-3 py-2 text-center text-xs font-medium text-navy/60">
-                Your connection is secured with end-to-end encryption.
-              </p>
-            )}
-
             <button type="submit" disabled={loading} className="btn-navy w-full py-4">
-              {loading ? 'Please wait...' : isSignUp ? 'Create Account' : 'Sign In'}
-              {!loading && <ArrowRight className="h-5 w-5" />}
+              {loading ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'}
             </button>
 
             <div className="relative py-2">
@@ -245,32 +243,44 @@ export default function LoginPage() {
             {isSignUp ? (
               <button
                 type="button"
-                onClick={() => setIsSignUp(false)}
+                onClick={() => {
+                  setIsSignUp(false);
+                  setError('');
+                }}
                 className="w-full text-center text-sm text-navy/60 hover:text-navy"
               >
                 Already have an account? Sign in
               </button>
             ) : (
               <>
-                <p className="text-center text-sm text-navy/60">New to the family circle?</p>
+                <p className="text-center text-sm text-navy/60">New to FamilyLine?</p>
                 <Link href="/join" className="btn-gold w-full py-4">
-                  Join with Invite Code
+                  Join with a family code
                 </Link>
                 <button
                   type="button"
-                  onClick={() => setIsSignUp(true)}
+                  onClick={() => {
+                    setIsSignUp(true);
+                    setError('');
+                  }}
                   className="btn-secondary w-full"
                 >
-                  Create an Account
+                  Create an account
                 </button>
               </>
             )}
           </form>
         ) : confirmation ? (
           <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <p className="text-navy/70">
+              We sent a text to {phone}. Type the 6-digit code here.
+            </p>
             <input
               type="text"
-              placeholder="Enter 6-digit code"
+              placeholder="123456"
+              aria-label="6-digit code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
               value={otp}
               onChange={(e) => setOtp(e.target.value)}
               className="input-field text-center text-2xl tracking-widest"
@@ -278,7 +288,18 @@ export default function LoginPage() {
               required
             />
             <button type="submit" disabled={loading} className="btn-navy w-full">
-              {loading ? 'Verifying...' : 'Verify Code'}
+              {loading ? 'Checking…' : 'Sign in'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmation(null);
+                setOtp('');
+                setError('');
+              }}
+              className="min-h-touch w-full text-center text-sm font-semibold text-brand"
+            >
+              Didn’t get it? Try again
             </button>
           </form>
         ) : (
@@ -305,27 +326,29 @@ export default function LoginPage() {
                 </label>
               </>
             )}
-            <input
-              type="tel"
-              placeholder="+1 555 123 4567"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              className="input-field"
-              required
-            />
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium text-navy/70">Phone number</span>
+              <input
+                type="tel"
+                placeholder="+1 555 123 4567"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                className="input-field"
+                autoComplete="tel"
+                required
+              />
+              <span className="mt-1 block text-sm text-navy/60">
+                Start with + and your country code. We’ll text you a code.
+              </span>
+            </label>
             <button type="submit" disabled={loading} className="btn-navy w-full">
-              {loading ? 'Sending...' : 'Send Verification Code'}
+              {loading ? 'Sending…' : 'Text me a code'}
             </button>
           </form>
         )}
 
         <div id="recaptcha-container" />
       </div>
-
-      <p className="mt-8 flex items-center justify-center gap-2 text-xs text-navy/50">
-        <Shield className="h-3.5 w-3.5" />
-        FamilyLine Encrypted &amp; Secure
-      </p>
     </AuthPageLayout>
   );
 }

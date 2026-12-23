@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { sendPasswordResetEmail } from 'firebase/auth';
-import { ArrowLeft, HelpCircle, Lock, Mail, Send } from 'lucide-react';
+import { ArrowLeft, Lock, Mail } from 'lucide-react';
 import { getAuthInstance } from '@familyline/shared';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
+import { friendlyError } from '@/lib/friendlyError';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -21,7 +22,10 @@ export default function ForgotPasswordPage() {
       await sendPasswordResetEmail(getAuthInstance(), email);
       setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send recovery link.');
+      const code = (err as { code?: string } | null)?.code;
+      // Don't reveal whether an address has an account.
+      if (code === 'auth/user-not-found') setSent(true);
+      else setError(friendlyError(err, 'We couldn’t send the link. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -38,34 +42,29 @@ export default function ForgotPasswordPage() {
           <ArrowLeft className="h-6 w-6" />
         </Link>
         <span className="font-bold text-brand">FamilyLine</span>
-        <button
-          type="button"
-          className="flex min-h-touch min-w-touch items-center justify-center rounded-full text-brand"
-          aria-label="Help"
-        >
-          <HelpCircle className="h-6 w-6" />
-        </button>
+        <span className="min-w-touch" aria-hidden />
       </div>
 
       <div className="mb-8 rounded-2xl bg-surface px-6 py-8 text-center">
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-brand">
           <Lock className="h-8 w-8 text-white" />
         </div>
-        <h1 className="text-2xl font-bold text-brand">Forgot Password?</h1>
+        <h1 className="text-2xl font-bold text-brand">Forgot your password?</h1>
         <p className="mt-2 text-sm text-navy/60">
-          No worries, it happens to the best of us. Let&apos;s get you back to your family.
+          It happens to everyone. We&apos;ll email you a link to choose a new one.
         </p>
       </div>
 
       <div className="auth-card">
         {sent ? (
           <div className="text-center">
-            <p className="font-semibold text-navy">Recovery link sent!</p>
+            <p className="font-semibold text-navy">Check your email</p>
             <p className="mt-2 text-sm text-navy/60">
-              Check your inbox at <strong>{email}</strong> for instructions to reset your password.
+              If <strong>{email}</strong> has an account, we&apos;ve sent a link to choose a new
+              password. If you don&apos;t see it, look in your spam folder.
             </p>
             <Link href="/login" className="btn-navy mt-6 inline-flex w-full">
-              Back to Sign In
+              Back to sign in
             </Link>
           </div>
         ) : (
@@ -75,26 +74,22 @@ export default function ForgotPasswordPage() {
             )}
             <div>
               <label className="mb-1 block text-sm font-semibold text-brand">
-                Email or Phone Number
+                Email
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-navy/30" />
                 <input
                   type="email"
-                  placeholder="grandpa@family.com"
+                  placeholder="name@email.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="input-field-icon"
                   required
                 />
               </div>
-              <p className="mt-1.5 text-xs text-navy/50">
-                We&apos;ll send a secure link to reset your password.
-              </p>
             </div>
             <button type="submit" disabled={loading} className="btn-navy w-full py-4">
-              {loading ? 'Sending...' : 'Send Recovery Link'}
-              {!loading && <Send className="h-5 w-5" />}
+              {loading ? 'Sending…' : 'Email me a link'}
             </button>
           </form>
         )}
@@ -105,7 +100,7 @@ export default function ForgotPasswordPage() {
         className="mt-8 flex items-center justify-center gap-2 text-sm font-semibold text-brand"
       >
         <ArrowLeft className="h-4 w-4" />
-        Back to Sign In
+        Back to sign in
       </Link>
     </AuthPageLayout>
   );

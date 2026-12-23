@@ -1,16 +1,16 @@
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
-
+import '../core/friendly_errors.dart';
 import '../models/call_session_model.dart';
 
 enum WebRtcCallStatus { idle, connecting, ringing, active, ended, failed }
 
 /// A call setup step failed or timed out. [message] is safe to show to users.
-class CallSetupException implements Exception {
+class CallSetupException implements FriendlyException {
   CallSetupException(this.step, this.message);
 
   final String step;
+  @override
   final String message;
 
   @override
@@ -18,8 +18,8 @@ class CallSetupException implements Exception {
 }
 
 const callServerUnreachableMessage =
-    'Could not reach the FamilyLine call server (Firebase Realtime Database). '
-    'Check your internet connection, then try again.';
+    'We can’t reach FamilyLine right now. Check your internet connection and '
+    'try again.';
 
 const signalingTimeouts = (
   userMedia: Duration(seconds: 20),
@@ -42,50 +42,24 @@ Future<T> withStepTimeout<T>(
     timeout,
     onTimeout: () => throw CallSetupException(
       step,
-      message ?? 'Call setup got stuck at "$step" for ${timeout.inSeconds}s.',
+      message ?? 'The call took too long to start. Please try again.',
     ),
   );
 }
 
-/// Turn any error raised during call setup into text a person can act on.
+/// Turn any error raised during call setup into text a person can act on. The
+/// technical reason is for the log, so callers print the error as well.
 String describeCallError(Object error) {
-  if (error is CallSetupException) return error.message;
-  if (error is TimeoutException) {
-    return 'The call timed out. Check your internet connection and try again.';
-  }
-  if (error is FirebaseException) {
-    final isRtdb = error.plugin == 'firebase_database';
-    final target = isRtdb ? 'Realtime Database' : 'Firestore';
-    switch (error.code) {
-      case 'permission-denied':
-        return 'Firebase rejected the call ($target permission denied). '
-            'The ${isRtdb ? 'database' : 'Firestore'} security rules for '
-            '${isRtdb ? '/calls' : 'callSessions'} are not published or do not '
-            'allow signed-in members.';
-      case 'unavailable':
-      case 'network-error':
-        return callServerUnreachableMessage;
-      case 'unauthenticated':
-        return 'You are signed out. Sign in again and retry the call.';
-      default:
-        return '$target error (${error.code}): ${error.message ?? 'unknown'}';
-    }
-  }
-  var text = error.toString();
-  for (final prefix in ['Exception: ', 'Bad state: ', 'StateError: ']) {
-    if (text.startsWith(prefix)) text = text.substring(prefix.length);
-  }
-  return text;
+  if (error is TimeoutException) return callServerUnreachableMessage;
+  return friendlyError(
+    error,
+    fallback: 'We couldn’t connect this call. Please try again in a moment.',
+  );
 }
 
-String connectTimeoutMessage({String? candidateSummary}) {
-  final summary =
-      candidateSummary == null ? '' : ' (network check: $candidateSummary)';
-  return 'The call was answered but audio could not connect$summary. '
-      'FamilyLine currently uses STUN only, so two phones on strict or '
-      'cellular networks often cannot reach each other. Try both phones on '
-      'Wi-Fi.';
-}
+const connectTimeoutMessage =
+    'You were both there, but the sound couldn’t get through. This can happen '
+    'on mobile data. Try again with both phones on Wi-Fi.';
 
 /// Counts local ICE candidates by type so a failed call shows whether STUN
 /// reached Google (srflx) or only local (host) addresses were found.
@@ -160,6 +134,12 @@ bool shouldPlayRingback({
     rtc == WebRtcCallStatus.ringing &&
     session == CallSessionStatus.ringing;
 
+CallUiState _declined(String peerName) => CallUiState(
+      phase: CallPhase.declined,
+      title: 'Call declined',
+      detail: '$peerName can’t talk right now. Try sending them a message.',
+    );
+
 /// Single source of truth for what the call screen shows. Pure so the stuck
 /// "Connecting…" states can be unit tested.
 CallUiState resolveCallUiState({
@@ -174,7 +154,7 @@ CallUiState resolveCallUiState({
   if (failure != null) {
     return CallUiState(
       phase: CallPhase.failed,
-      title: 'Call failed',
+      title: 'The call didn’t work',
       detail: failure,
     );
   }
@@ -193,21 +173,19 @@ CallUiState resolveCallUiState({
     return CallUiState(
       phase: CallPhase.noAnswer,
       title: 'No answer',
-      detail: '$peerName did not pick up. Try sending them a message.',
+      detail: '$peerName didn’t pick up. Try sending them a message.',
     );
   }
 
   if (status == CallSessionStatus.skipped) {
-    return const CallUiState(phase: CallPhase.ended, title: 'Call skipped');
+    return isCaller
+        ? _declined(peerName)
+        : const CallUiState(phase: CallPhase.ended, title: 'Call ended');
   }
 
   if (status == CallSessionStatus.ended) {
     if (!answered && isCaller) {
-      return CallUiState(
-        phase: CallPhase.declined,
-        title: 'Call declined',
-        detail: '$peerName declined or the call was cancelled.',
-      );
+      return _declined(peerName);
     }
     return const CallUiState(phase: CallPhase.ended, title: 'Call ended');
   }
@@ -215,8 +193,8 @@ CallUiState resolveCallUiState({
   if (rtc == WebRtcCallStatus.failed) {
     return const CallUiState(
       phase: CallPhase.failed,
-      title: 'Call failed',
-      detail: 'The connection failed. Please try again.',
+      title: 'The call didn’t work',
+      detail: 'Please try again.',
     );
   }
   if (rtc == WebRtcCallStatus.ended) {
@@ -228,8 +206,8 @@ CallUiState resolveCallUiState({
       phase: CallPhase.connecting,
       title: 'Connecting…',
       detail: isCaller
-          ? '$peerName answered. Setting up audio…'
-          : 'Setting up audio…',
+          ? '$peerName answered. One moment…'
+          : 'One moment…',
     );
   }
 
@@ -239,8 +217,8 @@ CallUiState resolveCallUiState({
       phase: CallPhase.ringing,
       title: delivered ? 'Ringing…' : 'Calling…',
       detail: delivered
-          ? '$peerName\'s phone is ringing.'
-          : 'Trying to reach $peerName\'s phone. It may be off or offline.',
+          ? '$peerName’s phone is ringing.'
+          : 'Trying to reach $peerName. Their phone may be off.',
     );
   }
 

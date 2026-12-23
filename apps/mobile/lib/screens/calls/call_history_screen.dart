@@ -12,9 +12,9 @@ import '../../providers/call_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
-import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
+import '../dashboard/widgets/member_card.dart';
 
 class CallHistoryScreen extends ConsumerStatefulWidget {
   const CallHistoryScreen({super.key});
@@ -105,11 +105,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       children: [
-        const Text('Your groups'),
-        const SizedBox(height: 8),
-        if (groups.isEmpty)
-          const Text('Create or join a family group to keep people here.')
-        else
+        if (groups.length > 1) ...[
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -122,103 +118,40 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                 ),
             ],
           ),
-        const SizedBox(height: 16),
-        Text(selected == null ? 'People' : 'In ${selected.name}'),
-        const SizedBox(height: 4),
-        const Text(
-          'Tap call to ring them inside FamilyLine, like WhatsApp. This does not use phone minutes.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        ),
-        const SizedBox(height: 8),
-        if (contacts.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Text(_query.isEmpty
-                ? 'No one else is in this group yet.'
-                : 'No one matches “$_query”.'),
-          )
-        else
-          for (final member in contacts) _personTile(member),
-        const SizedBox(height: 16),
-        const Text('Outside this group'),
-        const SizedBox(height: 8),
-        Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: const Icon(Icons.person_add_outlined),
-                title: const Text('Add someone'),
-                subtitle: Text(selected == null
-                    ? 'Create a group first'
-                    : 'Send an invite to ${selected.name}'),
-                enabled: selected != null,
-                onTap: selected == null
-                    ? null
-                    : () => showInviteFamilySheet(
-                          context,
-                          groupName: selected.name,
-                          inviteCode: selected.inviteCode,
-                        ),
-              ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.group_add_outlined),
-                title: const Text('Join another group'),
-                subtitle: const Text('Use an invite code from another family'),
-                onTap: () => showJoinGroupSheet(context, ref),
-              ),
-              if (groups.length > 1) ...[
-                const Divider(height: 1),
-                for (final group in groups.where((g) => g.id != selected?.id))
-                  ListTile(
-                    leading: const Icon(Icons.groups_outlined),
-                    title: Text(group.name),
-                    subtitle: const Text('Open this group to call those people'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => ref.read(selectedGroupIdProvider.notifier).state = group.id,
-                  ),
-              ],
-            ],
+          const SizedBox(height: 12),
+        ],
+        if (selected == null)
+          const _EmptyNote('Join or start a family on the Home screen, then you can call them here.')
+        else if (contacts.isNotEmpty) ...[
+          for (final member in contacts)
+            MemberCard(
+              member: member,
+              onVoiceCall: () => _startMemberCall(member, CallType.voice),
+              onVideoCall: () => _startMemberCall(member, CallType.video),
+            ),
+          const Padding(
+            padding: EdgeInsets.only(top: 4),
+            child: Text(
+              'Calls are free and go over the internet, not your phone plan’s minutes.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
           ),
-        ),
+        ] else if (_query.isNotEmpty)
+          _EmptyNote('No one matches “$_query”.')
+        else ...[
+          const _EmptyNote('It’s just you so far. Invite someone, then you can call them here.'),
+          ElevatedButton.icon(
+            onPressed: () => showInviteFamilySheet(
+              context,
+              groupName: selected.name,
+              inviteCode: selected.inviteCode,
+            ),
+            icon: const Icon(Icons.person_add_alt_1),
+            label: const Text('Invite someone'),
+          ),
+        ],
       ],
-    );
-  }
-
-  Widget _personTile(FamilyMemberModel member) {
-    final phone = member.phone ?? '';
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-          child: Text(
-            member.displayName.isEmpty ? '?' : member.displayName[0].toUpperCase(),
-            style: const TextStyle(color: AppColors.primary),
-          ),
-        ),
-        title: Text(member.displayName),
-        subtitle: Text(
-          phone.isEmpty
-              ? 'Internet call · no minutes'
-              : 'Internet call · $phone',
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              tooltip: 'Voice call',
-              icon: const Icon(Icons.phone, color: AppColors.voiceCall),
-              onPressed: () => _startMemberCall(member, CallType.voice),
-            ),
-            IconButton(
-              tooltip: 'Video call',
-              icon: const Icon(Icons.videocam, color: AppColors.videoCall),
-              onPressed: () => _startMemberCall(member, CallType.video),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -229,9 +162,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
   ) {
     return historyAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => const Padding(
-        padding: EdgeInsets.all(24),
-        child: Text('Recent calls are still loading. You can call someone from People.'),
+      error: (_, __) => const _EmptyNote(
+        'We couldn’t load your recent calls. You can still call someone from People.',
       ),
       data: (calls) {
         final filtered = _query.isEmpty
@@ -242,9 +174,10 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     (call.receiverName ?? '').toLowerCase().contains(q);
               }).toList();
         if (filtered.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(_query.isEmpty ? 'No calls yet.' : 'No recent calls match “$_query”.'),
+          return _EmptyNote(
+            _query.isEmpty
+                ? 'No calls yet. Choose People to call someone.'
+                : 'No recent calls match “$_query”.',
           );
         }
         final grouped = _groupCalls(filtered);
@@ -262,7 +195,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                 _CallTile(
                   session: entry.sessions.first,
                   selfUid: selfUid,
-                  onTap: () => _callBack(entry.sessions.first, contacts),
+                  onCallBack: () => _callBack(entry.sessions.first, contacts),
                 ),
           ],
         );
@@ -282,8 +215,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'They are not in the family you have open. Choose their family under '
-            'People, then call.',
+            'They’re in another family. Choose that family under People, then call.',
           ),
         ),
       );
@@ -306,9 +238,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not start the call. ${describeCallError(e)}')),
-        );
+        await showCallErrorDialog(context, e);
       }
     }
   }
@@ -340,41 +270,83 @@ List<_CallEntry> _groupCalls(List<CallSessionModel> calls) {
   return entries;
 }
 
+class _EmptyNote extends StatelessWidget {
+  const _EmptyNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+    );
+  }
+}
+
+class _CallBackButton extends StatelessWidget {
+  const _CallBackButton({required this.name, required this.type, required this.onPressed});
+
+  final String name;
+  final CallType type;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final video = type == CallType.video;
+    return TextButton.icon(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: video ? AppColors.videoCall : AppColors.voiceCallText,
+        minimumSize: const Size(48, 48),
+      ),
+      icon: Icon(video ? Icons.videocam : Icons.phone),
+      label: Text(
+        video ? 'Video' : 'Call',
+        semanticsLabel: video ? 'Video call $name' : 'Call $name',
+        style: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
 class _CallTile extends StatelessWidget {
-  const _CallTile({required this.session, required this.selfUid, required this.onTap});
+  const _CallTile({
+    required this.session,
+    required this.selfUid,
+    required this.onCallBack,
+  });
 
   final CallSessionModel session;
   final String? selfUid;
-  final VoidCallback onTap;
+  final VoidCallback onCallBack;
 
   @override
   Widget build(BuildContext context) {
     final outgoing = session.callerUid == selfUid;
-    final unanswered = session.status == CallSessionStatus.noAnswer;
+    final unanswered = session.answeredAt == null && session.status.isOver;
+    final what = unanswered
+        ? (outgoing
+            ? 'They didn’t answer'
+            : session.status == CallSessionStatus.noAnswer
+                ? 'Missed call'
+                : 'You didn’t answer')
+        : (outgoing ? 'You called' : 'They called');
     final when = timeago.format(DateTime.fromMillisecondsSinceEpoch(session.startedAt));
+    final name = callPeerName(session, selfUid);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        onTap: onTap,
-        leading: CircleAvatar(
-          backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-          child: Icon(
-            session.type == CallType.video ? Icons.videocam : Icons.phone,
-            color: AppColors.primary,
+        contentPadding: const EdgeInsets.only(left: 16, right: 4),
+        title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          '$what · $when',
+          style: TextStyle(
+            color: unanswered && !outgoing ? AppColors.dangerText : AppColors.textSecondary,
           ),
         ),
-        title: Text(callPeerName(session, selfUid)),
-        subtitle: Text('${outgoing ? 'You called' : 'They called'} · $when'),
-        trailing: unanswered
-            ? Text(
-                outgoing ? 'No answer' : 'Missed',
-                style: const TextStyle(color: AppColors.danger, fontSize: 12),
-              )
-            : Icon(
-                session.type == CallType.video ? Icons.videocam : Icons.phone,
-                color: AppColors.voiceCall,
-              ),
+        trailing: _CallBackButton(name: name, type: session.type, onPressed: onCallBack),
       ),
     );
   }
@@ -412,8 +384,10 @@ class _FamilyCallTileState extends State<_FamilyCallTile> {
               backgroundColor: AppColors.accent,
               child: Icon(Icons.groups, color: Colors.white),
             ),
-            title: const Text('Family Call'),
-            subtitle: Text('${widget.sessions.length} members · $answered answered'),
+            title: const Text('Call to everyone'),
+            subtitle: Text(
+              answered == 0 ? 'No one answered' : '$answered answered',
+            ),
             trailing: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
           ),
           if (_expanded)
@@ -421,9 +395,10 @@ class _FamilyCallTileState extends State<_FamilyCallTile> {
               ListTile(
                 dense: true,
                 title: Text(callPeerName(session, widget.selfUid)),
-                subtitle: Text(session.status.name.replaceAll('_', ' ')),
-                trailing: IconButton(
-                  icon: const Icon(Icons.phone, color: AppColors.voiceCall),
+                subtitle: Text(session.answeredAt != null ? 'Answered' : 'Didn’t answer'),
+                trailing: _CallBackButton(
+                  name: callPeerName(session, widget.selfUid),
+                  type: session.type,
                   onPressed: () => widget.onCallBack(session),
                 ),
               ),

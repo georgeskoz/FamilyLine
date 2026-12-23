@@ -146,7 +146,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         if (!mounted || _rtc == WebRtcCallStatus.active) return;
         final summary = ref.read(webRtcServiceProvider).candidateSummary;
         _log('connect timeout, candidates: $summary');
-        _setFailure(connectTimeoutMessage(candidateSummary: summary));
+        _setFailure(connectTimeoutMessage);
       });
     }
 
@@ -210,8 +210,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
             const Duration(seconds: 10),
             onTimeout: () => throw CallSetupException(
               'load call session',
-              'Could not load the call from Firestore. Check your internet '
-                  'connection and try again.',
+              callServerUnreachableMessage,
             ),
           );
       if (session == null) {
@@ -310,7 +309,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final webrtc = ref.read(webRtcServiceProvider);
     final authUid = ref.read(authStateProvider).valueOrNull?.uid;
     if (authUid == null || authUid.isEmpty) {
-      throw CallSetupException('auth', 'You are signed out. Sign in and retry.');
+      throw CallSetupException('auth', 'You are signed out. Please sign in and try again.');
     }
 
     _remoteSub = webrtc.remoteStream.listen((stream) {
@@ -344,7 +343,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       }
       if (status == WebRtcCallStatus.failed) {
         _setFailure(
-          webrtc.failureReason ?? 'The call connection failed. Please retry.',
+          webrtc.failureReason ?? 'The call was cut off. Please try again.',
         );
       }
       _syncTimers();
@@ -356,10 +355,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (_rtc == null ||
           _rtc == WebRtcCallStatus.connecting ||
           _rtc == WebRtcCallStatus.idle) {
-        _setFailure(
-          'Call setup got stuck at "${webrtc.currentStage ?? 'starting'}". '
-          'Please close and try again.',
-        );
+        _log('setup stuck at ${webrtc.currentStage ?? 'starting'}');
+        _setFailure('The call took too long to start. Please try again.');
       }
     });
 
@@ -547,7 +544,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        'Waiting for $displayName\'s video…',
+                        'Waiting for $displayName’s video…',
                         key: const Key('call-waiting-video'),
                         style: const TextStyle(
                           color: Colors.white70,
@@ -638,35 +635,32 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 ),
               ),
             SafeArea(
-              child: Align(
-                alignment: Alignment.topRight,
-                child: IconButton(
-                  key: const Key('call-diagnostics-toggle'),
-                  tooltip: 'Call diagnostics',
-                  icon: Icon(
-                    Icons.info_outline,
-                    color: _showDiagnostics ? Colors.amberAccent : Colors.white54,
-                  ),
-                  onPressed: () =>
-                      setState(() => _showDiagnostics = !_showDiagnostics),
-                ),
-              ),
-            ),
-            SafeArea(
               child: Column(
                 children: [
                   const SizedBox(height: 8),
-                  Text(
-                    ui.phase == CallPhase.connected
-                        ? formatDuration(_elapsed)
-                        : ui.title,
-                    style: const TextStyle(color: Colors.white70, fontSize: 16),
+                  // Press and hold shows technical details, for troubleshooting.
+                  GestureDetector(
+                    key: const Key('call-diagnostics-toggle'),
+                    behavior: HitTestBehavior.opaque,
+                    onLongPress: () =>
+                        setState(() => _showDiagnostics = !_showDiagnostics),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                      child: Text(
+                        connected
+                            ? '$displayName · ${formatDuration(_elapsed)}'
+                            : isVideo
+                                ? 'Video call'
+                                : 'Voice call',
+                        style: const TextStyle(color: Colors.white70, fontSize: 16),
+                      ),
+                    ),
                   ),
                   if (connected && isVideo && verdict.isProblem)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
                       child: Text(
-                        verdict.message,
+                        verdict.friendlyMessage,
                         key: const Key('call-video-problem'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(

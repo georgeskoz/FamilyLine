@@ -7,10 +7,11 @@ import {
   useFamilyMembers,
   assignMemberRelationship,
   ASSIGNABLE_RELATIONSHIPS,
-  RELATIONSHIP_LABELS,
   Relationship,
   getFamilyMemberRole,
 } from '@familyline/shared';
+import { friendlyError } from '@/lib/friendlyError';
+import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
 
 interface ManageGroupMembersProps {
   group: FamilyGroup;
@@ -31,20 +32,20 @@ export function ManageGroupMembers({ group }: ManageGroupMembersProps) {
     try {
       await assignMemberRelationship(member.id, relationship);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update relationship.');
+      setError(friendlyError(err, 'We couldn’t save that. Please try again.'));
     } finally {
       setSavingId(null);
     }
   };
 
   if (loading) {
-    return <p className="text-sm text-navy/50">Loading members...</p>;
+    return <p className="text-sm text-navy/50">Loading…</p>;
   }
 
   if (editableMembers.length === 0) {
     return (
       <p className="text-sm text-navy/50">
-        No other members yet. Share your invite code to add family.
+        No one else has joined yet. Send them your family code.
       </p>
     );
   }
@@ -55,8 +56,8 @@ export function ManageGroupMembers({ group }: ManageGroupMembersProps) {
     <div className="space-y-3">
       {pendingCount > 0 && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-          {pendingCount} {pendingCount === 1 ? 'member needs' : 'members need'} a relationship
-          assigned.
+          {pendingCount} new {pendingCount === 1 ? 'person' : 'people'} joined. Choose how they’re
+          related.
         </p>
       )}
       {error && (
@@ -70,12 +71,8 @@ export function ManageGroupMembers({ group }: ManageGroupMembersProps) {
           >
             <div>
               <p className="font-medium text-navy">{member.displayName}</p>
-              {member.relationshipPending ? (
-                <p className="text-xs font-medium text-amber-700">Awaiting assignment</p>
-              ) : (
-                <p className="text-xs text-navy/50">
-                  {RELATIONSHIP_LABELS[member.relationship]}
-                </p>
+              {member.relationshipPending && (
+                <p className="text-xs font-medium text-amber-700">New</p>
               )}
             </div>
             <select
@@ -89,11 +86,11 @@ export function ManageGroupMembers({ group }: ManageGroupMembersProps) {
               aria-label={`Relationship for ${member.displayName}`}
             >
               <option value="" disabled>
-                {member.relationshipPending ? 'Choose relationship...' : 'Change relationship...'}
+                Choose…
               </option>
               {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
                 <option key={rel} value={rel}>
-                  {RELATIONSHIP_LABELS[rel]}
+                  {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
                 </option>
               ))}
             </select>

@@ -5,13 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
-import {
-  getDb,
-  useAlbumMedia,
-  Media,
-  Album,
-  formatRelativeTime,
-} from '@familyline/shared';
+import { getDb, useAlbumMedia, Media, Album, formatRelativeTime } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 
@@ -70,7 +64,8 @@ export default function MediaPage() {
 
   const currentIndex = media.findIndex((m) => m.id === mediaId);
   const prevItem = currentIndex > 0 ? media[currentIndex - 1] : null;
-  const nextItem = currentIndex >= 0 && currentIndex < media.length - 1 ? media[currentIndex + 1] : null;
+  const nextItem =
+    currentIndex >= 0 && currentIndex < media.length - 1 ? media[currentIndex + 1] : null;
 
   return (
     <AuthGuard>
@@ -110,7 +105,7 @@ export default function MediaPage() {
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-navy" />
           </div>
         ) : !item ? (
-          <div className="card py-10 text-center text-navy/60">Media not found.</div>
+          <div className="card py-10 text-center text-navy/60">This is no longer in the album.</div>
         ) : (
           <div className="space-y-4">
             <div className="overflow-hidden rounded-2xl bg-black">
@@ -118,7 +113,11 @@ export default function MediaPage() {
                 <video src={item.url} controls className="max-h-[70vh] w-full" playsInline />
               ) : (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={item.url} alt={item.caption || 'Family photo'} className="max-h-[70vh] w-full object-contain" />
+                <img
+                  src={item.url}
+                  alt={item.caption || 'Family photo'}
+                  className="max-h-[70vh] w-full object-contain"
+                />
               )}
             </div>
             <div className="card">

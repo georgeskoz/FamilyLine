@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  ChangeEvent,
-  FormEvent,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from 'react';
+import { ChangeEvent, FormEvent, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import {
@@ -19,8 +11,8 @@ import {
   Paperclip,
   Reply,
   Send,
-  SmilePlus,
   Square,
+  SmilePlus,
   Video,
   X,
 } from 'lucide-react';
@@ -37,19 +29,20 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   CHAT_REACTION_EMOJIS,
   ChatMessage,
   ChatMessageType,
   ChatReplyTo,
   conversationIdFor,
+  describeMediaFile,
   formatDuration,
   formatRelativeTime,
   getDb,
-  getStorageInstance,
   MAX_CHAT_MESSAGE_LENGTH,
   MAX_CHAT_VOICE_SECONDS,
+  pickRecorderMimeType,
+  uploadMedia,
   useFamilyGroups,
   useFamilyMembers,
 } from '@familyline/shared';
@@ -57,6 +50,7 @@ import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
+import { friendlyError } from '@/lib/friendlyError';
 
 function previewForType(type: ChatMessageType, text: string) {
   if (type === 'voice') return '🎤 Voice message';
@@ -101,6 +95,7 @@ function ChatThreadInner() {
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState('');
   const [replyTo, setReplyTo] = useState<ChatReplyTo | null>(null);
   const [reactionFor, setReactionFor] = useState<string | null>(null);
   const [fullscreenUrl, setFullscreenUrl] = useState<string | null>(null);
@@ -110,6 +105,7 @@ function ChatThreadInner() {
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const discardRecordingRef = useRef(false);
 
   const openAttach = (accept: string, capture?: 'user') => {
     const input = fileInputRef.current;
@@ -128,8 +124,7 @@ function ChatThreadInner() {
   const markedReadRef = useRef<Set<string>>(new Set());
 
   const peerMember = members.find((m) => m.uid === peerUid);
-  const peerName =
-    peerNameParam || peerMember?.displayName || 'Family member';
+  const peerName = peerNameParam || peerMember?.displayName || 'Family member';
   const peerPhoto = peerPhotoParam || peerMember?.photoURL || '';
 
   useEffect(() => {
@@ -196,10 +191,7 @@ function ChatThreadInner() {
   const markRead = useCallback(async () => {
     if (!uid || !conversationId) return;
     const unread = messages.filter(
-      (m) =>
-        m.recipientUid === uid &&
-        !m.read &&
-        !markedReadRef.current.has(m.id)
+      (m) => m.recipientUid === uid && !m.read && !markedReadRef.current.has(m.id)
     );
     if (unread.length === 0) {
       try {
@@ -222,13 +214,10 @@ function ChatThreadInner() {
     try {
       const batch = writeBatch(getDb());
       for (const message of unread.slice(0, 400)) {
-        batch.update(
-          doc(getDb(), 'conversations', conversationId, 'messages', message.id),
-          {
-            read: true,
-            readBy: arrayUnion(uid),
-          }
-        );
+        batch.update(doc(getDb(), 'conversations', conversationId, 'messages', message.id), {
+          read: true,
+          readBy: arrayUnion(uid),
+        });
       }
       batch.update(doc(getDb(), 'conversations', conversationId), {
         [`unreadCounts.${uid}`]: 0,
@@ -353,10 +342,11 @@ function ChatThreadInner() {
   const handleSendText = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!text.trim() || sending) return;
+    setSendError('');
     try {
       await sendMessage({ type: 'text', text });
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Could not send message.');
+      setSendError(friendlyError(err, 'That didn’t send. Please try again.'));
     }
   };
 
@@ -364,38 +354,39 @@ function ChatThreadInner() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !conversationId) return;
+    setSendError('');
 
-    const isVideo = file.type.startsWith('video/');
-    const isPhoto = file.type.startsWith('image/');
-    if (!isVideo && !isPhoto) {
-      alert('Please choose a photo or video.');
+    const media = describeMediaFile(file);
+    if (!media) {
+      setSendError('Please choose a photo or a video.');
       return;
     }
 
     setSending(true);
     try {
       await ensureConversation();
-      const messageId = doc(
-        collection(getDb(), 'conversations', conversationId, 'messages')
-      ).id;
-      const ext = file.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'jpg');
-      const storageRef = ref(
-        getStorageInstance(),
-        `chats/${conversationId}/media/${messageId}.${ext}`
+      const messageId = doc(collection(getDb(), 'conversations', conversationId, 'messages')).id;
+      const url = await uploadMedia(
+        `chats/${conversationId}/media/${messageId}`,
+        file,
+        media.contentType
       );
-      await uploadBytes(storageRef, file, { contentType: file.type });
-      const url = await getDownloadURL(storageRef);
       await sendMessage({
-        type: isVideo ? 'video' : 'photo',
+        type: media.kind,
         text: '',
         url,
-        thumbnailUrl: url,
+        thumbnailUrl: media.kind === 'photo' ? url : undefined,
         messageId,
       });
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Could not send media.');
+      setSendError(friendlyError(err, 'That didn’t send. Please try again.'));
       setSending(false);
     }
+  };
+
+  const cancelRecording = () => {
+    discardRecordingRef.current = true;
+    stopRecording();
   };
 
   const stopRecording = () => {
@@ -409,17 +400,12 @@ function ChatThreadInner() {
 
   const startRecording = async () => {
     if (recording || sending) return;
+    setSendError('');
+    discardRecordingRef.current = false;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
-        ? 'audio/mp4'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : '';
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      const recorder = new MediaRecorder(stream, { mimeType: pickRecorderMimeType('voice') });
       chunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
@@ -432,7 +418,7 @@ function ChatThreadInner() {
         const seconds = recordSecondsRef.current;
         recordSecondsRef.current = 0;
         setRecordSeconds(0);
-        if (blob.size === 0 || !conversationId) return;
+        if (discardRecordingRef.current || blob.size === 0 || !conversationId) return;
 
         setSending(true);
         try {
@@ -440,14 +426,11 @@ function ChatThreadInner() {
           const messageId = doc(
             collection(getDb(), 'conversations', conversationId, 'messages')
           ).id;
-          const storageRef = ref(
-            getStorageInstance(),
-            `chats/${conversationId}/voice/${messageId}.m4a`
+          const url = await uploadMedia(
+            `chats/${conversationId}/voice/${messageId}`,
+            blob,
+            blobType
           );
-          await uploadBytes(storageRef, blob, {
-            contentType: blobType.includes('mp4') ? 'audio/mp4' : blobType,
-          });
-          const url = await getDownloadURL(storageRef);
           await sendMessage({
             type: 'voice',
             text: '',
@@ -456,7 +439,7 @@ function ChatThreadInner() {
             messageId,
           });
         } catch (err) {
-          alert(err instanceof Error ? err.message : 'Could not send voice message.');
+          setSendError(friendlyError(err, 'That didn’t send. Please try again.'));
           setSending(false);
         }
       };
@@ -477,7 +460,7 @@ function ChatThreadInner() {
         });
       }, 1000);
     } catch {
-      alert('Could not access microphone. Please check permissions.');
+      setSendError('We can’t use your microphone. Allow it for this website, then try again.');
     }
   };
 
@@ -495,10 +478,9 @@ function ChatThreadInner() {
     else reactions[emoji] = list;
 
     try {
-      await updateDoc(
-        doc(getDb(), 'conversations', conversationId, 'messages', messageId),
-        { reactions }
-      );
+      await updateDoc(doc(getDb(), 'conversations', conversationId, 'messages', messageId), {
+        reactions,
+      });
     } catch (err) {
       console.error('[chat] reaction failed:', err);
     }
@@ -527,9 +509,7 @@ function ChatThreadInner() {
             {loading ? (
               <p className="py-12 text-center text-navy/50">Loading…</p>
             ) : messages.length === 0 ? (
-              <p className="py-12 text-center text-navy/50">
-                Say hello to {peerName}.
-              </p>
+              <p className="py-12 text-center text-navy/50">Say hello to {peerName}.</p>
             ) : (
               messages.map((message) => {
                 const mine = message.senderUid === uid;
@@ -547,9 +527,7 @@ function ChatThreadInner() {
                     onReply={() =>
                       setReplyTo({
                         messageId: message.id,
-                        senderName: mine
-                          ? userProfile?.displayName ?? 'You'
-                          : peerName,
+                        senderName: mine ? (userProfile?.displayName ?? 'You') : peerName,
                         preview: previewForType(message.type, message.text),
                       })
                     }
@@ -579,6 +557,15 @@ function ChatThreadInner() {
             </div>
           )}
 
+          {sendError && (
+            <p
+              className="mx-3 mb-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
+              role="alert"
+            >
+              {sendError}
+            </p>
+          )}
+
           <form
             onSubmit={handleSendText}
             className="sticky bottom-0 border-t border-navy/10 bg-white/95 px-3 py-2 backdrop-blur-sm safe-area-bottom"
@@ -587,14 +574,17 @@ function ChatThreadInner() {
               <div className="flex items-center gap-3 py-1">
                 <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
                 <span className="flex-1 font-medium text-navy">
-                  {formatDuration(recordSeconds)}
+                  Recording {formatDuration(recordSeconds)}
                 </span>
                 <button
                   type="button"
-                  className="btn-navy !min-h-10 !px-4 !py-2 text-sm"
-                  onClick={stopRecording}
+                  className="min-h-touch px-3 font-semibold text-navy/70 hover:text-navy"
+                  onClick={cancelRecording}
                 >
-                  <Square className="h-4 w-4" />
+                  Cancel
+                </button>
+                <button type="button" className="btn-navy !px-4" onClick={stopRecording}>
+                  <Send className="h-4 w-4" />
                   Send
                 </button>
               </div>
@@ -609,24 +599,40 @@ function ChatThreadInner() {
                 />
                 {attachOpen && (
                   <div className="absolute bottom-16 left-3 z-10 w-52 rounded-xl bg-white p-1 shadow-lg ring-1 ring-navy/10">
-                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('image/*', 'user')}>
-                      <Camera className="h-4 w-4" /> Take photo
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                      onClick={() => openAttach('image/*', 'user')}
+                    >
+                      <Camera className="h-4 w-4" /> Take a photo
                     </button>
-                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('image/*')}>
-                      <ImageIcon className="h-4 w-4" /> Photo library
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                      onClick={() => openAttach('image/*')}
+                    >
+                      <ImageIcon className="h-4 w-4" /> Choose a photo
                     </button>
-                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('video/*', 'user')}>
-                      <Video className="h-4 w-4" /> Record video
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                      onClick={() => openAttach('video/*', 'user')}
+                    >
+                      <Video className="h-4 w-4" /> Record a video
                     </button>
-                    <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm hover:bg-navy/5" onClick={() => openAttach('video/*')}>
-                      <Video className="h-4 w-4" /> Video library
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                      onClick={() => openAttach('video/*')}
+                    >
+                      <Video className="h-4 w-4" /> Choose a video
                     </button>
                   </div>
                 )}
                 <button
                   type="button"
                   className="flex min-h-touch min-w-touch items-center justify-center rounded-full text-navy/60 hover:bg-navy/5 hover:text-navy disabled:opacity-40"
-                  aria-label="Attach photo or video"
+                  aria-label="Send a photo or video"
                   disabled={sending}
                   onClick={() => setAttachOpen((open) => !open)}
                 >
@@ -739,9 +745,7 @@ function MessageBubble({
       >
         <div
           className={`rounded-2xl px-3 py-2 shadow-sm ${
-            mine
-              ? 'rounded-br-md bg-brand text-white'
-              : 'rounded-bl-md bg-white text-navy'
+            mine ? 'rounded-br-md bg-brand text-white' : 'rounded-bl-md bg-white text-navy'
           }`}
         >
           {message.replyTo?.messageId && (
@@ -791,26 +795,20 @@ function MessageBubble({
             />
           )}
 
-          <p
-            className={`mt-1 text-[10px] ${mine ? 'text-white/70' : 'text-navy/40'}`}
-          >
+          <p className={`mt-1 text-[10px] ${mine ? 'text-white/70' : 'text-navy/40'}`}>
             {formatRelativeTime(message.createdAt)}
             {mine && message.read ? ' · Read' : ''}
           </p>
         </div>
 
         {reactionEntries.length > 0 && (
-          <div
-            className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : 'justify-start'}`}
-          >
+          <div className={`mt-1 flex flex-wrap gap-1 ${mine ? 'justify-end' : 'justify-start'}`}>
             {reactionEntries.map(([emoji, uids]) => (
               <button
                 key={emoji}
                 type="button"
                 className={`rounded-full border px-1.5 py-0.5 text-xs ${
-                  uids.includes(selfUid)
-                    ? 'border-brand/40 bg-brand/10'
-                    : 'border-navy/10 bg-white'
+                  uids.includes(selfUid) ? 'border-brand/40 bg-brand/10' : 'border-navy/10 bg-white'
                 }`}
                 onClick={() => onReact(emoji)}
               >
@@ -821,25 +819,25 @@ function MessageBubble({
         )}
 
         <div
-          className={`mt-1 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 ${
+          className={`mt-1 flex gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100 ${
             mine ? 'justify-end' : 'justify-start'
           } ${reactionOpen ? 'opacity-100' : ''}`}
         >
           <button
             type="button"
-            className="rounded-full bg-white px-2 py-1 text-xs text-navy/60 shadow-sm hover:text-navy"
+            className="flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-navy/70 shadow-sm hover:text-navy"
             onClick={onReply}
-            aria-label="Reply"
           >
-            <Reply className="h-3.5 w-3.5" />
+            <Reply className="h-4 w-4" />
+            Reply
           </button>
           <button
             type="button"
-            className="rounded-full bg-white px-2 py-1 text-xs text-navy/60 shadow-sm hover:text-navy"
+            className="flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-navy/70 shadow-sm hover:text-navy"
             onClick={onToggleReactionPanel}
-            aria-label="React"
           >
-            <SmilePlus className="h-3.5 w-3.5" />
+            <SmilePlus className="h-4 w-4" />
+            React
           </button>
         </div>
 
@@ -866,15 +864,7 @@ function MessageBubble({
   );
 }
 
-function VoicePlayer({
-  url,
-  duration,
-  mine,
-}: {
-  url: string;
-  duration?: number;
-  mine: boolean;
-}) {
+function VoicePlayer({ url, duration, mine }: { url: string; duration?: number; mine: boolean }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -923,9 +913,7 @@ function VoicePlayer({
       </button>
       <div className="flex-1">
         <div
-          className={`h-1.5 overflow-hidden rounded-full ${
-            mine ? 'bg-white/25' : 'bg-navy/10'
-          }`}
+          className={`h-1.5 overflow-hidden rounded-full ${mine ? 'bg-white/25' : 'bg-navy/10'}`}
         >
           <div
             className={`h-full rounded-full ${mine ? 'bg-white' : 'bg-brand'}`}

@@ -4,9 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
-import '../../core/theme.dart';
 import '../../models/album_model.dart';
 import '../../providers/gallery_provider.dart';
+import '../../widgets/media_player_view.dart';
 
 class MediaViewerScreen extends ConsumerWidget {
   const MediaViewerScreen({
@@ -32,30 +32,26 @@ class MediaViewerScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: const Text('Memory'),
+        title: Text(item?.isVideo == true ? 'Video' : 'Photo'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/gallery/$albumId'),
         ),
       ),
       body: item == null
-          ? const Center(child: CircularProgressIndicator(color: Colors.white))
+          ? Center(
+              child: mediaAsync.isLoading
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : const Text(
+                      'This is no longer in the album.',
+                      style: TextStyle(color: Colors.white),
+                    ),
+            )
           : Column(
               children: [
                 Expanded(
                   child: item.isVideo
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            CachedNetworkImage(
-                              imageUrl: item.thumbnailUrl.isEmpty ? item.url : item.thumbnailUrl,
-                              fit: BoxFit.contain,
-                            ),
-                            const Center(
-                              child: Icon(Icons.play_circle_fill, color: Colors.white70, size: 72),
-                            ),
-                          ],
-                        )
+                      ? MediaPlayerView(key: ValueKey(item.id), url: item.url)
                       : InteractiveViewer(
                           child: CachedNetworkImage(
                             imageUrl: item.url,
@@ -84,7 +80,7 @@ class MediaViewerScreen extends ConsumerWidget {
                               DateTime.fromMillisecondsSinceEpoch(item.uploadedAt),
                             ),
                         ].join(' · '),
-                        style: const TextStyle(color: AppColors.textSecondary),
+                        style: const TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 12),
                       Row(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/connect_request_model.dart';
 import '../../../providers/groups_provider.dart';
@@ -22,14 +23,15 @@ class ConnectRequestsInbox extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Connection Requests',
+              'A family wants to link with yours',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 4),
             const Text(
-              'Approve to share contacts and enable cross-family calls.',
+              'FamilyLine support checks and approves links. Once approved, both families can '
+              'see and call each other. If you don’t want this, tap Decline.',
             ),
             const SizedBox(height: 12),
             for (final request in requests) _RequestRow(request: request),
@@ -52,7 +54,7 @@ class _RequestRow extends ConsumerStatefulWidget {
 class _RequestRowState extends ConsumerState<_RequestRow> {
   bool _loading = false;
 
-  Future<void> _respond(ConnectRequestStatus action) async {
+  Future<void> _decline() async {
     final reviewerUid = ref.read(authStateProvider).valueOrNull?.uid;
     if (reviewerUid == null) return;
 
@@ -60,24 +62,20 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
     try {
       await ref.read(firestoreServiceProvider).respondToConnectRequest(
             request: widget.request,
-            action: action,
+            action: ConnectRequestStatus.rejected,
             reviewerUid: reviewerUid,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            action == ConnectRequestStatus.accepted
-                ? 'Connected with ${widget.request.fromGroupName}'
-                : 'Request rejected',
-          ),
+          content: Text('You declined ${widget.request.fromGroupName}'),
         ),
       );
     } catch (err) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(err.toString().replaceFirst('Exception: ', '')),
+          content: Text(friendlyError(err)),
           backgroundColor: AppColors.danger,
         ),
       );
@@ -98,27 +96,14 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           Text(
-            'Requested by ${widget.request.requestedByName ?? 'Group admin'}',
+            'Asked by ${widget.request.requestedByName ?? 'their family admin'}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: ElevatedButton(
-                  onPressed: _loading ? null : () => _respond(ConnectRequestStatus.accepted),
-                  child: const Text('Approve'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _loading ? null : () => _respond(ConnectRequestStatus.rejected),
-                  style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-                  child: const Text('Reject'),
-                ),
-              ),
-            ],
+          OutlinedButton(
+            onPressed: _loading ? null : _decline,
+            style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+            child: const Text('Decline'),
           ),
         ],
       ),

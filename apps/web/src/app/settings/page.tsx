@@ -21,9 +21,7 @@ import {
   Images,
   LogOut,
   Phone,
-  ShieldCheck,
   User,
-  Users,
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
@@ -32,6 +30,7 @@ import { MyGroupsSection } from '@/components/MyGroupsSection';
 import { InviteMemberModal } from '@/components/InviteMemberModal';
 import { Toast } from '@/components/Toast';
 import { useAuthContext } from '@/components/AuthProvider';
+import { friendlyError } from '@/lib/friendlyError';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -53,7 +52,7 @@ export default function SettingsPage() {
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  const [notifications, setNotifications] = useState(true);
+  const notifications = userProfile?.notificationsEnabled ?? true;
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -61,7 +60,6 @@ export default function SettingsPage() {
   const [inviteGroup, setInviteGroup] = useState<FamilyGroup | null>(null);
   const [successToast, setSuccessToast] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
-  const isAdmin = groups.some((g) => g.adminUid === firebaseUser?.uid);
 
   useEffect(() => {
     setDisplayName(userProfile?.displayName ?? '');
@@ -81,9 +79,14 @@ export default function SettingsPage() {
         email: firebaseUser.email ?? userProfile?.email ?? '',
         ...(dateOfBirth ? minorFieldsFromDateOfBirth(dateOfBirth) : {}),
       });
-      setSuccessToast('Profile saved');
+      setSuccessToast('Saved');
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not save profile.');
+      setSaveError(
+        friendlyError(
+          err,
+          'We couldn’t save that. If you’re under 18, only a FamilyLine admin can change your date of birth.'
+        )
+      );
     } finally {
       setSaving(false);
     }
@@ -100,13 +103,23 @@ export default function SettingsPage() {
       await uploadProfilePhoto(firebaseUser, file);
       setSuccessToast('Profile photo updated');
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not upload photo.');
+      setSaveError(friendlyError(err, 'We couldn’t change your photo. Please try again.'));
     } finally {
       setUploadingPhoto(false);
     }
   };
 
+  const toggleNotifications = async () => {
+    if (!firebaseUser) return;
+    try {
+      await ensureUserProfile(firebaseUser, { notificationsEnabled: !notifications });
+    } catch {
+      setSuccessToast('We couldn’t save that. Please try again.');
+    }
+  };
+
   const handleLogout = async () => {
+    if (!window.confirm('Sign out of FamilyLine?')) return;
     await signOut(getAuthInstance());
     router.replace('/welcome');
   };
@@ -123,7 +136,7 @@ export default function SettingsPage() {
       document.body.removeChild(textarea);
     }
     setCopiedCode(code);
-    setSuccessToast('Invite code copied');
+    setSuccessToast('Code copied');
     window.setTimeout(() => setCopiedCode(null), 2000);
   };
 
@@ -149,10 +162,18 @@ export default function SettingsPage() {
             </button>
             {photoMenu && (
               <div className="absolute left-1/2 top-full z-10 mt-2 w-44 -translate-x-1/2 rounded-xl bg-white p-1 text-left shadow-lg ring-1 ring-navy/10">
-                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5" onClick={() => openPhoto('user')}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5"
+                  onClick={() => openPhoto('user')}
+                >
                   <Camera className="h-4 w-4" /> Take photo
                 </button>
-                <button type="button" className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5" onClick={() => openPhoto()}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-navy hover:bg-navy/5"
+                  onClick={() => openPhoto()}
+                >
                   <ImageIcon className="h-4 w-4" /> Photo library
                 </button>
               </div>
@@ -166,26 +187,23 @@ export default function SettingsPage() {
             />
           </div>
           <h2 className="text-xl font-bold text-navy">{userProfile?.displayName}</h2>
-          <p className="mt-1 text-sm text-navy/50">
-            {isAdmin ? 'Family Administrator' : 'Family Member'}
-            {userProfile?.email ? ` · ${userProfile.email}` : ''}
-          </p>
+          <p className="mt-1 text-sm text-navy/50">{userProfile?.email}</p>
           <button
             type="button"
             onClick={() => setEditingProfile(!editingProfile)}
             className="btn-navy mt-4 w-full"
           >
-            {editingProfile ? 'Close Profile Editor' : 'Edit Profile Details'}
+            {editingProfile ? 'Close' : 'Change my details'}
           </button>
         </section>
 
         {editingProfile && (
           <section className="card mb-4 space-y-4">
-            <p className="section-label">Personal Information</p>
+            <p className="section-label">About you</p>
             <div>
               <label className="mb-1 flex items-center gap-2 text-sm font-medium text-navy/70">
                 <User className="h-4 w-4" />
-                Display Name
+                Your name
               </label>
               <input
                 type="text"
@@ -197,7 +215,7 @@ export default function SettingsPage() {
             <div>
               <label className="mb-1 flex items-center gap-2 text-sm font-medium text-navy/70">
                 <Phone className="h-4 w-4" />
-                Phone Number
+                Phone number (optional)
               </label>
               <input
                 type="tel"
@@ -208,7 +226,7 @@ export default function SettingsPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-sm font-medium text-navy/70">Date of Birth</label>
+              <label className="mb-1 block text-sm font-medium text-navy/70">Date of birth</label>
               <input
                 type="date"
                 value={dateOfBirth}
@@ -216,9 +234,7 @@ export default function SettingsPage() {
                 className="input-field"
               />
               {dateOfBirth && calcAge(dateOfBirth) !== null && (
-                <p className="mt-1 text-xs text-navy/50">
-                  Age {calcAge(dateOfBirth)}
-                </p>
+                <p className="mt-1 text-xs text-navy/50">Age {calcAge(dateOfBirth)}</p>
               )}
             </div>
             {saveError && (
@@ -230,23 +246,12 @@ export default function SettingsPage() {
               disabled={saving || uploadingPhoto}
               className="btn-navy w-full"
             >
-              {saving ? 'Saving...' : 'Save Profile'}
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </section>
         )}
 
-        <div className="mb-6 flex items-center gap-3 rounded-xl bg-emerald-800 px-4 py-3 text-white">
-          <ShieldCheck className="h-6 w-6 shrink-0 text-emerald-300" />
-          <div className="flex-1">
-            <p className="font-semibold text-emerald-100">End-to-End Encrypted</p>
-            <p className="text-xs text-emerald-200/80">
-              All calls and moments are private to your family
-            </p>
-          </div>
-          <ChevronRight className="h-5 w-5 text-emerald-300" />
-        </div>
-
-        <p className="section-label mb-3">Family Administration</p>
+        <p className="section-label mb-3">{groups.length > 1 ? 'Your families' : 'Your family'}</p>
         {firebaseUser && (
           <MyGroupsSection
             groups={groups}
@@ -258,23 +263,25 @@ export default function SettingsPage() {
           />
         )}
 
-        <p className="section-label mb-3 mt-6">Preferences</p>
+        <p className="section-label mb-3 mt-6">More</p>
         <section className="card mb-6 divide-y divide-navy/10 p-0">
           <div className="flex items-center gap-3 px-4 py-4">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand/10 text-brand">
               <Bell className="h-5 w-5" />
             </span>
             <div className="flex-1">
-              <p className="font-semibold text-navy">Notifications</p>
-              <p className="text-xs text-navy/50">Calls, Moments, and Reminders</p>
+              <p className="font-semibold text-navy">Phone app alerts</p>
+              <p className="text-xs text-navy/50">Show calls and the doorbell on your phone</p>
             </div>
             <button
               type="button"
-              onClick={() => setNotifications(!notifications)}
+              onClick={() => void toggleNotifications()}
+              role="switch"
+              aria-checked={notifications}
               className={`relative h-7 w-12 rounded-full transition-colors ${
                 notifications ? 'bg-brand' : 'bg-navy/20'
               }`}
-              aria-label="Toggle notifications"
+              aria-label="Phone app alerts"
             >
               <span
                 className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${
@@ -291,21 +298,8 @@ export default function SettingsPage() {
               <Images className="h-5 w-5" />
             </span>
             <div className="flex-1">
-              <p className="font-semibold text-navy">Photo Gallery</p>
-              <p className="text-xs text-navy/50">Albums and shared memories</p>
-            </div>
-            <ChevronRight className="h-5 w-5 text-navy/30" />
-          </Link>
-          <Link
-            href="/"
-            className="flex items-center gap-3 px-4 py-4 transition hover:bg-surface"
-          >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand/10 text-brand">
-              <Users className="h-5 w-5" />
-            </span>
-            <div className="flex-1">
-              <p className="font-semibold text-navy">Manage Family Group</p>
-              <p className="text-xs text-navy/50">Add members, set roles</p>
+              <p className="font-semibold text-navy">Photo albums</p>
+              <p className="text-xs text-navy/50">Photos and videos your family shares</p>
             </div>
             <ChevronRight className="h-5 w-5 text-navy/30" />
           </Link>
@@ -317,7 +311,7 @@ export default function SettingsPage() {
           className="btn-secondary flex w-full items-center justify-center gap-2 text-red-600"
         >
           <LogOut className="h-5 w-5" />
-          Log Out
+          Sign out
         </button>
 
         {inviteGroup && (
@@ -328,7 +322,7 @@ export default function SettingsPage() {
             groupId={inviteGroup.id}
             adminUid={inviteGroup.adminUid}
             onClose={() => setInviteGroup(null)}
-            onCopied={() => setSuccessToast('Invite code copied')}
+            onCopied={() => setSuccessToast('Code copied')}
           />
         )}
 

@@ -190,13 +190,13 @@ String announcementCategoryLabel(AnnouncementCategory category) {
     case AnnouncementCategory.wedding:
       return 'Wedding';
     case AnnouncementCategory.passing:
-      return 'Passing';
+      return 'Loss in the family';
     case AnnouncementCategory.celebration:
       return 'Birthday';
     case AnnouncementCategory.other:
       return 'Family news';
     case AnnouncementCategory.custom:
-      return 'Custom / Other';
+      return 'Something else';
   }
 }
 

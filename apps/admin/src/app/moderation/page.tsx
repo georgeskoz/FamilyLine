@@ -1,213 +1,117 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import {
-  collection,
-  onSnapshot,
-  doc,
-  updateDoc,
-  deleteDoc,
-  query,
-  where,
-  orderBy,
-} from 'firebase/firestore';
-import { ref, deleteObject } from 'firebase/storage';
-import { getDb, getStorageInstance, Moment } from '@familyline/shared';
-import { ShieldAlert, Check, Trash2, Image, Video } from 'lucide-react';
+import { useState } from 'react';
+import { doc, updateDoc } from 'firebase/firestore';
+import { getDb } from '@familyline/shared';
+import { ShieldAlert } from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AdminShell } from '@/components/Sidebar';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { logAdminAction } from '@/lib/adminLog';
-import { useAdminUser } from '@/hooks/useAdminUser';
-import { useToast } from '@/components/providers/ToastProvider';
 import { ConfirmDialog } from '@/components/admin/ConfirmDialog';
+import { ContentCard } from '@/components/admin/ContentCard';
+import { DataState } from '@/components/admin/DataState';
 import { EmptyState } from '@/components/admin/EmptyState';
 import { CardSkeletonGrid } from '@/components/admin/Skeletons';
-import { normalizeMoment, normalizeGroup, formatDate, displayField } from '@/lib/normalize';
-
-type MediaFilter = 'all' | 'photo' | 'video';
+import { useAdminAction } from '@/hooks/useAdminAction';
+import { useFamilies, useFlaggedMedia, useFlaggedMoments } from '@/hooks/useAdminData';
+import { deleteAlbumItem, deleteMoment } from '@/lib/adminActions';
+import { fromMedia, fromMoment, KIND_LABELS, SharedItem } from '@/lib/sharedItems';
 
 export default function ModerationPage() {
-  const { adminUid, adminName } = useAdminUser();
-  const { toast } = useToast();
-  const [moments, setMoments] = useState<Moment[]>([]);
-  const [groupsMap, setGroupsMap] = useState<Map<string, string>>(new Map());
-  const [mediaFilter, setMediaFilter] = useState<MediaFilter>('all');
-  const [loading, setLoading] = useState(true);
-  const [removeTarget, setRemoveTarget] = useState<Moment | null>(null);
-  const [actionLoading, setActionLoading] = useState(false);
+  const moments = useFlaggedMoments();
+  const media = useFlaggedMedia();
+  const families = useFamilies();
+  const { busy, run } = useAdminAction();
+  const [deleting, setDeleting] = useState<SharedItem | null>(null);
 
-  useEffect(() => {
-    const unsubs = [
-      onSnapshot(
-        query(collection(getDb(), 'moments'), where('flagged', '==', true), orderBy('createdAt', 'desc')),
-        (snap) => {
-          setMoments(
-            snap.docs.map((d) => normalizeMoment(d.id, d.data() as Record<string, unknown>))
-          );
-          setLoading(false);
-        },
-        () => {
-          onSnapshot(
-            query(collection(getDb(), 'moments'), where('flagged', '==', true)),
-            (snap) => {
-              setMoments(
-                snap.docs.map((d) => normalizeMoment(d.id, d.data() as Record<string, unknown>))
-              );
-              setLoading(false);
-            }
-          );
-        }
-      ),
-      onSnapshot(collection(getDb(), 'familyGroups'), (snap) => {
-        const map = new Map<string, string>();
-        snap.docs.forEach((d) => {
-          const g = normalizeGroup(d.id, d.data() as Record<string, unknown>);
-          map.set(g.id, g.name);
-        });
-        setGroupsMap(map);
-      }),
-    ];
-    return () => unsubs.forEach((u) => u());
-  }, []);
+  const items = [
+    ...(moments.data ?? []).map(fromMoment),
+    ...(media.data ?? []).map(fromMedia),
+  ].sort((a, b) => b.createdAt - a.createdAt);
 
-  const filtered = useMemo(() => {
-    if (mediaFilter === 'all') return moments;
-    return moments.filter((m) => m.type === mediaFilter);
-  }, [moments, mediaFilter]);
+  const describe = (item: SharedItem) =>
+    `${KIND_LABELS[item.kind].toLowerCase()} from ${item.personName}`;
 
-  const handleApprove = async (moment: Moment) => {
-    try {
-      await updateDoc(doc(getDb(), 'moments', moment.id), {
-        flagged: false,
-        moderationStatus: 'approved',
-      });
-      await logAdminAction(
-        adminUid,
-        adminName,
-        'approve_moment',
-        moment.id,
-        'moment',
-        `Approved moment by ${moment.senderName}`
-      );
-      toast('Content approved');
-    } catch {
-      toast('Failed to approve content', 'error');
-    }
-  };
+  const keep = (item: SharedItem) =>
+    run({
+      work: () =>
+        updateDoc(doc(getDb(), item.source, item.id), {
+          flagged: false,
+          moderationStatus: 'approved',
+        }),
+      success: 'Kept, and no longer flagged',
+      failure: 'That didn’t work. Please try again.',
+      action: 'approve_moment',
+      targetType: 'moment',
+      targetId: item.id,
+      details: `Kept a flagged ${describe(item)}`,
+    });
 
-  const handleRemove = async (moment: Moment) => {
-    setActionLoading(true);
-    try {
-      if (moment.url) {
-        try {
-          const storageRef = ref(getStorageInstance(), moment.url);
-          await deleteObject(storageRef);
-        } catch {
-          // URL may be full download URL rather than path — continue with Firestore delete
-        }
-      }
-      await deleteDoc(doc(getDb(), 'moments', moment.id));
-      await logAdminAction(
-        adminUid,
-        adminName,
-        'remove_moment',
-        moment.id,
-        'moment',
-        `Removed flagged moment by ${moment.senderName}`
-      );
-      toast('Content removed');
-    } catch {
-      toast('Failed to remove content', 'error');
-    } finally {
-      setActionLoading(false);
-      setRemoveTarget(null);
-    }
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    const done = await run({
+      work: () =>
+        deleting.source === 'moments'
+          ? deleteMoment(deleting.original)
+          : deleteAlbumItem(deleting.original),
+      success: 'Deleted',
+      failure: 'It was not deleted. Please try again.',
+      action: 'remove_moment',
+      targetType: 'moment',
+      targetId: deleting.id,
+      details: `Deleted a flagged ${describe(deleting)}`,
+    });
+    if (done) setDeleting(null);
   };
 
   return (
     <AdminGuard>
-      <AdminShell title="Moderation">
-        <div className="mb-6 flex gap-2">
-          {(['all', 'photo', 'video'] as MediaFilter[]).map((f) => (
-            <Button
-              key={f}
-              variant={mediaFilter === f ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setMediaFilter(f)}
-            >
-              {f === 'all' ? 'All' : f === 'photo' ? 'Photos' : 'Videos'}
-            </Button>
-          ))}
-        </div>
-
-        {loading ? (
-          <CardSkeletonGrid count={6} />
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            title="Queue is clear"
-            description="No flagged content pending review."
-            icon={ShieldAlert}
-          />
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((moment) => (
-              <div key={moment.id} className="overflow-hidden rounded-xl border bg-white shadow-sm">
-                <div className="flex aspect-video items-center justify-center bg-gray-100">
-                  {moment.type === 'video' ? (
-                    <Video className="h-12 w-12 text-gray-400" />
-                  ) : moment.thumbnailUrl || moment.url ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={moment.thumbnailUrl || moment.url}
-                      alt=""
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <Image className="h-12 w-12 text-gray-400" />
-                  )}
-                </div>
-                <div className="space-y-2 p-4">
-                  <div className="flex items-center justify-between">
-                    <p className="font-medium">{moment.senderName}</p>
-                    <Badge variant="secondary">{moment.type}</Badge>
-                  </div>
-                  <p className="text-sm text-gray-500">
-                    {displayField(groupsMap.get(moment.groupId), 'Unknown group')}
-                  </p>
-                  {moment.flagReason && (
-                    <p className="text-sm text-red-600">Reason: {moment.flagReason}</p>
-                  )}
-                  <p className="text-xs text-gray-400">{formatDate(moment.createdAt)}</p>
-                  <div className="flex gap-2 pt-2">
-                    <Button variant="outline" size="sm" className="flex-1" onClick={() => handleApprove(moment)}>
-                      <Check className="mr-1 h-4 w-4" /> Approve
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => setRemoveTarget(moment)}
-                    >
-                      <Trash2 className="mr-1 h-4 w-4" /> Remove
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
+      <AdminShell
+        title="Flagged content"
+        intro="Things you flagged on the “Photos and posts” page. The family can still see them until you delete them."
+      >
+        <DataState sources={[moments, media, families]} skeleton={<CardSkeletonGrid count={6} />}>
+          {items.length === 0 ? (
+            <EmptyState title="Nothing is flagged" icon={ShieldAlert} />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {items.map((item) => (
+                <ContentCard
+                  key={`${item.source}-${item.id}`}
+                  item={item}
+                  familyName={families.data?.find((f) => f.id === item.groupId)?.name}
+                >
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    disabled={busy}
+                    onClick={() => keep(item)}
+                  >
+                    Keep it
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() => setDeleting(item)}
+                  >
+                    Delete
+                  </Button>
+                </ContentCard>
+              ))}
+            </div>
+          )}
+        </DataState>
         <ConfirmDialog
-          open={!!removeTarget}
-          title="Remove content?"
-          description="This will permanently delete this media from storage and Firestore."
-          confirmLabel="Remove"
+          open={!!deleting}
+          title="Delete this for good?"
+          description={`The ${deleting ? describe(deleting) : ''} will disappear for the whole family. This can’t be undone.`}
+          confirmLabel="Delete for good"
           destructive
-          loading={actionLoading}
-          onConfirm={() => removeTarget && handleRemove(removeTarget)}
-          onCancel={() => setRemoveTarget(null)}
+          loading={busy}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleting(null)}
         />
       </AdminShell>
     </AdminGuard>

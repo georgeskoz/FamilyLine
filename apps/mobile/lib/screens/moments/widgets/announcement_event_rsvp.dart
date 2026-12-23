@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/announcement_model.dart';
 import '../../../providers/announcement_provider.dart';
@@ -60,7 +61,7 @@ class AnnouncementEventDetailsView extends StatelessWidget {
 
     if (announcement.category == AnnouncementCategory.wedding) {
       addPlace('Ceremony', details.ceremonyLocation, details.ceremonyTime);
-      addPlace('Restaurant / reception', details.receptionLocation, details.receptionTime);
+      addPlace('Reception', details.receptionLocation, details.receptionTime);
     } else if (announcement.category == AnnouncementCategory.passing) {
       addPlace('Visitation', details.visitationLocation, details.visitationTime);
       addPlace('Service', details.ceremonyLocation, details.ceremonyTime);
@@ -169,7 +170,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
 
   String get _receptionLabel =>
       widget.announcement.category == AnnouncementCategory.wedding
-          ? 'Restaurant / reception'
+          ? 'Reception'
           : 'Reception';
 
   @override
@@ -188,7 +189,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (err, _) => Text('Could not load RSVPs.\n$err'),
+      error: (_, __) => const Text('We couldn’t load who is coming. Please try again in a moment.'),
       data: (rsvps) {
         final matches =
             user == null ? const <AnnouncementRsvp>[] : rsvps.where((r) => r.uid == user.uid);
@@ -224,7 +225,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Will you attend?',
+                'Are you coming?',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: AppColors.primary,
@@ -233,7 +234,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
               if (yesCount > 0) ...[
                 const SizedBox(height: 4),
                 Text(
-                  '$yesCount confirmed guest${yesCount == 1 ? '' : 's'} so far',
+                  yesCount == 1 ? '1 person is coming so far' : '$yesCount people are coming so far',
                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                 ),
               ],
@@ -260,6 +261,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                     const Text('How many people?', style: TextStyle(fontWeight: FontWeight.w600)),
                     const Spacer(),
                     IconButton(
+                      tooltip: 'Fewer people',
                       onPressed: _guestCount > 1
                           ? () => setState(() => _guestCount--)
                           : null,
@@ -267,6 +269,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                     ),
                     Text('$_guestCount', style: const TextStyle(fontWeight: FontWeight.w800)),
                     IconButton(
+                      tooltip: 'More people',
                       onPressed: _guestCount < 20
                           ? () => setState(() => _guestCount++)
                           : null,
@@ -317,7 +320,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                               );
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('RSVP saved.')),
+                              const SnackBar(content: Text('Your answer is saved.')),
                             );
                           }
                         } catch (err) {
@@ -325,7 +328,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  err.toString().replaceFirst('Exception: ', ''),
+                                  friendlyError(err, fallback: 'We couldn’t save your answer. Please try again.'),
                                 ),
                               ),
                             );
@@ -334,12 +337,12 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                           if (mounted) setState(() => _saving = false);
                         }
                       },
-                child: Text(_saving ? 'Saving…' : 'Save RSVP'),
+                child: Text(_saving ? 'Saving…' : 'Save my answer'),
               ),
               if (rsvps.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 const Text(
-                  'Family responses',
+                  'Who has answered',
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -355,7 +358,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                           AnnouncementRsvpStatus.maybe => 'Maybe',
                         },
                         if (r.status != AnnouncementRsvpStatus.no && r.guestCount > 0)
-                          '${r.guestCount} guest${r.guestCount == 1 ? '' : 's'}',
+                          r.guestCount == 1 ? '1 person' : '${r.guestCount} people',
                         if (r.attendingCeremony) _ceremonyLabel,
                         if (r.attendingReception) _receptionLabel,
                       ].join(' · '),

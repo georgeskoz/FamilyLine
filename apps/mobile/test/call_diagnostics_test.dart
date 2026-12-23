@@ -92,7 +92,7 @@ void main() {
         failure: 'Could not reach the call server',
       );
       expect(ui.phase, CallPhase.failed);
-      expect(ui.title, 'Call failed');
+      expect(ui.title, 'The call didn’t work');
       expect(ui.detail, 'Could not reach the call server');
       expect(ui.isTerminal, isTrue);
       expect(ui.showSpinner, isFalse);
@@ -122,6 +122,14 @@ void main() {
       final ui = caller(
         rtc: WebRtcCallStatus.ringing,
         s: session(status: CallSessionStatus.ended),
+      );
+      expect(ui.phase, CallPhase.declined);
+    });
+
+    test('declining on the website is also Call declined', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.ringing,
+        s: session(status: CallSessionStatus.skipped),
       );
       expect(ui.phase, CallPhase.declined);
     });
@@ -171,20 +179,14 @@ void main() {
   });
 
   group('describeCallError', () {
-    test('explains RTDB permission-denied', () {
-      final text = describeCallError(
-        FirebaseException(plugin: 'firebase_database', code: 'permission-denied'),
-      );
-      expect(text, contains('Realtime Database'));
-      expect(text, contains('rules'));
-    });
-
-    test('explains Firestore permission-denied', () {
-      final text = describeCallError(
-        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
-      );
-      expect(text, contains('Firestore'));
-      expect(text, contains('callSessions'));
+    test('a refused write is explained without technical words', () {
+      for (final plugin in ['firebase_database', 'cloud_firestore']) {
+        final text = describeCallError(
+          FirebaseException(plugin: plugin, code: 'permission-denied'),
+        );
+        expect(text, contains('try again'));
+        expect(text, isNot(matches(RegExp('Firebase|Firestore|Database|rules'))));
+      }
     });
 
     test('maps unavailable to the unreachable-server message', () {
@@ -196,9 +198,11 @@ void main() {
       );
     });
 
-    test('uses CallSetupException message and strips Exception prefixes', () {
+    test('uses CallSetupException message and hides anything technical', () {
       expect(describeCallError(CallSetupException('x', 'boom')), 'boom');
-      expect(describeCallError(StateError('nope')), 'nope');
+      expect(describeCallError(Exception('This call has already ended.')),
+          'This call has already ended.');
+      expect(describeCallError(StateError('nope')), isNot(contains('nope')));
     });
   });
 
@@ -220,7 +224,7 @@ void main() {
       );
     });
 
-    test('default message names the step and duration', () async {
+    test('default message is plain, and the step is kept for the log', () async {
       await expectLater(
         withStepTimeout(
           'createOffer',
@@ -228,9 +232,9 @@ void main() {
           const Duration(milliseconds: 20),
         ),
         throwsA(isA<CallSetupException>().having(
-          (e) => e.message,
-          'message',
-          contains('createOffer'),
+          (e) => (e.step, e.message),
+          'step and message',
+          ('createOffer', 'The call took too long to start. Please try again.'),
         )),
       );
     });
@@ -252,12 +256,6 @@ void main() {
       expect(stats.summary, 'host=1 srflx=1 relay=1');
       stats.reset();
       expect(stats.summary, 'host=0 srflx=0 relay=0');
-    });
-
-    test('connect timeout message includes the network check', () {
-      final message = connectTimeoutMessage(candidateSummary: 'host=2 srflx=0 relay=0');
-      expect(message, contains('host=2 srflx=0 relay=0'));
-      expect(message, contains('STUN'));
     });
   });
 

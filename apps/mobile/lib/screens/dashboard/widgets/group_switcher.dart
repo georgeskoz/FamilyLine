@@ -16,7 +16,7 @@ class GroupSwitcher extends ConsumerWidget {
 
     return groupsAsync.when(
       loading: () => const LinearProgressIndicator(),
-      error: (_, __) => const Text('Could not load groups'),
+      error: (_, __) => const Text('We couldn’t load your families.'),
       data: (groups) {
         if (groups.isEmpty) {
           return const SizedBox.shrink();
@@ -35,7 +35,7 @@ class GroupSwitcher extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          selected?.name ?? 'Select group',
+                          selected?.name ?? 'Choose a family',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
@@ -48,7 +48,9 @@ class GroupSwitcher extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  TextButton(
+                  const Icon(Icons.expand_more, semanticLabel: 'Change family'),
+                  const SizedBox(width: 8),
+                  FilledButton.tonalIcon(
                     onPressed: selected == null
                         ? null
                         : () => showInviteFamilySheet(
@@ -56,9 +58,10 @@ class GroupSwitcher extends ConsumerWidget {
                               groupName: selected.name,
                               inviteCode: selected.inviteCode,
                             ),
-                    child: const Text('Invite'),
+                    style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
+                    icon: const Icon(Icons.person_add, size: 20),
+                    label: const Text('Invite'),
                   ),
-                  const Icon(Icons.expand_more),
                 ],
               ),
             ),
@@ -82,7 +85,10 @@ class GroupSwitcher extends ConsumerWidget {
           children: [
             const Padding(
               padding: EdgeInsets.all(16),
-              child: Text('Switch Family Group', style: TextStyle(fontWeight: FontWeight.w700)),
+              child: Text(
+                'Your families',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+              ),
             ),
             for (final group in groups)
               ListTile(
@@ -97,7 +103,7 @@ class GroupSwitcher extends ConsumerWidget {
               ),
             ListTile(
               leading: const Icon(Icons.add),
-              title: const Text('Create another group'),
+              title: const Text('Start another family'),
               onTap: () {
                 Navigator.pop(ctx);
                 showCreateGroupSheet(context, ref);
@@ -105,7 +111,7 @@ class GroupSwitcher extends ConsumerWidget {
             ),
             ListTile(
               leading: const Icon(Icons.login),
-              title: const Text('Join with invite code'),
+              title: const Text('Join a family with a code'),
               onTap: () {
                 Navigator.pop(ctx);
                 showJoinGroupSheet(context, ref);

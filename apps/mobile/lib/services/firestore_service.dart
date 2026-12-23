@@ -113,6 +113,18 @@ class FirestoreService {
     await batch.commit();
   }
 
+  /// Saves a new profile photo on the profile and on every family roster, which
+  /// is where relatives see it.
+  Future<void> updateProfilePhoto(String uid, String photoURL) async {
+    final memberships = await _members.where('uid', isEqualTo: uid).get();
+    final batch = _db.batch();
+    batch.update(_users.doc(uid), {'photoURL': photoURL});
+    for (final member in memberships.docs) {
+      batch.update(member.reference, {'photoURL': photoURL});
+    }
+    await batch.commit();
+  }
+
   Stream<List<FamilyGroupModel>> watchGroupsForUser(String uid) {
     // A new group appears here before the server has saved it. Loading its
     // members that early is refused, so wait for the server's confirmation.
@@ -171,7 +183,7 @@ class FirestoreService {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw Exception('Please enter a name for your family group.');
+      throw Exception('Please enter a name for your family.');
     }
 
     final groupRef = _groups.doc();
@@ -308,14 +320,14 @@ class FirestoreService {
     }
 
     if (await isGroupMember(user.uid, group.groupId)) {
-      throw Exception('You are already a member of this group.');
+      throw Exception('You’re already in this family.');
     }
 
     final threshold = await getMinorAgeThreshold();
     if (isUserMinor(user, threshold: threshold)) {
       if (user.dateOfBirth == null || user.dateOfBirth!.isEmpty) {
         throw Exception(
-          'Please add your date of birth in Settings before joining a group.',
+          'Please add your date of birth in Settings before joining a family.',
         );
       }
       await submitMinorJoinRequest(
@@ -363,7 +375,7 @@ class FirestoreService {
         .limit(1)
         .get();
     if (existing.docs.isNotEmpty) {
-      throw Exception('You already have a pending request for this group.');
+      throw Exception('You’ve already asked to join this family. The family admin will answer soon.');
     }
 
     await _db.collection('minorJoinRequests').add({
@@ -385,15 +397,15 @@ class FirestoreService {
     required UserModel requester,
   }) async {
     if (fromGroup.adminUid != requester.uid) {
-      throw Exception('Only your family group admin can send connection requests.');
+      throw Exception('Only your family admin can link another family.');
     }
 
     final target = await findGroupByInviteCode(targetInviteCode);
     if (target == null) {
-      throw Exception('Family group not found. Check the invite code and try again.');
+      throw Exception('We couldn’t find that code. Please check it and try again.');
     }
     if (target.groupId == fromGroup.id) {
-      throw Exception('You cannot connect a family group to itself.');
+      throw Exception('That’s your own family’s code. Ask the other family for theirs.');
     }
 
     final requestId = '${fromGroup.id}_${target.groupId}';
@@ -401,10 +413,10 @@ class FirestoreService {
     if (existing.exists) {
       final status = existing.data()?['status'];
       if (status == 'pending') {
-        throw Exception('A connection request to this family is already pending.');
+        throw Exception('You’ve already asked to link with this family.');
       }
       if (status == 'accepted') {
-        throw Exception('These families are already connected.');
+        throw Exception('These families are already linked.');
       }
     }
 
@@ -565,7 +577,7 @@ class FirestoreService {
     required UserModel user,
   }) async {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) throw Exception('Enter an album name.');
+    if (trimmed.isEmpty) throw Exception('Please give the album a name.');
 
     final existing = await _albums.where('groupId', isEqualTo: groupId).get();
     final taken = existing.docs.any(
@@ -602,7 +614,8 @@ class FirestoreService {
       'uploaderName': user.displayName.isEmpty ? 'You' : user.displayName,
       'type': type,
       'url': url,
-      'thumbnailUrl': url,
+      // A video file cannot be shown as a picture.
+      'thumbnailUrl': type == 'photo' ? url : '',
       'caption': caption.trim(),
       'uploadedAt': DateTime.now().millisecondsSinceEpoch,
       'flagged': false,
@@ -611,7 +624,7 @@ class FirestoreService {
     final updates = <String, dynamic>{
       'mediaCount': FieldValue.increment(1),
     };
-    if (album.coverUrl.isEmpty) {
+    if (album.coverUrl.isEmpty && type == 'photo') {
       updates['coverUrl'] = url;
     }
     await _albums.doc(album.id).update(updates);
@@ -689,7 +702,7 @@ class FirestoreService {
       throw Exception('Type a message before sending.');
     }
     if (type != ChatMessageType.text && url.isEmpty) {
-      throw Exception('Media upload failed. Please try again.');
+      throw Exception('We couldn’t send that. Please try again.');
     }
     if (trimmed.length > maxChatMessageLength) {
       throw Exception(
@@ -700,10 +713,10 @@ class FirestoreService {
       throw Exception('You cannot message yourself.');
     }
     if (!await isGroupMember(senderUid, groupId)) {
-      throw Exception('Join a family group to send private messages.');
+      throw Exception('Join a family first, then you can send messages.');
     }
     if (!await isGroupMember(recipientUid, groupId)) {
-      throw Exception('You can only message people in your family group.');
+      throw Exception('You can only message people in your family.');
     }
 
     final conversationId = conversationIdFor(senderUid, recipientUid);
@@ -910,7 +923,7 @@ class FirestoreService {
     required String ringerName,
   }) async {
     if (!await isGroupMember(ringerUid, groupId)) {
-      throw Exception('Join a family group to ring the doorbell.');
+      throw Exception('Join a family first, then you can ring the doorbell.');
     }
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -1000,11 +1013,11 @@ class FirestoreService {
 
   Future<String> createAnnouncement(AnnouncementModel announcement) async {
     if (!await isGroupMember(announcement.authorUid, announcement.groupId)) {
-      throw Exception('Join this family group to post announcements.');
+      throw Exception('Join this family to add news.');
     }
     final title = announcement.title.trim();
     if (title.isEmpty) {
-      throw Exception('Please add a title for this announcement.');
+      throw Exception('Please add a title.');
     }
     final ref = announcement.id.isEmpty
         ? _announcements.doc()
@@ -1020,10 +1033,10 @@ class FirestoreService {
     required String displayName,
   }) async {
     if (source.groupId == intoGroup.id) {
-      throw Exception('This announcement is already in your family room.');
+      throw Exception('This is already in your family’s news.');
     }
     if (!await isGroupMember(uid, intoGroup.id)) {
-      throw Exception('Join a family group to share announcements.');
+      throw Exception('Join a family first, then you can share news.');
     }
 
     final originId = source.originId;
@@ -1035,7 +1048,7 @@ class FirestoreService {
       return item.originId == originId;
     });
     if (alreadyShared) {
-      throw Exception('This announcement is already in your family feed.');
+      throw Exception('This is already in your family’s news.');
     }
 
     final copy = AnnouncementModel(
@@ -1079,16 +1092,16 @@ class FirestoreService {
     required AnnouncementRsvp rsvp,
   }) async {
     if (announcementId.isEmpty || rsvp.uid.isEmpty) {
-      throw Exception('Could not save RSVP.');
+      throw Exception('We couldn’t save your answer. Please try again.');
     }
     final announcement = await _announcements.doc(announcementId).get();
     if (!announcement.exists) {
-      throw Exception('This announcement is no longer available.');
+      throw Exception('This news is no longer available.');
     }
     final data = announcement.data()!;
     final groupId = data['groupId'] as String? ?? '';
     if (!await isGroupMember(rsvp.uid, groupId)) {
-      throw Exception('Join this family group to RSVP.');
+      throw Exception('Join this family to answer.');
     }
     await _announcements
         .doc(announcementId)

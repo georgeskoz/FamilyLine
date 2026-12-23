@@ -1,205 +1,133 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { collection, limit, orderBy, query } from 'firebase/firestore';
+import { getDb } from '@familyline/shared';
 import {
-  collection,
-  onSnapshot,
-  query,
-  where,
-  orderBy,
-  limit,
-} from 'firebase/firestore';
-import { getDb, AdminLog } from '@familyline/shared';
-import { UsersRound, Users, Baby, ShieldAlert, Link2, Activity } from 'lucide-react';
+  Baby,
+  CheckCircle2,
+  ChevronRight,
+  Link2,
+  ShieldAlert,
+  Users,
+  UsersRound,
+} from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
 import { AdminShell } from '@/components/Sidebar';
 import { StatCard } from '@/components/admin/StatCard';
+import { DataState } from '@/components/admin/DataState';
 import { CardSkeletonGrid } from '@/components/admin/Skeletons';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { formatDateTime, displayField } from '@/lib/normalize';
+import { useCollection } from '@/hooks/useCollection';
+import { useFamilies, usePeople, useWaiting } from '@/hooks/useAdminData';
+import { describeLog, formatDateTime, normalizeLog } from '@/lib/normalize';
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState({
-    totalGroups: 0,
-    totalUsers: 0,
-    pendingMinors: 0,
-    flaggedContent: 0,
-    activeConnections: 0,
-  });
-  const [recentLogs, setRecentLogs] = useState<AdminLog[]>([]);
-  const [loading, setLoading] = useState(true);
+  const waiting = useWaiting();
+  const families = useFamilies();
+  const people = usePeople();
+  const recent = useCollection(
+    () => query(collection(getDb(), 'adminLogs'), orderBy('timestamp', 'desc'), limit(5)),
+    normalizeLog
+  );
 
-  useEffect(() => {
-    let db;
-    try {
-      db = getDb();
-    } catch {
-      setLoading(false);
-      return;
-    }
-
-    const markReady = () => setLoading(false);
-    const readyTimer = setTimeout(markReady, 2000);
-
-    const onError = () => markReady();
-
-    const unsubs = [
-      onSnapshot(
-        collection(db, 'familyGroups'),
-        (snap) => {
-          setStats((s) => ({ ...s, totalGroups: snap.size }));
-          markReady();
-        },
-        onError
-      ),
-      onSnapshot(
-        collection(db, 'users'),
-        (snap) => {
-          setStats((s) => ({ ...s, totalUsers: snap.size }));
-          markReady();
-        },
-        onError
-      ),
-      onSnapshot(
-        query(collection(db, 'minorJoinRequests'), where('status', '==', 'pending')),
-        (snap) => {
-          setStats((s) => ({ ...s, pendingMinors: snap.size }));
-          markReady();
-        },
-        onError
-      ),
-      onSnapshot(
-        query(collection(db, 'moments'), where('flagged', '==', true)),
-        (snap) => {
-          setStats((s) => ({ ...s, flaggedContent: snap.size }));
-          markReady();
-        },
-        onError
-      ),
-      onSnapshot(
-        query(collection(db, 'connectRequests'), where('status', '==', 'accepted')),
-        (snap) => {
-          setStats((s) => ({ ...s, activeConnections: snap.size }));
-          markReady();
-        },
-        onError
-      ),
-      onSnapshot(
-        query(collection(db, 'adminLogs'), orderBy('timestamp', 'desc'), limit(5)),
-        (snap) => {
-          setRecentLogs(
-            snap.docs.map((d) => {
-              const data = d.data();
-              return {
-                id: d.id,
-                action: String(data.action ?? ''),
-                adminUid: String(data.adminUid ?? ''),
-                adminName: displayField(data.adminName as string | undefined, 'Admin'),
-                targetId: String(data.targetId ?? ''),
-                targetType: String(data.targetType ?? ''),
-                details: String(data.details ?? ''),
-                notes: String(data.notes ?? ''),
-                timestamp: Number(data.timestamp ?? 0),
-              };
-            })
-          );
-          markReady();
-        },
-        () => {
-          onSnapshot(collection(db, 'adminLogs'), (snap) => {
-            const logs = snap.docs
-              .map((d) => {
-                const data = d.data();
-                return {
-                  id: d.id,
-                  action: String(data.action ?? ''),
-                  adminUid: String(data.adminUid ?? ''),
-                  adminName: displayField(data.adminName as string | undefined, 'Admin'),
-                  targetId: String(data.targetId ?? ''),
-                  targetType: String(data.targetType ?? ''),
-                  details: String(data.details ?? ''),
-                  notes: String(data.notes ?? ''),
-                  timestamp: Number(data.timestamp ?? 0),
-                };
-              })
-              .sort((a, b) => b.timestamp - a.timestamp)
-              .slice(0, 5);
-            setRecentLogs(logs);
-            markReady();
-          }, onError);
-        }
-      ),
-    ];
-
-    return () => {
-      clearTimeout(readyTimer);
-      unsubs.forEach((u) => u());
-    };
-  }, []);
+  const tasks = [
+    {
+      href: '/minors',
+      icon: Baby,
+      count: waiting.children,
+      label: waiting.children === 1 ? 'child is waiting to join' : 'children are waiting to join',
+    },
+    {
+      href: '/connections',
+      icon: Link2,
+      count: waiting.connections,
+      label:
+        waiting.connections === 1 ? 'request to link two families' : 'requests to link families',
+    },
+    {
+      href: '/moderation',
+      icon: ShieldAlert,
+      count: waiting.flagged,
+      label: waiting.flagged === 1 ? 'flagged item to check' : 'flagged items to check',
+    },
+  ].filter((task) => task.count > 0);
 
   return (
     <AdminGuard>
-      <AdminShell title="Dashboard">
-        {loading ? (
-          <CardSkeletonGrid count={6} />
-        ) : (
+      <AdminShell title="Home">
+        <DataState
+          sources={[...waiting.sources, families, people, recent]}
+          skeleton={<CardSkeletonGrid count={4} />}
+        >
           <div className="space-y-8">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <StatCard label="Total Family Groups" value={stats.totalGroups} icon={UsersRound} accent="blue" />
-              <StatCard label="Total Users" value={stats.totalUsers} icon={Users} accent="green" />
-              <StatCard label="Pending Minor Requests" value={stats.pendingMinors} icon={Baby} accent="orange" />
-              <StatCard label="Flagged Content" value={stats.flaggedContent} icon={ShieldAlert} accent="red" />
-              <StatCard label="Active Connections" value={stats.activeConnections} icon={Link2} accent="purple" />
-              <StatCard
-                label="Moderation Queue"
-                value={stats.flaggedContent}
-                icon={Activity}
-                accent="pink"
-              />
-            </div>
-
-            <div className="rounded-xl border bg-white shadow-sm">
-              <div className="border-b px-6 py-4">
-                <h2 className="text-lg font-semibold text-gray-900">Recent Admin Actions</h2>
-              </div>
-              {recentLogs.length === 0 ? (
-                <p className="px-6 py-8 text-sm text-gray-500">No admin actions logged yet.</p>
+            <section>
+              <h2 className="mb-3 text-lg font-semibold text-gray-900">Needs your attention</h2>
+              {tasks.length === 0 ? (
+                <p className="flex items-center gap-3 rounded-xl border bg-white p-5 text-gray-700 shadow-sm">
+                  <CheckCircle2 className="h-6 w-6 shrink-0 text-green-600" />
+                  Nothing is waiting for you.
+                </p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Admin</TableHead>
-                      <TableHead>Action</TableHead>
-                      <TableHead>Target</TableHead>
-                      <TableHead>Timestamp</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {recentLogs.map((log) => (
-                      <TableRow key={log.id}>
-                        <TableCell>{log.adminName}</TableCell>
-                        <TableCell>
-                          <code className="rounded bg-gray-100 px-2 py-1 text-xs">{log.action}</code>
-                        </TableCell>
-                        <TableCell className="text-sm text-gray-500">
-                          {log.targetType}/{log.targetId.slice(0, 8)}…
-                        </TableCell>
-                        <TableCell className="text-sm">{formatDateTime(log.timestamp)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                <ul className="divide-y rounded-xl border bg-white shadow-sm">
+                  {tasks.map(({ href, icon: Icon, count, label }) => (
+                    <li key={href}>
+                      <Link href={href} className="flex items-center gap-4 p-5 hover:bg-gray-50">
+                        <Icon className="h-6 w-6 shrink-0 text-red-600" />
+                        <span className="flex-1 text-gray-900">
+                          <strong>{count}</strong> {label}
+                        </span>
+                        <ChevronRight className="h-5 w-5 text-gray-400" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               )}
-            </div>
+            </section>
+
+            <section className="grid gap-4 sm:grid-cols-2">
+              <StatCard
+                label="Families"
+                value={(families.data ?? []).filter((f) => !f.archived).length}
+                icon={UsersRound}
+                accent="blue"
+                href="/groups"
+              />
+              <StatCard
+                label="People"
+                value={(people.data ?? []).filter((p) => !p.removedAt).length}
+                icon={Users}
+                accent="green"
+                href="/users"
+              />
+            </section>
+
+            <section className="rounded-xl border bg-white shadow-sm">
+              <div className="flex items-center justify-between border-b px-5 py-4">
+                <h2 className="text-lg font-semibold text-gray-900">What you did recently</h2>
+                <Link href="/logs" className="text-sm font-medium text-blue-700 hover:underline">
+                  See all
+                </Link>
+              </div>
+              {recent.data?.length === 0 ? (
+                <p className="px-5 py-8 text-sm text-gray-500">Nothing yet.</p>
+              ) : (
+                <ul className="divide-y">
+                  {recent.data?.map((log) => (
+                    <li
+                      key={log.id}
+                      className="flex flex-col gap-1 px-5 py-3 text-sm sm:flex-row sm:justify-between"
+                    >
+                      <span className="text-gray-900">{describeLog(log)}</span>
+                      <span className="shrink-0 text-gray-500">
+                        {formatDateTime(log.timestamp)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
-        )}
+        </DataState>
       </AdminShell>
     </AdminGuard>
   );

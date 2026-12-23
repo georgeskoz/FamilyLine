@@ -289,14 +289,14 @@ export default function ChatInboxPage() {
           <p className="py-12 text-center text-navy/50">Loading…</p>
         ) : conversations.length === 0 ? (
           <div className="card text-center">
-            <p className="text-navy/70">No messages yet.</p>
+            <p className="text-navy/70">No messages yet</p>
             {otherMembers.length > 0 && (
               <button
                 type="button"
                 className="btn-navy mt-4"
                 onClick={() => setPickerOpen(true)}
               >
-                Start a chat
+                Send a message
               </button>
             )}
           </div>
@@ -321,7 +321,7 @@ export default function ChatInboxPage() {
                 >
                   <span className="flex items-center gap-2 font-semibold text-navy">
                     <Archive className="h-4 w-4" />
-                    Archived ({archived.length})
+                    Archived chats ({archived.length})
                   </span>
                   <span className="text-sm text-navy/50">
                     {archivedExpanded ? 'Hide' : 'Show'}
@@ -390,7 +390,7 @@ export default function ChatInboxPage() {
               onClick={(e) => e.stopPropagation()}
             >
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-bold text-navy">New message</h2>
+                <h2 className="text-lg font-bold text-navy">Who do you want to message?</h2>
                 <button
                   type="button"
                   className="text-navy/50 hover:text-navy"
@@ -401,7 +401,7 @@ export default function ChatInboxPage() {
                 </button>
               </div>
               {otherMembers.length === 0 ? (
-                <p className="text-navy/60">No family members in this group yet.</p>
+                <p className="text-navy/60">No one else has joined your family yet.</p>
               ) : (
                 <ul className="space-y-1">
                   {otherMembers.map((member) => (

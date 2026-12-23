@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/constants.dart';
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/family_member_model.dart';
 import '../../../providers/groups_provider.dart';
@@ -108,7 +109,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
         inviteCode: created.inviteCode,
       );
     } catch (err) {
-      setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = friendlyError(err));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -128,19 +129,22 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Create Family Group',
+            'Start a new family',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
           ),
           const SizedBox(height: 8),
-          const Text('You can belong to more than one family group.'),
+          const Text('Give it a name your family will recognise. Next, you can invite them.'),
           const SizedBox(height: 16),
           TextField(
             controller: _nameController,
             textCapitalization: TextCapitalization.words,
             autofocus: true,
-            decoration: const InputDecoration(labelText: 'Family group name'),
+            decoration: const InputDecoration(
+              labelText: 'Family name',
+              hintText: 'Haddad Family',
+            ),
             onSubmitted: (_) => _loading ? null : _create(),
           ),
           if (_error != null) ...[
@@ -156,7 +160,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                     width: 20,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
-                : const Text('Create Group'),
+                : const Text('Start family'),
           ),
         ],
       ),
@@ -184,7 +188,7 @@ class _InviteFamilySheet extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          Text('$groupName is ready. Send this code so they can join.'),
+          Text('Send this code to anyone you want in $groupName. They type it into FamilyLine to join.'),
           const SizedBox(height: 16),
           Text(
             inviteCode,
@@ -195,7 +199,7 @@ class _InviteFamilySheet extends StatelessWidget {
           ElevatedButton.icon(
             onPressed: () => _sendInvite('sms:&body=${Uri.encodeComponent(message)}', message),
             icon: const Icon(Icons.sms_outlined),
-            label: const Text('Text'),
+            label: const Text('Send a text message'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -204,7 +208,7 @@ class _InviteFamilySheet extends StatelessWidget {
               message,
             ),
             icon: const Icon(Icons.email_outlined),
-            label: const Text('Email'),
+            label: const Text('Send an email'),
           ),
           const SizedBox(height: 8),
           TextButton(
@@ -236,7 +240,7 @@ class _JoinGroupSheet extends ConsumerStatefulWidget {
 class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
   late final TextEditingController _codeController;
   InviteLookup? _pending;
-  Relationship _relationship = Relationship.cousin;
+  Relationship? _relationship;
   bool _loading = false;
   String? _error;
 
@@ -260,7 +264,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
 
     final code = normalizeInviteCode(_codeController.text);
     if (code.length != 6) {
-      setState(() => _error = 'Enter the 6-character invite code.');
+      setState(() => _error = 'The code has 6 letters and numbers. Please check it.');
       return;
     }
 
@@ -272,16 +276,16 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
     try {
       final group = await ref.read(firestoreServiceProvider).findGroupByInviteCode(code);
       if (group == null) {
-        setState(() => _error = 'Group not found. Check the invite code.');
+        setState(() => _error = 'We couldn’t find that code. Please check it and try again.');
         return;
       }
       if (await ref.read(firestoreServiceProvider).isGroupMember(user.uid, group.groupId)) {
-        setState(() => _error = 'You are already a member of this group.');
+        setState(() => _error = 'You’re already in this family.');
         return;
       }
       setState(() => _pending = group);
     } catch (err) {
-      setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = friendlyError(err));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -290,7 +294,8 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
   Future<void> _join() async {
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     final group = _pending;
-    if (profile == null || group == null) return;
+    final relationship = _relationship;
+    if (profile == null || group == null || relationship == null) return;
 
     setState(() {
       _loading = true;
@@ -301,7 +306,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
       final result = await ref.read(firestoreServiceProvider).joinFamilyGroup(
             group: group,
             user: profile,
-            relationship: _relationship,
+            relationship: relationship,
           );
       if (result == JoinGroupResult.joined) {
         ref.read(selectedGroupIdProvider.notifier).state = group.groupId;
@@ -312,13 +317,13 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
         SnackBar(
           content: Text(
             result == JoinGroupResult.pendingApproval
-                ? 'Request sent. An admin will review your request to join ${group.groupName}.'
-                : 'Joined ${group.groupName}',
+                ? 'We’ve asked the ${group.groupName} admin to let you in.'
+                : 'Welcome to ${group.groupName}!',
           ),
         ),
       );
     } catch (err) {
-      setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = friendlyError(err));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -339,7 +344,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            pending == null ? 'Join a Group' : 'Your Relationship',
+            pending == null ? 'Join your family' : 'Almost done',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -347,8 +352,8 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
           const SizedBox(height: 8),
           Text(
             pending == null
-                ? 'Enter the 6-character invite code from your family admin.'
-                : 'What is your relationship to ${pending.groupName}?',
+                ? 'Type the code someone in your family sent you. It has 6 letters and numbers.'
+                : 'How are you related to ${pending.groupName}?',
           ),
           const SizedBox(height: 16),
           if (pending == null)
@@ -364,7 +369,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
                 letterSpacing: 8,
               ),
               decoration: const InputDecoration(
-                labelText: 'Invite code',
+                labelText: 'Family code',
                 counterText: '',
                 hintText: 'ABC123',
               ),
@@ -382,13 +387,13 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
           else
             DropdownButtonFormField<Relationship>(
               initialValue: _relationship,
-              decoration: const InputDecoration(labelText: 'Relationship'),
+              decoration: const InputDecoration(labelText: 'I’m a…'),
               items: relationshipOrder
                   .where((r) => r != Relationship.admin)
                   .map(
                     (r) => DropdownMenuItem(
                       value: r,
-                      child: Text(relationshipLabels[r]!),
+                      child: Text(relationshipChoiceLabels[r]!),
                     ),
                   )
                   .toList(),
@@ -402,14 +407,14 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
           ],
           const SizedBox(height: 16),
           ElevatedButton(
-            onPressed: _loading ? null : (pending == null ? _validateCode : _join),
+            onPressed: _loading ? null : (pending == null ? _validateCode : (_relationship == null ? null : _join)),
             child: _loading
                 ? const SizedBox(
                     height: 20,
                     width: 20,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
-                : Text(pending == null ? 'Continue' : 'Join Group'),
+                : Text(pending == null ? 'Next' : 'Join family'),
           ),
           if (pending != null) ...[
             const SizedBox(height: 8),
@@ -451,7 +456,7 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
     final group = ref.read(selectedGroupProvider);
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (group == null || profile == null) {
-      setState(() => _error = 'Select a family group first.');
+      setState(() => _error = 'Join or start a family first.');
       return;
     }
 
@@ -469,10 +474,10 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Connection request sent')),
+        const SnackBar(content: Text('Sent. FamilyLine support will check it before you’re linked.')),
       );
     } catch (err) {
-      setState(() => _error = err.toString().replaceFirst('Exception: ', ''));
+      setState(() => _error = friendlyError(err));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -496,17 +501,20 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Connect Families',
+            'Link another family',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
           ),
           const SizedBox(height: 8),
-          const Text('Link your family group with another using their invite code.'),
+          const Text(
+            'Ask the other family for their code. Once FamilyLine support approves, '
+            'both families can call and message each other.',
+          ),
           const SizedBox(height: 16),
           if (!isAdmin)
             const Text(
-              'Only your family group admin can send connection requests.',
+              'Only your family admin can do this. Please ask them.',
               style: TextStyle(color: AppColors.textSecondary),
             )
           else ...[
@@ -522,7 +530,7 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
                 letterSpacing: 8,
               ),
               decoration: const InputDecoration(
-                labelText: 'Their invite code',
+                labelText: 'Their family code',
                 counterText: '',
                 hintText: 'ABC123',
               ),
@@ -550,7 +558,7 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
-                  : const Text('Send Connection Request'),
+                  : const Text('Ask to link'),
             ),
           ],
         ],

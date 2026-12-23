@@ -1,14 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   FamilyMember,
   CallType,
   MAX_FAMILY_CALL_QUEUE_SIZE,
-  RELATIONSHIP_LABELS,
   listFamilyCallCandidates,
 } from '@familyline/shared';
-import { Phone, Video, X, Users } from 'lucide-react';
+import { Phone, Video, X } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 
 interface FamilyCallPreflightModalProps {
@@ -28,8 +27,6 @@ export function FamilyCallPreflightModal({
   onClose,
   onStart,
 }: FamilyCallPreflightModalProps) {
-  const [callType, setCallType] = useState<CallType>('voice');
-
   const candidates = useMemo(
     () => listFamilyCallCandidates(members, groupAdminUid, currentUid),
     [members, groupAdminUid, currentUid]
@@ -50,10 +47,10 @@ export function FamilyCallPreflightModal({
         <div className="flex items-start justify-between gap-3 border-b border-navy/10 px-6 py-4">
           <div>
             <h2 id="family-call-preflight-title" className="text-lg font-semibold text-navy">
-              Call Entire Family
+              Call everyone
             </h2>
             <p className="text-sm text-navy/60">
-              Members are called one by one in this order.
+              We’ll ring each person in turn until someone answers.
             </p>
           </div>
           <button
@@ -67,53 +64,15 @@ export function FamilyCallPreflightModal({
         </div>
 
         <div className="space-y-4 overflow-y-auto px-6 py-4">
-          <div>
-            <p className="mb-2 text-sm font-medium text-navy/70">Call type</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setCallType('voice')}
-                className={`flex min-h-touch items-center justify-center gap-2 rounded-xl border-2 px-3 py-3 font-medium transition-colors ${
-                  callType === 'voice'
-                    ? 'border-navy bg-navy text-white'
-                    : 'border-navy/15 text-navy hover:bg-warm-cream'
-                }`}
-              >
-                <Phone className="h-5 w-5" />
-                Voice
-              </button>
-              <button
-                type="button"
-                onClick={() => setCallType('video')}
-                className={`flex min-h-touch items-center justify-center gap-2 rounded-xl border-2 px-3 py-3 font-medium transition-colors ${
-                  callType === 'video'
-                    ? 'border-accent bg-accent text-white'
-                    : 'border-navy/15 text-navy hover:bg-warm-cream'
-                }`}
-              >
-                <Video className="h-5 w-5" />
-                Video
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl bg-warm-cream px-4 py-3 text-sm text-navy">
-            <Users className="h-5 w-5 shrink-0 text-navy/60" />
-            <span>
-              Will call <strong>{queue.length}</strong>{' '}
-              {queue.length === 1 ? 'member' : 'members'}
-            </span>
-          </div>
-
           {overLimit && (
             <div className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-              Only the first {MAX_FAMILY_CALL_QUEUE_SIZE} members will be called (
-              {candidates.length} in group).
+              We’ll ring the first {MAX_FAMILY_CALL_QUEUE_SIZE} of your {candidates.length} family
+              members.
             </div>
           )}
 
           {queue.length === 0 ? (
-            <p className="text-sm text-navy/50">No other family members to call yet.</p>
+            <p className="text-sm text-navy/50">There’s no one else to call yet.</p>
           ) : (
             <ol className="space-y-2">
               {queue.map((member, index) => (
@@ -127,11 +86,6 @@ export function FamilyCallPreflightModal({
                   <Avatar name={member.displayName} photoURL={member.photoURL} size="sm" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-navy">{member.displayName}</p>
-                    <p className="truncate text-xs text-navy/50">
-                      {member.relationshipPending
-                        ? 'Pending relationship'
-                        : RELATIONSHIP_LABELS[member.relationship]}
-                    </p>
                   </div>
                 </li>
               ))}
@@ -140,16 +94,23 @@ export function FamilyCallPreflightModal({
         </div>
 
         <div className="flex gap-3 border-t border-navy/10 px-6 py-4">
-          <button type="button" onClick={onClose} className="btn-secondary flex-1">
-            Cancel
-          </button>
           <button
             type="button"
-            onClick={() => onStart(callType)}
+            onClick={() => onStart('voice')}
             disabled={queue.length === 0}
             className="btn-primary flex-1"
           >
-            Start Family Call
+            <Phone className="h-5 w-5" />
+            Call
+          </button>
+          <button
+            type="button"
+            onClick={() => onStart('video')}
+            disabled={queue.length === 0}
+            className="btn-secondary flex-1"
+          >
+            <Video className="h-5 w-5" />
+            Video
           </button>
         </div>
       </div>

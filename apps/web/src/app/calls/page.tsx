@@ -2,16 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
-import {
-  Phone,
-  Video,
-  PhoneIncoming,
-  PhoneOutgoing,
-  ChevronDown,
-  ChevronUp,
-  Users,
-  Pin,
-} from 'lucide-react';
+import { Phone, Video, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   collection,
   query,
@@ -27,7 +18,6 @@ import {
   registerCallParticipants,
   CallSession,
   formatRelativeTime,
-  formatDuration,
   useFamilyGroups,
   useFamilyMembers,
   FamilyMember,
@@ -39,8 +29,10 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
-import { Avatar } from '@/components/Avatar';
 import { CallOverlay } from '@/components/CallOverlay';
+import { PersonCard } from '@/components/ContactList';
+import { Toast } from '@/components/Toast';
+import { friendlyError } from '@/lib/friendlyError';
 
 type HistoryEntry =
   | { kind: 'single'; call: CallSession }
@@ -53,10 +45,6 @@ type HistoryEntry =
       callerUid: string;
       callerName: string;
     };
-
-function pinnedKey(uid: string) {
-  return `familyline_pinned_${uid}`;
-}
 
 function groupCallHistory(calls: CallSession[]): HistoryEntry[] {
   const familyMap = new Map<string, CallSession[]>();
@@ -97,14 +85,6 @@ function groupCallHistory(calls: CallSession[]): HistoryEntry[] {
   return entries;
 }
 
-function statusLabel(status: CallSession['status']): string {
-  if (status === 'no_answer') return 'No answer';
-  if (status === 'skipped') return 'Skipped';
-  if (status === 'active') return 'Active';
-  if (status === 'ringing') return 'Ringing';
-  return 'Ended';
-}
-
 function FamilyCallHistoryCard({
   entry,
   currentUid,
@@ -114,75 +94,83 @@ function FamilyCallHistoryCard({
 }) {
   const [expanded, setExpanded] = useState(false);
   const isOutgoing = entry.callerUid === currentUid;
-  const reached = entry.calls.filter(
-    (c) => Boolean(c.answeredAt) || c.status === 'active'
-  ).length;
-  const skipped = entry.calls.filter(
-    (c) => c.status === 'skipped' || c.status === 'no_answer'
-  ).length;
-
-  const start = Math.min(...entry.calls.map((c) => c.startedAt));
-  const end = Math.max(...entry.calls.map((c) => c.endedAt ?? c.startedAt));
-  const durationSec = Math.max(0, Math.round((end - start) / 1000));
-
-  const Icon = entry.type === 'video' ? Video : Phone;
-  const DirectionIcon = isOutgoing ? PhoneOutgoing : PhoneIncoming;
+  const answered = entry.calls.filter((c) => Boolean(c.answeredAt)).length;
+  const Chevron = expanded ? ChevronUp : ChevronDown;
 
   return (
     <div className="rounded-xl border border-navy/10 bg-white">
       <button
         type="button"
         onClick={() => setExpanded(!expanded)}
-        className="flex w-full min-h-touch items-center gap-4 px-4 py-3 text-left"
+        aria-expanded={expanded}
+        className="flex min-h-touch w-full items-center gap-4 px-4 py-3 text-left"
       >
-        <div className="flex h-11 w-11 items-center justify-center rounded-full bg-accent/15 text-accent">
-          <Users className="h-5 w-5" />
-        </div>
-        <div className="flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="font-medium text-navy">
-              {isOutgoing ? 'Family Call' : `Family Call from ${entry.callerName}`}
-            </p>
-            <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">
-              Family Call
-            </span>
-          </div>
-          <p className="text-sm text-navy/50">
-            {reached} reached · {skipped} skipped · {formatDuration(durationSec)} ·{' '}
+        <span className="flex-1">
+          <span className="block font-semibold text-navy">
+            {isOutgoing ? 'Call to everyone' : `${entry.callerName} called everyone`}
+          </span>
+          <span className="block text-sm text-navy/60">
+            {answered === 0 ? 'No one answered' : `${answered} answered`} ·{' '}
             {formatRelativeTime(entry.startedAt)}
-          </p>
-        </div>
-        <DirectionIcon className={`h-5 w-5 ${isOutgoing ? 'text-accent' : 'text-navy/40'}`} />
-        {expanded ? (
-          <ChevronUp className="h-5 w-5 text-navy/40" />
-        ) : (
-          <ChevronDown className="h-5 w-5 text-navy/40" />
-        )}
+          </span>
+        </span>
+        <Chevron className="h-5 w-5 text-navy/40" />
       </button>
 
       {expanded && (
         <ul className="space-y-2 border-t border-navy/10 px-4 py-3">
-          {entry.calls.map((call) => {
-            const missedForMe =
-              call.receiverUid === currentUid &&
-              (call.status === 'no_answer' || call.status === 'skipped');
-            return (
-              <li
-                key={call.id}
-                className="flex items-center gap-3 rounded-lg bg-surface px-3 py-2 text-sm"
-              >
-                <Icon className="h-4 w-4 text-navy/40" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-navy">
-                    {call.receiverName ?? 'Member'}
-                    {missedForMe ? ' · Missed' : ''}
-                  </p>
-                  <p className="text-xs text-navy/50">{statusLabel(call.status)}</p>
-                </div>
-              </li>
-            );
-          })}
+          {entry.calls.map((call) => (
+            <li key={call.id} className="flex justify-between gap-3 text-sm">
+              <span className="font-medium text-navy">{call.receiverName ?? 'Family member'}</span>
+              <span className="text-navy/60">{call.answeredAt ? 'Answered' : 'Didn’t answer'}</span>
+            </li>
+          ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+function CallHistoryRow({
+  call,
+  currentUid,
+  onCallBack,
+}: {
+  call: CallSession;
+  currentUid: string;
+  onCallBack?: () => void;
+}) {
+  const isOutgoing = call.callerUid === currentUid;
+  const isOver = call.status !== 'ringing' && call.status !== 'active';
+  const unanswered = !call.answeredAt && isOver;
+  const missed = unanswered && !isOutgoing && call.status === 'no_answer';
+  const name = (isOutgoing ? call.receiverName : call.callerName) || 'Family member';
+  const Icon = call.type === 'video' ? Video : Phone;
+
+  let what = isOutgoing ? 'You called' : 'They called';
+  if (missed) what = 'Missed call';
+  else if (unanswered) what = isOutgoing ? 'They didn’t answer' : 'You didn’t answer';
+
+  return (
+    <div className="flex min-h-touch items-center gap-3 rounded-xl border border-navy/10 bg-white py-2 pl-4 pr-2">
+      <div className="min-w-0 flex-1">
+        <p className="truncate font-semibold text-navy">{name}</p>
+        <p className={`text-sm ${missed ? 'text-red-700' : 'text-navy/60'}`}>
+          {what} · {formatRelativeTime(call.startedAt)}
+        </p>
+      </div>
+      {onCallBack && (
+        <button
+          type="button"
+          onClick={onCallBack}
+          aria-label={call.type === 'video' ? `Video call ${name}` : `Call ${name}`}
+          className={`flex min-h-touch items-center gap-2 rounded-full px-3 font-semibold hover:bg-navy/5 ${
+            call.type === 'video' ? 'text-blue-700' : 'text-green-700'
+          }`}
+        >
+          <Icon className="h-5 w-5" />
+          {call.type === 'video' ? 'Video' : 'Call'}
+        </button>
       )}
     </div>
   );
@@ -196,7 +184,7 @@ export default function CallsPage() {
   const { members } = useFamilyMembers(activeGroupId);
   const [calls, setCalls] = useState<CallSession[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+  const [notice, setNotice] = useState('');
   const [activeCall, setActiveCall] = useState<{
     callId: string;
     type: 'voice' | 'video';
@@ -212,6 +200,7 @@ export default function CallsPage() {
     localStream,
     remoteStream,
     callStatus,
+    error: callError,
   } = useWebRTC({
     callId: activeCall?.callId ?? '',
     uid: firebaseUser?.uid ?? '',
@@ -226,16 +215,6 @@ export default function CallsPage() {
   }, [groups, activeGroupId]);
 
   useEffect(() => {
-    if (!firebaseUser?.uid) return;
-    try {
-      const stored = localStorage.getItem(pinnedKey(firebaseUser.uid));
-      if (stored) setPinnedIds(JSON.parse(stored) as string[]);
-    } catch {
-      setPinnedIds([]);
-    }
-  }, [firebaseUser?.uid]);
-
-  useEffect(() => {
     if (!activeCall?.isInitiator || !activeCall.callId) return;
     void startCall();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -244,20 +223,26 @@ export default function CallsPage() {
   const startPrivateCall = async (member: FamilyMember, type: 'voice' | 'video') => {
     if (!firebaseUser || !activeGroupId) return;
     const callId = `call_${Date.now()}_${firebaseUser.uid}`;
-    await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
-    await setDoc(doc(getDb(), 'callSessions', callId), {
-      groupId: activeGroupId,
-      callerUid: firebaseUser.uid,
-      callerName: userProfile?.displayName ?? 'Unknown',
-      receiverUid: member.uid,
-      receiverName: member.displayName,
-      receiverUids: [member.uid],
-      type,
-      status: 'ringing',
-      startedAt: Date.now(),
-      answeredAt: null,
-      endedAt: null,
-    });
+    try {
+      await registerCallParticipants(callId, [firebaseUser.uid, member.uid]);
+      await setDoc(doc(getDb(), 'callSessions', callId), {
+        groupId: activeGroupId,
+        callerUid: firebaseUser.uid,
+        callerName: userProfile?.displayName ?? 'Unknown',
+        receiverUid: member.uid,
+        receiverName: member.displayName,
+        receiverUids: [member.uid],
+        type,
+        status: 'ringing',
+        startedAt: Date.now(),
+        answeredAt: null,
+        endedAt: null,
+      });
+    } catch (err) {
+      console.error('[calls] could not start the call:', err);
+      setNotice(friendlyError(err, 'The call didn’t start. Please try again.'));
+      return;
+    }
     setActiveCall({
       callId,
       type,
@@ -281,6 +266,7 @@ export default function CallsPage() {
       (snap) => {
         const status = snap.data()?.status;
         if (status === 'skipped' || status === 'ended' || status === 'no_answer') {
+          if (!snap.data()?.answeredAt) setNotice(`${activeCall.participantName} didn’t answer.`);
           endCall();
           setActiveCall(null);
         }
@@ -290,17 +276,24 @@ export default function CallsPage() {
       }
     );
     return unsubscribe;
-  }, [activeCall?.callId, activeCall?.isInitiator, endCall]);
+  }, [activeCall?.callId, activeCall?.isInitiator, activeCall?.participantName, endCall]);
 
   useEffect(() => {
     if (!activeCall?.isInitiator || !activeCall.callId || callStatus !== 'ringing') return;
     const timer = window.setTimeout(() => {
+      setNotice(`${activeCall.participantName} didn’t answer.`);
       void endCallSession(activeCall.callId, 'no_answer').catch(() => undefined);
       endCall();
       setActiveCall(null);
     }, CALL_RING_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
-  }, [activeCall?.callId, activeCall?.isInitiator, callStatus, endCall]);
+  }, [
+    activeCall?.callId,
+    activeCall?.isInitiator,
+    activeCall?.participantName,
+    callStatus,
+    endCall,
+  ]);
 
   useEffect(() => {
     if (!activeCall?.isInitiator || !activeCall.callId || callStatus !== 'active') return;
@@ -346,13 +339,16 @@ export default function CallsPage() {
   }, [activeGroupId]);
 
   const otherMembers = members.filter((m) => m.uid !== firebaseUser?.uid);
-  const pinnedMembers = useMemo(() => {
-    const pinned = otherMembers.filter((m) => pinnedIds.includes(m.uid));
-    if (pinned.length > 0) return pinned.slice(0, 4);
-    return otherMembers.slice(0, 4);
-  }, [otherMembers, pinnedIds]);
-
-  const entries = useMemo(() => groupCallHistory(calls), [calls]);
+  const entries = useMemo(
+    // The list holds the whole family's calls; show only the ones they were in.
+    () =>
+      groupCallHistory(
+        calls.filter(
+          (c) => c.callerUid === firebaseUser?.uid || c.receiverUid === firebaseUser?.uid
+        )
+      ),
+    [calls, firebaseUser?.uid]
+  );
 
   return (
     <AuthGuard>
@@ -362,6 +358,7 @@ export default function CallsPage() {
             localStream={localStream}
             remoteStream={remoteStream}
             callStatus={callStatus}
+            error={callError}
             callType={activeCall.type}
             participantName={activeCall.participantName}
             participantPhotoURL={activeCall.participantPhotoURL}
@@ -370,67 +367,19 @@ export default function CallsPage() {
           />
         )}
 
-        <section className="mb-6">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="font-bold text-navy">Pinned Family</h2>
-            <Link href="/" className="text-sm font-semibold text-brand">
-              See everyone
-            </Link>
-          </div>
-          <div className="flex justify-around gap-2">
-            {pinnedMembers.length === 0 ? (
-              <p className="text-sm text-navy/50">Add family members on Home to pin them here.</p>
-            ) : (
-              pinnedMembers.map((member) => (
-                <div key={member.uid} className="flex flex-col items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startPrivateCall(member, 'voice')}
-                    className="relative rounded-full ring-2 ring-amber-400/80 ring-offset-2"
-                  >
-                    <Avatar
-                      name={member.displayName}
-                      photoURL={member.photoURL}
-                      size="lg"
-                      className="bg-brand/10 text-brand"
-                    />
-                    <Pin className="absolute -right-1 -top-1 h-4 w-4 text-amber-600" />
-                  </button>
-                  <span className="max-w-[4.5rem] truncate text-xs font-medium text-navy">
-                    {member.displayName.split(' ')[0]}
-                  </span>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => startPrivateCall(member, 'voice')}
-                      className="rounded-full bg-brand/10 p-1.5 text-brand"
-                      aria-label={`Voice call ${member.displayName}`}
-                    >
-                      <Phone className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startPrivateCall(member, 'video')}
-                      className="rounded-full bg-brand/10 p-1.5 text-brand"
-                      aria-label={`Video call ${member.displayName}`}
-                    >
-                      <Video className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </section>
+        <Toast
+          message={notice}
+          open={Boolean(notice)}
+          onClose={() => setNotice('')}
+          durationMs={6000}
+          tone="info"
+        />
 
-        <p className="mb-4 text-sm text-navy/60">
-          Tap a family member to start an internet call in FamilyLine, like WhatsApp. This does not use phone minutes.
-        </p>
-
-        <h2 className="mb-3 text-lg font-bold text-navy">Recent Calls</h2>
+        <h1 className="mb-4 text-2xl font-bold text-navy">Calls</h1>
 
         {groups.length > 1 && (
           <select
+            aria-label="Which family"
             value={activeGroupId}
             onChange={(e) => setActiveGroupId(e.target.value)}
             className="input-field mb-4"
@@ -443,17 +392,44 @@ export default function CallsPage() {
           </select>
         )}
 
+        <section className="mb-8 space-y-2">
+          {otherMembers.length === 0 ? (
+            <div className="card text-center">
+              <p className="text-navy/70">
+                {groups.length === 0
+                  ? 'Join or start a family first, then you can call them here.'
+                  : 'It’s just you so far. When your family joins, you can call them here.'}
+              </p>
+              <Link href="/" className="btn-secondary mt-4">
+                Go to Home
+              </Link>
+            </div>
+          ) : (
+            <>
+              {otherMembers.map((member) => (
+                <PersonCard
+                  key={member.id}
+                  member={member}
+                  onCall={(person, type) => void startPrivateCall(person, type)}
+                />
+              ))}
+              <p className="pt-1 text-center text-sm text-navy/60">
+                Calls are free and go over the internet, not your phone plan’s minutes.
+              </p>
+            </>
+          )}
+        </section>
+
+        <h2 className="mb-3 text-lg font-bold text-navy">Recent calls</h2>
+
         {loading ? (
           <div className="flex justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-brand" />
           </div>
         ) : entries.length === 0 ? (
-          <div className="card py-10 text-center">
-            <Phone className="mx-auto mb-3 h-12 w-12 text-navy/20" />
-            <p className="text-navy/60">No calls yet. Tap a pinned contact to start!</p>
-          </div>
+          <p className="card text-center text-navy/70">No calls yet.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-2">
             {entries.map((entry) => {
               if (entry.kind === 'family') {
                 return (
@@ -464,48 +440,17 @@ export default function CallsPage() {
                   />
                 );
               }
-
-              const call = entry.call;
-              const isOutgoing = call.callerUid === firebaseUser?.uid;
-              const Icon = call.type === 'video' ? Video : Phone;
-              const DirectionIcon = isOutgoing ? PhoneOutgoing : PhoneIncoming;
-              const missed =
-                !isOutgoing &&
-                (call.status === 'no_answer' || call.status === 'skipped');
-
+              const { call } = entry;
+              const peer = otherMembers.find(
+                (m) => m.uid === call.callerUid || m.uid === call.receiverUid
+              );
               return (
-                <div
+                <CallHistoryRow
                   key={call.id}
-                  className="flex min-h-touch items-center gap-4 rounded-xl border border-navy/10 bg-white px-4 py-3"
-                >
-                  <div
-                    className={`flex h-11 w-11 items-center justify-center rounded-full ${
-                      call.status === 'active'
-                        ? 'bg-green-100 text-green-600'
-                        : missed
-                          ? 'bg-red-50 text-red-500'
-                          : 'bg-navy/10 text-navy'
-                    }`}
-                  >
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-medium text-navy">
-                      {isOutgoing
-                        ? `Call to ${call.receiverName ?? 'Member'}`
-                        : missed
-                          ? `Missed call from ${call.callerName}`
-                          : `Call from ${call.callerName}`}
-                    </p>
-                    <p className="text-sm text-navy/50">
-                      {call.type === 'video' ? 'Video' : 'Voice'} · {statusLabel(call.status)} ·{' '}
-                      {formatRelativeTime(call.startedAt)}
-                    </p>
-                  </div>
-                  <DirectionIcon
-                    className={`h-5 w-5 ${isOutgoing ? 'text-accent' : 'text-navy/40'}`}
-                  />
-                </div>
+                  call={call}
+                  currentUid={firebaseUser?.uid ?? ''}
+                  onCallBack={peer ? () => void startPrivateCall(peer, call.type) : undefined}
+                />
               );
             })}
           </div>

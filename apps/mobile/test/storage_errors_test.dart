@@ -1,63 +1,39 @@
+import 'package:familyline/core/friendly_errors.dart';
 import 'package:familyline/services/storage_errors.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _bucket = 'familyline-51af8.firebasestorage.app';
-
 void main() {
-  group('storageErrorMessage', () {
-    test('object-not-found on upload points at a missing bucket', () {
-      final msg = storageErrorMessage(
-        code: 'object-not-found',
-        stage: StorageStage.upload,
-        bucket: _bucket,
-      );
-      expect(msg, contains(_bucket));
-      expect(msg, contains('Get started'));
-      expect(msg, contains('(object-not-found)'));
-    });
+  const technical = ['Firebase', 'bucket', 'rules', 'Console', 'Exception'];
 
-    test('object-not-found on getDownloadURL is described differently', () {
-      final msg = storageErrorMessage(
-        code: 'object-not-found',
-        stage: StorageStage.downloadUrl,
-        bucket: _bucket,
-      );
-      expect(msg, contains('afterwards'));
-      expect(msg, isNot(contains('Get started')));
-    });
-
-    test('unauthorized mentions Storage rules', () {
-      final msg = storageErrorMessage(
-        code: 'unauthorized',
-        stage: StorageStage.upload,
-        bucket: _bucket,
-      );
-      expect(msg, contains('rules'));
-    });
-
-    test('network errors ask the user to retry', () {
-      final msg = storageErrorMessage(
-        code: 'retry-limit-exceeded',
-        stage: StorageStage.upload,
-        bucket: _bucket,
-      );
-      expect(msg, contains('try again'));
-    });
-
-    test('unknown codes keep the code and plugin detail', () {
-      final msg = storageErrorMessage(
-        code: 'unknown',
-        stage: StorageStage.upload,
-        bucket: _bucket,
-        detail: 'Something odd.',
-      );
-      expect(msg, contains('Something odd.'));
-      expect(msg, contains('(unknown)'));
-    });
+  test('every storage failure is explained without technical words', () {
+    for (final stage in StorageStage.values) {
+      for (final code in [
+        'object-not-found',
+        'unauthorized',
+        'quota-exceeded',
+        'storage/retry-limit-exceeded',
+        'canceled',
+        'unknown',
+        null,
+      ]) {
+        final message = storageErrorMessage(code: code, stage: stage);
+        expect(message, endsWith('.'));
+        for (final word in technical) {
+          expect(message, isNot(contains(word)), reason: '$code');
+        }
+      }
+    }
   });
 
-  test('StorageUploadException prints just its message', () {
-    const e = StorageUploadException('Upload failed.', code: 'x');
-    expect(e.toString(), 'Upload failed.');
+  test('storage that was never switched on is not blamed on the person', () {
+    expect(
+      storageErrorMessage(code: 'object-not-found', stage: StorageStage.upload),
+      contains('not switched on'),
+    );
+  });
+
+  test('friendlyError shows the message of an upload failure', () {
+    const e = StorageUploadException('That file is empty.', code: 'x');
+    expect(friendlyError(e), 'That file is empty.');
   });
 }

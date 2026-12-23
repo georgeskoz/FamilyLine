@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/announcement_model.dart';
 import '../../../providers/announcement_provider.dart';
@@ -98,7 +99,7 @@ class AnnouncementCard extends ConsumerWidget {
                     const Icon(Icons.push_pin, size: 16, color: AppColors.announcementBorder),
                     const SizedBox(width: 4),
                     Text(
-                      item.isDirect ? 'Your family' : 'Connected family',
+                      item.isDirect ? 'Your family' : 'Linked family',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -155,7 +156,7 @@ class AnnouncementCard extends ConsumerWidget {
                 if (announcement.eventDetails?.rsvpEnabled == true) ...[
                   const SizedBox(height: 6),
                   const Text(
-                    'RSVP open — tap for details',
+                    'Are you coming? Tap to answer',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -260,13 +261,13 @@ class AnnouncementCard extends ConsumerWidget {
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Shared to your family feed.')),
+          const SnackBar(content: Text('Shared with your family.')),
         );
       }
     } catch (err) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err.toString().replaceFirst('Exception: ', ''))),
+          SnackBar(content: Text(friendlyError(err, fallback: 'We couldn’t share that. Please try again.'))),
         );
       }
     }
@@ -285,7 +286,7 @@ class _FlyerBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: const Text(
-        'Flyer',
+        'Card',
         style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
       ),
     );
@@ -311,7 +312,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Family announcements',
+                'Family news',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: AppColors.primary,
@@ -321,23 +322,19 @@ class AnnouncementFeedSection extends ConsumerWidget {
             TextButton.icon(
               onPressed: () => context.push('/moments/new-announcement'),
               icon: const Icon(Icons.campaign_outlined),
-              label: const Text('Post'),
+              label: const Text('Add news'),
             ),
           ],
         ),
-        const Text(
-          'Major family news stays pinned here. Your family appears first, then connected families.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         feedAsync.when(
           loading: () => const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (err, _) => Text(
-            'Could not load announcements.\n$err',
-            style: const TextStyle(color: AppColors.danger),
+          error: (_, __) => const Text(
+            'We couldn’t load the news. Please try again in a moment.',
+            style: TextStyle(color: AppColors.dangerText),
           ),
           data: (_) {
             if (ranked.isEmpty) {
@@ -350,7 +347,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
                   border: Border.all(color: AppColors.announcementBorder.withValues(alpha: 0.5)),
                 ),
                 child: const Text(
-                  'No announcements yet. Post a birth, wedding, passing, or other family event.',
+                  'No news yet. Share a birthday, a wedding, a new baby or anything the family should know.',
                   style: TextStyle(color: AppColors.textSecondary),
                 ),
               );
@@ -367,7 +364,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
                   ],
                 ],
                 if (connected.isNotEmpty) ...[
-                  const _SectionLabel(text: 'Connected families'),
+                  const _SectionLabel(text: 'Linked families'),
                   for (final item in connected) ...[
                     AnnouncementCard(item: item, compact: true),
                     const SizedBox(height: 10),

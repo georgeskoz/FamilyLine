@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Phone, MessageCircle, Images, Settings, Bell } from 'lucide-react';
+import { Home, Phone, MessageCircle, Images, Settings } from 'lucide-react';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
 
@@ -56,7 +56,7 @@ export function AppHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-navy/10 bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
-        <Link href="/settings" className="shrink-0">
+        <Link href="/settings" className="shrink-0" aria-label="Your settings">
           <Avatar
             name={userProfile?.displayName ?? 'U'}
             photoURL={userProfile?.photoURL}
@@ -67,13 +67,7 @@ export function AppHeader() {
         <Link href="/" className="text-lg font-bold text-brand">
           FamilyLine
         </Link>
-        <button
-          type="button"
-          className="flex min-h-touch min-w-touch items-center justify-center text-brand"
-          aria-label="Notifications"
-        >
-          <Bell className="h-6 w-6" />
-        </button>
+        <span className="w-10 shrink-0" aria-hidden />
       </div>
     </header>
   );

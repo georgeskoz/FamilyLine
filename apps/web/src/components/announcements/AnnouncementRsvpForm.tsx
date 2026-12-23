@@ -1,18 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  onSnapshot,
-  setDoc,
-} from 'firebase/firestore';
-import {
-  Announcement,
-  AnnouncementRsvp,
-  AnnouncementRsvpStatus,
-  getDb,
-} from '@familyline/shared';
+import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { Announcement, AnnouncementRsvp, AnnouncementRsvpStatus, getDb } from '@familyline/shared';
+import { friendlyError } from '@/lib/friendlyError';
 
 interface AnnouncementRsvpFormProps {
   announcement: Announcement;
@@ -34,12 +25,9 @@ export function AnnouncementRsvpForm({
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
 
-  const showParts =
-    announcement.category === 'wedding' || announcement.category === 'passing';
-  const ceremonyLabel =
-    announcement.category === 'passing' ? 'Service' : 'Ceremony';
-  const receptionLabel =
-    announcement.category === 'wedding' ? 'Restaurant / reception' : 'Reception';
+  const showParts = announcement.category === 'wedding' || announcement.category === 'passing';
+  const ceremonyLabel = announcement.category === 'passing' ? 'Service' : 'Ceremony';
+  const receptionLabel = announcement.category === 'wedding' ? 'Reception' : 'Reception';
 
   useEffect(() => {
     if (!details?.rsvpEnabled) return;
@@ -82,9 +70,9 @@ export function AnnouncementRsvpForm({
         attendingReception: status !== 'no' && reception,
         updatedAt: Date.now(),
       });
-      setMessage('RSVP saved.');
+      setMessage('Your answer is saved.');
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : 'Could not save RSVP.');
+      setMessage(friendlyError(err, 'We couldn’t save your answer. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -92,10 +80,10 @@ export function AnnouncementRsvpForm({
 
   return (
     <div className="mt-3 rounded-xl border border-amber-600/30 bg-white/70 p-3">
-      <p className="text-sm font-extrabold text-navy">Will you attend?</p>
+      <p className="text-sm font-extrabold text-navy">Are you coming?</p>
       {yesGuests > 0 && (
         <p className="text-xs text-navy/55">
-          {yesGuests} confirmed guest{yesGuests === 1 ? '' : 's'} so far
+          {yesGuests === 1 ? '1 person is' : `${yesGuests} people are`} coming so far
         </p>
       )}
       <div className="mt-2 flex flex-wrap gap-2">
@@ -104,7 +92,8 @@ export function AnnouncementRsvpForm({
             key={value}
             type="button"
             onClick={() => setStatus(value)}
-            className={`rounded-full px-3 py-1 text-sm font-semibold ${
+            aria-pressed={status === value}
+            className={`min-h-touch min-w-touch rounded-full px-4 text-sm font-semibold ${
               status === value ? 'bg-navy text-white' : 'bg-white ring-1 ring-navy/10'
             }`}
           >
@@ -118,7 +107,8 @@ export function AnnouncementRsvpForm({
             <span className="font-semibold text-navy">How many people?</span>
             <button
               type="button"
-              className="rounded-full px-2 ring-1 ring-navy/15"
+              aria-label="Fewer people"
+              className="min-h-touch min-w-touch rounded-full ring-1 ring-navy/15"
               onClick={() => setGuestCount((n) => Math.max(1, n - 1))}
             >
               −
@@ -126,7 +116,8 @@ export function AnnouncementRsvpForm({
             <span className="font-bold">{guestCount}</span>
             <button
               type="button"
-              className="rounded-full px-2 ring-1 ring-navy/15"
+              aria-label="More people"
+              className="min-h-touch min-w-touch rounded-full ring-1 ring-navy/15"
               onClick={() => setGuestCount((n) => Math.min(20, n + 1))}
             >
               +
@@ -154,13 +145,8 @@ export function AnnouncementRsvpForm({
           )}
         </>
       )}
-      <button
-        type="button"
-        onClick={save}
-        disabled={saving}
-        className="btn-navy mt-3 px-3 py-1.5 text-sm"
-      >
-        {saving ? 'Saving…' : 'Save RSVP'}
+      <button type="button" onClick={save} disabled={saving} className="btn-navy mt-3 px-5 text-sm">
+        {saving ? 'Saving…' : 'Save my answer'}
       </button>
       {message && <p className="mt-2 text-xs text-navy/60">{message}</p>}
     </div>

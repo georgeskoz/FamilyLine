@@ -3,10 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { Megaphone, Plus } from 'lucide-react';
-import {
-  Announcement,
-  getDb,
-} from '@familyline/shared';
+import { Announcement, getDb } from '@familyline/shared';
 import { AnnouncementCard } from './AnnouncementCard';
 import { AnnouncementRsvpForm } from './AnnouncementRsvpForm';
 import { CreateAnnouncementForm } from './CreateAnnouncementForm';
@@ -67,7 +64,7 @@ export function AnnouncementsSection({
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Megaphone className="h-5 w-5 text-amber-700" />
-          <h2 className="text-lg font-extrabold text-navy">Family announcements</h2>
+          <h2 className="text-lg font-extrabold text-navy">Family news</h2>
         </div>
         {!showForm && (
           <button
@@ -76,14 +73,10 @@ export function AnnouncementsSection({
             className="btn-secondary gap-1 px-3 py-1.5 text-sm"
           >
             <Plus className="h-4 w-4" />
-            Post
+            Add news
           </button>
         )}
       </div>
-      <p className="mb-4 text-sm text-navy/55">
-        Major family news stays pinned here — births, weddings, passings, and custom events.
-      </p>
-
       {showForm && (
         <div className="mb-4">
           <CreateAnnouncementForm
@@ -103,18 +96,14 @@ export function AnnouncementsSection({
         </div>
       ) : announcements.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-amber-600/30 bg-[#FFF8EC]/60 px-4 py-6 text-sm text-navy/55">
-          No announcements yet. Post a birth, wedding, passing, or custom family event.
+          No news yet. Share a birthday, a wedding, a new baby or anything the family should know.
         </div>
       ) : (
         <div className="space-y-3">
           {announcements.map((item) => (
             <div key={item.id}>
               <AnnouncementCard announcement={item} />
-              <AnnouncementRsvpForm
-                announcement={item}
-                uid={authorUid}
-                displayName={authorName}
-              />
+              <AnnouncementRsvpForm announcement={item} uid={authorUid} displayName={authorName} />
             </div>
           ))}
         </div>

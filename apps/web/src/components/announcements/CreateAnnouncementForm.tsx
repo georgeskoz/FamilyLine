@@ -12,6 +12,7 @@ import {
   MAX_ANNOUNCEMENT_BODY_LENGTH,
   getDb,
 } from '@familyline/shared';
+import { friendlyError } from '@/lib/friendlyError';
 
 interface CreateAnnouncementFormProps {
   groupId: string;
@@ -92,11 +93,11 @@ export function CreateAnnouncementForm({
     const trimmedCustom = customTitle.trim();
 
     if (!trimmedTitle) {
-      setError('Please add a title.');
+      setError('Please add a headline.');
       return;
     }
     if (category === 'custom' && !trimmedCustom) {
-      setError('Please add an announcement title for Custom / Other.');
+      setError('Please say what kind of news it is.');
       return;
     }
 
@@ -127,7 +128,7 @@ export function CreateAnnouncementForm({
       setCategory('celebration');
       onCreated?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not post announcement.');
+      setError(friendlyError(err, 'We couldn’t share your news. Please try again.'));
     } finally {
       setSaving(false);
     }
@@ -136,7 +137,7 @@ export function CreateAnnouncementForm({
   return (
     <form onSubmit={handleSubmit} className="card space-y-4">
       <div>
-        <p className="mb-2 text-sm font-bold text-navy">Major family event</p>
+        <p className="mb-2 text-sm font-bold text-navy">What’s the news about?</p>
         <div className="flex flex-wrap gap-2">
           {CREATE_ANNOUNCEMENT_CATEGORIES.map((value) => (
             <button
@@ -146,7 +147,7 @@ export function CreateAnnouncementForm({
                 setCategory(value);
                 setRsvpEnabled(value !== 'birth');
               }}
-              className={`rounded-full px-3 py-1.5 text-sm font-semibold transition ${
+              className={`min-h-touch rounded-full px-4 text-sm font-semibold transition ${
                 category === value
                   ? 'bg-navy text-white'
                   : 'bg-white text-navy/70 ring-1 ring-navy/10'
@@ -161,14 +162,16 @@ export function CreateAnnouncementForm({
       {category === 'custom' && (
         <div>
           <label htmlFor="customTitle" className="mb-1 block text-sm font-semibold text-navy">
-            Announcement title
+            What kind of news?
           </label>
           <input
             id="customTitle"
             value={customTitle}
-            onChange={(e) => setCustomTitle(e.target.value.slice(0, MAX_ANNOUNCEMENT_CUSTOM_TITLE_LENGTH))}
+            onChange={(e) =>
+              setCustomTitle(e.target.value.slice(0, MAX_ANNOUNCEMENT_CUSTOM_TITLE_LENGTH))
+            }
             maxLength={MAX_ANNOUNCEMENT_CUSTOM_TITLE_LENGTH}
-            placeholder="e.g. Graduation, Retirement, Reunion..."
+            placeholder="Graduation, retirement, reunion…"
             className="input-field"
           />
         </div>
@@ -176,7 +179,7 @@ export function CreateAnnouncementForm({
 
       <div>
         <label htmlFor="announcementTitle" className="mb-1 block text-sm font-semibold text-navy">
-          Title
+          Headline
         </label>
         <input
           id="announcementTitle"
@@ -197,156 +200,8 @@ export function CreateAnnouncementForm({
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-semibold text-navy">
-          {category === 'wedding'
-            ? 'Couple names'
-            : category === 'celebration'
-              ? 'Birthday person'
-              : category === 'passing'
-                ? 'Name of loved one'
-                : category === 'birth'
-                  ? 'Baby name'
-                  : 'Who is this for?'}
-        </label>
-        <input
-          value={honoreeNames}
-          onChange={(e) => setHonoreeNames(e.target.value)}
-          className="input-field"
-          placeholder={category === 'wedding' ? 'Maya & James' : 'Optional'}
-        />
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-navy">Date</label>
-          <input
-            type="date"
-            value={eventDate}
-            onChange={(e) => setEventDate(e.target.value)}
-            className="input-field"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-navy">Time</label>
-          <input
-            value={eventTimeText}
-            onChange={(e) => setEventTimeText(e.target.value)}
-            className="input-field"
-            placeholder="2:00 PM"
-          />
-        </div>
-      </div>
-
-      {category === 'wedding' && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            value={ceremonyLocation}
-            onChange={(e) => setCeremonyLocation(e.target.value)}
-            className="input-field"
-            placeholder="Ceremony location"
-          />
-          <input
-            value={ceremonyTime}
-            onChange={(e) => setCeremonyTime(e.target.value)}
-            className="input-field"
-            placeholder="Ceremony time"
-          />
-          <input
-            value={receptionLocation}
-            onChange={(e) => setReceptionLocation(e.target.value)}
-            className="input-field"
-            placeholder="Restaurant / reception"
-          />
-          <input
-            value={receptionTime}
-            onChange={(e) => setReceptionTime(e.target.value)}
-            className="input-field"
-            placeholder="Reception time"
-          />
-        </div>
-      )}
-
-      {(category === 'celebration' || category === 'custom' || category === 'birth') && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input
-            value={locationName}
-            onChange={(e) => setLocationName(e.target.value)}
-            className="input-field"
-            placeholder={category === 'birth' ? 'Hospital / place' : 'Venue'}
-          />
-          <input
-            value={locationAddress}
-            onChange={(e) => setLocationAddress(e.target.value)}
-            className="input-field"
-            placeholder="Address (optional)"
-          />
-        </div>
-      )}
-
-      {category === 'passing' && (
-        <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <input
-              value={visitationLocation}
-              onChange={(e) => setVisitationLocation(e.target.value)}
-              className="input-field"
-              placeholder="Visitation / viewing"
-            />
-            <input
-              value={visitationTime}
-              onChange={(e) => setVisitationTime(e.target.value)}
-              className="input-field"
-              placeholder="Visitation time"
-            />
-            <input
-              value={ceremonyLocation}
-              onChange={(e) => setCeremonyLocation(e.target.value)}
-              className="input-field"
-              placeholder="Funeral / memorial service"
-            />
-            <input
-              value={ceremonyTime}
-              onChange={(e) => setCeremonyTime(e.target.value)}
-              className="input-field"
-              placeholder="Service time"
-            />
-            <input
-              value={burialLocation}
-              onChange={(e) => setBurialLocation(e.target.value)}
-              className="input-field"
-              placeholder="Burial / graveside (optional)"
-            />
-            <input
-              value={receptionLocation}
-              onChange={(e) => setReceptionLocation(e.target.value)}
-              className="input-field"
-              placeholder="Reception afterward"
-            />
-          </div>
-          <input
-            value={flowersOrDonations}
-            onChange={(e) => setFlowersOrDonations(e.target.value)}
-            className="input-field"
-            placeholder="Flowers / donations note"
-          />
-        </div>
-      )}
-
-      {category !== 'birth' && (
-        <label className="flex items-center gap-2 text-sm font-semibold text-navy">
-          <input
-            type="checkbox"
-            checked={rsvpEnabled}
-            onChange={(e) => setRsvpEnabled(e.target.checked)}
-            className="h-4 w-4"
-          />
-          Ask family to RSVP (attendance + guest count)
-        </label>
-      )}
-
-      <div>
         <label htmlFor="announcementBody" className="mb-1 block text-sm font-semibold text-navy">
-          Message
+          Message (optional)
         </label>
         <textarea
           id="announcementBody"
@@ -359,14 +214,169 @@ export function CreateAnnouncementForm({
         />
       </div>
 
+      <details className="rounded-xl border border-navy/10 bg-white px-4">
+        <summary className="flex min-h-touch cursor-pointer items-center py-2 font-semibold text-navy">
+          Add the date, place and names (optional)
+        </summary>
+        <div className="space-y-4 pb-4 pt-2">
+          <div>
+            <label className="mb-1 block text-sm font-semibold text-navy">
+              {category === 'wedding'
+                ? 'Couple names'
+                : category === 'celebration'
+                  ? 'Birthday person'
+                  : category === 'passing'
+                    ? 'Name of loved one'
+                    : category === 'birth'
+                      ? 'Baby name'
+                      : 'Who is this for?'}
+            </label>
+            <input
+              value={honoreeNames}
+              onChange={(e) => setHonoreeNames(e.target.value)}
+              className="input-field"
+              placeholder={category === 'wedding' ? 'Maya & James' : 'Optional'}
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-navy">Date</label>
+              <input
+                type="date"
+                value={eventDate}
+                onChange={(e) => setEventDate(e.target.value)}
+                className="input-field"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-navy">Time</label>
+              <input
+                value={eventTimeText}
+                onChange={(e) => setEventTimeText(e.target.value)}
+                className="input-field"
+                placeholder="2:00 PM"
+              />
+            </div>
+          </div>
+
+          {category === 'wedding' && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                value={ceremonyLocation}
+                onChange={(e) => setCeremonyLocation(e.target.value)}
+                className="input-field"
+                placeholder="Ceremony place"
+              />
+              <input
+                value={ceremonyTime}
+                onChange={(e) => setCeremonyTime(e.target.value)}
+                className="input-field"
+                placeholder="Ceremony time"
+              />
+              <input
+                value={receptionLocation}
+                onChange={(e) => setReceptionLocation(e.target.value)}
+                className="input-field"
+                placeholder="Reception place"
+              />
+              <input
+                value={receptionTime}
+                onChange={(e) => setReceptionTime(e.target.value)}
+                className="input-field"
+                placeholder="Reception time"
+              />
+            </div>
+          )}
+
+          {(category === 'celebration' || category === 'custom' || category === 'birth') && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input
+                value={locationName}
+                onChange={(e) => setLocationName(e.target.value)}
+                className="input-field"
+                placeholder={category === 'birth' ? 'Hospital or place' : 'Place'}
+              />
+              <input
+                value={locationAddress}
+                onChange={(e) => setLocationAddress(e.target.value)}
+                className="input-field"
+                placeholder="Address (optional)"
+              />
+            </div>
+          )}
+
+          {category === 'passing' && (
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  value={visitationLocation}
+                  onChange={(e) => setVisitationLocation(e.target.value)}
+                  className="input-field"
+                  placeholder="Visitation place"
+                />
+                <input
+                  value={visitationTime}
+                  onChange={(e) => setVisitationTime(e.target.value)}
+                  className="input-field"
+                  placeholder="Visitation time"
+                />
+                <input
+                  value={ceremonyLocation}
+                  onChange={(e) => setCeremonyLocation(e.target.value)}
+                  className="input-field"
+                  placeholder="Service place"
+                />
+                <input
+                  value={ceremonyTime}
+                  onChange={(e) => setCeremonyTime(e.target.value)}
+                  className="input-field"
+                  placeholder="Service time"
+                />
+                <input
+                  value={burialLocation}
+                  onChange={(e) => setBurialLocation(e.target.value)}
+                  className="input-field"
+                  placeholder="Burial place"
+                />
+                <input
+                  value={receptionLocation}
+                  onChange={(e) => setReceptionLocation(e.target.value)}
+                  className="input-field"
+                  placeholder="Gathering afterwards"
+                />
+              </div>
+              <input
+                value={flowersOrDonations}
+                onChange={(e) => setFlowersOrDonations(e.target.value)}
+                className="input-field"
+                placeholder="Flowers or donations"
+              />
+            </div>
+          )}
+        </div>
+      </details>
+
+      {category !== 'birth' && (
+        <label className="flex items-center gap-2 text-sm font-semibold text-navy">
+          <input
+            type="checkbox"
+            checked={rsvpEnabled}
+            onChange={(e) => setRsvpEnabled(e.target.checked)}
+            className="h-5 w-5"
+          />
+          Ask who is coming
+        </label>
+      )}
+
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={saving} className="btn-navy px-4 py-2 text-sm">
-          {saving ? 'Posting…' : 'Pin announcement'}
+        <button type="submit" disabled={saving} className="btn-navy">
+          {saving ? 'Sharing…' : 'Share with family'}
         </button>
         {onCancel && (
-          <button type="button" onClick={onCancel} className="btn-secondary px-4 py-2 text-sm">
+          <button type="button" onClick={onCancel} className="btn-secondary">
             Cancel
           </button>
         )}

@@ -1,9 +1,27 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:video_player/video_player.dart';
+
+import '../core/friendly_errors.dart';
+
+/// Why a photo or video could not be picked, worded for the person using the app.
+class MediaPickException implements FriendlyException {
+  const MediaPickException(this.message);
+
+  @override
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// Matches the limit in storage.rules.
+const maxMediaBytes = 500 * 1024 * 1024;
 
 enum MediaChoice { takePhoto, photoLibrary, recordVideo, videoLibrary }
 
@@ -13,12 +31,16 @@ class PickedMedia {
     required this.isVideo,
     required this.extension,
     this.bytes,
+    this.durationSeconds = 0,
   });
 
   final XFile file;
   final bool isVideo;
   final String extension;
   final Uint8List? bytes;
+
+  /// Length of a video, or 0 when it is a photo or could not be measured.
+  final int durationSeconds;
 }
 
 String fileExtension(String path, {required bool video}) {
@@ -63,24 +85,23 @@ class MediaSourceSheet extends StatelessWidget {
         children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take photo'),
-            subtitle: const Text('Selfie or rear camera'),
+            title: const Text('Take a photo'),
             onTap: () => onSelected(MediaChoice.takePhoto),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Photo library'),
+            title: const Text('Choose a photo'),
             onTap: () => onSelected(MediaChoice.photoLibrary),
           ),
           if (videos) ...[
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Record video'),
+              title: const Text('Record a video'),
               onTap: () => onSelected(MediaChoice.recordVideo),
             ),
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Video library'),
+              title: const Text('Choose a video'),
               onTap: () => onSelected(MediaChoice.videoLibrary),
             ),
           ],
@@ -90,33 +111,52 @@ class MediaSourceSheet extends StatelessWidget {
   }
 }
 
-Future<bool> _ensurePickerPermission({required bool camera, required bool video}) async {
-  if (camera) {
-    final status = await Permission.camera.request();
-    if (!status.isGranted) return false;
-    if (video) {
-      final mic = await Permission.microphone.request();
-      if (!mic.isGranted) return false;
-    }
-    return true;
+/// Only the camera needs permission. The system photo picker shares just the
+/// chosen item, so it works even when library access was refused.
+Future<void> _ensureCameraPermission({required bool video}) async {
+  if (!(await Permission.camera.request()).isGranted) {
+    throw const MediaPickException(
+      'FamilyLine cannot use the camera. Turn on Camera for FamilyLine in '
+      'your phone Settings, then try again.',
+    );
   }
+  if (video && !(await Permission.microphone.request()).isGranted) {
+    throw const MediaPickException(
+      'FamilyLine cannot record sound. Turn on Microphone for FamilyLine in '
+      'your phone Settings, then try again.',
+    );
+  }
+}
 
-  final photos = await Permission.photos.request();
-  if (photos.isGranted || photos.isLimited) return true;
-  final storage = await Permission.storage.request();
-  return storage.isGranted;
+Future<int> _videoSeconds(File file) async {
+  final controller = VideoPlayerController.file(file);
+  try {
+    await controller.initialize().timeout(const Duration(seconds: 5));
+    return (controller.value.duration.inMilliseconds / 1000).ceil();
+  } catch (_) {
+    return 0;
+  } finally {
+    // Not awaited: it never completes for a player that failed to load.
+    unawaited(controller.dispose());
+  }
 }
 
 Future<XFile> _persistPickedFile(XFile file, {required bool video}) async {
-  final bytes = await file.readAsBytes();
-  if (bytes.isEmpty) {
-    throw StateError('The camera did not return a photo.');
+  final size = await file.length();
+  if (size == 0) {
+    throw const MediaPickException('That file is empty. Please pick it again.');
+  }
+  if (size >= maxMediaBytes) {
+    throw const MediaPickException(
+      'That file is too large. The limit is 500 MB, so try a shorter video.',
+    );
   }
   final ext = fileExtension(file.path, video: video);
   final dest = File(
     '${Directory.systemTemp.path}/familyline_${DateTime.now().millisecondsSinceEpoch}.$ext',
   );
-  await dest.writeAsBytes(bytes, flush: true);
+  // Copied on disk, because a long video may not fit in memory.
+  await File(file.path).copy(dest.path);
   return XFile(dest.path, mimeType: file.mimeType, name: dest.uri.pathSegments.last);
 }
 
@@ -129,8 +169,7 @@ Future<PickedMedia?> pickFromChoice(
   final picker = ImagePicker();
   final isVideo = choice == MediaChoice.recordVideo || choice == MediaChoice.videoLibrary;
   final fromCamera = choice == MediaChoice.takePhoto || choice == MediaChoice.recordVideo;
-  final allowed = await _ensurePickerPermission(camera: fromCamera, video: isVideo);
-  if (!allowed) return null;
+  if (fromCamera) await _ensureCameraPermission(video: isVideo);
 
   final source = fromCamera ? ImageSource.camera : ImageSource.gallery;
 
@@ -154,6 +193,7 @@ Future<PickedMedia?> pickFromChoice(
     isVideo: isVideo,
     extension: fileExtension(persisted.path, video: isVideo),
     bytes: bytes,
+    durationSeconds: isVideo ? await _videoSeconds(File(persisted.path)) : 0,
   );
 }
 
@@ -176,11 +216,11 @@ Future<bool?> confirmCapturedPhoto(BuildContext context, Uint8List bytes) {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Retake'),
+            child: const Text('Take again'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save'),
+            child: const Text('Use photo'),
           ),
         ],
       );

@@ -168,7 +168,7 @@ class WebRtcService {
             .map((event) => event.snapshot.value == true)
             .firstWhere((connected) => connected);
       },
-      stageLabel: 'Reaching call server…',
+      stageLabel: 'Connecting to FamilyLine…',
       timeout: signalingTimeouts.signalingOnline,
       timeoutMessage: callServerUnreachableMessage,
     );
@@ -271,7 +271,7 @@ class WebRtcService {
       final offer = await _step(
         'createOffer',
         () => pc.createOffer(),
-        stageLabel: 'Preparing call…',
+        stageLabel: 'Getting ready…',
         timeout: signalingTimeouts.sdp,
       );
       _localSdpSummary = summarizeSdp(offer.sdp);
@@ -287,7 +287,7 @@ class WebRtcService {
           'type': offer.type,
           'sdp': offer.sdp,
         }),
-        stageLabel: 'Sending call request…',
+        stageLabel: 'Calling…',
         timeout: signalingTimeouts.signalingWrite,
         timeoutMessage: callServerUnreachableMessage,
       );
@@ -356,14 +356,14 @@ class WebRtcService {
       final offerSnap = await _step(
         'wait for offer from RTDB',
         () => _waitForSignal('${_callPath(callId)}/offer'),
-        stageLabel: 'Waiting for the caller…',
+        stageLabel: 'Connecting…',
       );
       final sdp = offerSnap['sdp'] as String?;
       final type = offerSnap['type'] as String?;
       if (sdp == null || type == null) {
         throw CallSetupException(
           'wait for offer from RTDB',
-          'The caller\'s call request was empty. Ask them to call again.',
+          'They may have hung up or lost their connection. Try calling them back.',
         );
       }
 
@@ -392,7 +392,7 @@ class WebRtcService {
           'type': answer.type,
           'sdp': answer.sdp,
         }),
-        stageLabel: 'Sending answer…',
+        stageLabel: 'Connecting…',
         timeout: signalingTimeouts.signalingWrite,
         timeoutMessage: callServerUnreachableMessage,
       );
@@ -470,7 +470,7 @@ class WebRtcService {
       final granted = await _step(
         'requestCallMediaPermissions',
         () => requestCallMediaPermissions(video: callType == CallType.video),
-        stageLabel: 'Checking permissions…',
+        stageLabel: 'Getting ready…',
       );
       if (!granted) {
         throw CallPermissionDeniedException();
@@ -508,7 +508,7 @@ class WebRtcService {
         'sdpSemantics': 'unified-plan',
         'iceCandidatePoolSize': 10,
       }),
-      stageLabel: 'Creating connection…',
+      stageLabel: 'Getting ready…',
       timeout: signalingTimeouts.peerConnection,
     );
     _peerConnection = pc;
@@ -604,7 +604,8 @@ class WebRtcService {
           _markMediaConnected();
         }
         if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
-          _fail(connectTimeoutMessage(candidateSummary: _iceStats.summary));
+          _log('no media path, candidates', _iceStats.summary);
+          _fail(connectTimeoutMessage);
         }
       } catch (e) {
         _log('onConnectionState handler', e);
@@ -621,7 +622,8 @@ class WebRtcService {
           _markMediaConnected();
         }
         if (state == RTCIceConnectionState.RTCIceConnectionStateFailed) {
-          _fail(connectTimeoutMessage(candidateSummary: _iceStats.summary));
+          _log('no media path, candidates', _iceStats.summary);
+          _fail(connectTimeoutMessage);
         }
       } catch (e) {
         _log('onIceConnectionState handler', e);
@@ -760,8 +762,7 @@ class WebRtcService {
         signalingTimeouts.offerWait,
         onTimeout: () => throw CallSetupException(
           'wait for offer from RTDB',
-          'The caller\'s call request never arrived. They may have lost '
-              'connection or hung up. Ask them to call again.',
+          'They may have hung up or lost their connection. Try calling them back.',
         ),
       );
     } finally {

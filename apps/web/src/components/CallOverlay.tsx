@@ -4,12 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { PhoneOff, Mic, MicOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { CallStatus } from '@familyline/shared';
 import { Avatar } from '@/components/Avatar';
+import { CallControl } from '@/components/CallControl';
 import { playRingback } from '@/lib/phoneTones';
 
 interface CallOverlayProps {
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   callStatus: CallStatus;
+  error?: string | null;
   callType: 'voice' | 'video';
   participantName: string;
   participantPhotoURL?: string;
@@ -23,6 +25,7 @@ export function CallOverlay({
   localStream,
   remoteStream,
   callStatus,
+  error,
   callType,
   participantName,
   participantPhotoURL,
@@ -73,11 +76,13 @@ export function CallOverlay({
     }
   };
 
-  const statusLabel =
-    callStatus === 'ringing'
+  const failed = callStatus === 'ended' && Boolean(error);
+  const statusLabel = failed
+    ? error
+    : callStatus === 'ringing'
       ? isCallee
-        ? 'Connecting...'
-        : 'Calling...'
+        ? 'Connecting…'
+        : 'Calling…'
       : callStatus === 'active'
         ? 'Connected'
         : 'Call ended';
@@ -110,7 +115,9 @@ export function CallOverlay({
         {callType === 'voice' && <audio ref={remoteAudioRef} autoPlay />}
 
         <p className="mt-4 text-xl font-semibold text-white">{participantName}</p>
-        <p className="mt-1 text-sm text-white/60">{statusLabel}</p>
+        <p className="mt-2 max-w-sm text-center text-white/80" role="status">
+          {statusLabel}
+        </p>
 
         {callType === 'video' && localStream && (
           <video
@@ -118,52 +125,37 @@ export function CallOverlay({
             autoPlay
             playsInline
             muted
-            className="absolute bottom-32 right-4 h-28 w-20 rounded-xl object-cover shadow-lg"
+            className="absolute bottom-44 right-4 h-28 w-20 rounded-xl object-cover shadow-lg"
           />
         )}
       </div>
 
-      <div className="flex items-center justify-center gap-6 pb-12">
-        <button
-          type="button"
-          onClick={toggleMute}
-          className="flex min-h-touch min-w-touch items-center justify-center rounded-full bg-white/20 text-white"
-          aria-label={muted ? 'Unmute' : 'Mute'}
-        >
-          {muted ? <MicOff className="h-6 w-6" /> : <Mic className="h-6 w-6" />}
-        </button>
-
-        {callType === 'video' && onFlipCamera && (
-          <button
-            type="button"
-            onClick={onFlipCamera}
-            className="flex min-h-touch min-w-touch items-center justify-center rounded-full bg-white/20 text-white"
-            aria-label="Flip camera"
-          >
-            <SwitchCamera className="h-6 w-6" />
+      {failed ? (
+        <div className="px-6 pb-12">
+          <button type="button" onClick={onEndCall} className="btn-secondary mx-auto flex">
+            Close
           </button>
-        )}
-
-        {callType === 'video' && (
-          <button
-            type="button"
-            onClick={toggleVideo}
-            className="flex min-h-touch min-w-touch items-center justify-center rounded-full bg-white/20 text-white"
-            aria-label={videoOff ? 'Turn on camera' : 'Turn off camera'}
-          >
-            {videoOff ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={onEndCall}
-          className="flex min-h-[56px] min-w-[56px] items-center justify-center rounded-full bg-red-500 text-white hover:bg-red-600"
-          aria-label="End call"
-        >
-          <PhoneOff className="h-7 w-7" />
-        </button>
-      </div>
+        </div>
+      ) : (
+        <div className="flex items-start justify-center gap-5 pb-12">
+          <CallControl
+            label={muted ? 'Unmute' : 'Mute'}
+            icon={muted ? MicOff : Mic}
+            onClick={toggleMute}
+          />
+          {callType === 'video' && onFlipCamera && (
+            <CallControl label="Flip" icon={SwitchCamera} onClick={onFlipCamera} />
+          )}
+          {callType === 'video' && (
+            <CallControl
+              label={videoOff ? 'Camera on' : 'Camera off'}
+              icon={videoOff ? Video : VideoOff}
+              onClick={toggleVideo}
+            />
+          )}
+          <CallControl label="Hang up" icon={PhoneOff} onClick={onEndCall} tone="danger" />
+        </div>
+      )}
     </div>
   );
 }

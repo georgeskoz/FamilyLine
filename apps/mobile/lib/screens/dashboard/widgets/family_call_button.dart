@@ -19,14 +19,14 @@ class FamilyCallButton extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Call Entire Family',
+              'Call everyone',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Ring each member one at a time until someone answers.',
+              'Rings each person in turn until someone answers.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -36,7 +36,7 @@ class FamilyCallButton extends ConsumerWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => _start(context, ref, CallType.voice),
                     icon: const Icon(Icons.phone),
-                    label: const Text('Voice'),
+                    label: const Text('Call'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.voiceCall,
                       minimumSize: const Size(0, 48),
@@ -90,19 +90,7 @@ class FamilyCallButton extends ConsumerWidget {
       // ignore: avoid_print
       print('Stack: $stack');
       if (context.mounted) {
-        showDialog<void>(
-          context: context,
-          builder: (_) => AlertDialog(
-            title: const Text('Call Error'),
-            content: Text('$e'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('OK'),
-              ),
-            ],
-          ),
-        );
+        showCallErrorDialog(context, e);
       }
     }
   }
