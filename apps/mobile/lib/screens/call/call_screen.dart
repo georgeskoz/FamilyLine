@@ -16,6 +16,7 @@ import '../../services/firestore_service.dart';
 import '../../services/media_diagnostics.dart';
 import '../../services/ringback_player.dart';
 import '../../services/webrtc_service.dart';
+import 'widgets/call_button.dart';
 
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({
@@ -686,14 +687,15 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                             children: [
                               ValueListenableBuilder(
                                 valueListenable: webrtc.muted,
-                                builder: (_, muted, __) => _Control(
+                                builder: (_, muted, __) => CallButton(
                                   icon: muted ? Icons.mic_off : Icons.mic,
                                   label: 'Mute',
+                                  isOn: muted,
                                   onTap: () => webrtc.toggleMute(!muted),
                                 ),
                               ),
                               if (isVideo)
-                                _Control(
+                                CallButton(
                                   icon: Icons.cameraswitch,
                                   label: 'Flip',
                                   onTap: () async {
@@ -703,27 +705,29 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                                   },
                                 ),
                               if (isVideo)
-                                _Control(
+                                CallButton(
                                   icon: _cameraOn
                                       ? Icons.videocam
                                       : Icons.videocam_off,
                                   label: 'Camera',
+                                  isOn: _cameraOn,
                                   onTap: () async {
                                     setState(() => _cameraOn = !_cameraOn);
                                     await webrtc.toggleCamera(_cameraOn);
                                   },
                                 ),
-                              _Control(
+                              CallButton(
                                 icon: _speaker
                                     ? Icons.volume_up
                                     : Icons.volume_off,
                                 label: 'Speaker',
+                                isOn: _speaker,
                                 onTap: () async {
                                   setState(() => _speaker = !_speaker);
                                   await webrtc.setSpeakerphone(_speaker);
                                 },
                               ),
-                              _Control(
+                              CallButton(
                                 icon: Icons.call_end,
                                 label: 'End',
                                 color: AppColors.danger,
@@ -771,44 +775,6 @@ class _DiagnosticsPanel extends StatelessWidget {
             ),
         ],
       ),
-    );
-  }
-}
-
-class _Control extends StatelessWidget {
-  const _Control({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    this.color,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final Color? color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Material(
-          color: color ?? Colors.white24,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox(
-              width: 56,
-              height: 56,
-              child: Icon(icon, color: Colors.white),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-      ],
     );
   }
 }
