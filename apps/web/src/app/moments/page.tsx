@@ -10,10 +10,10 @@ import {
   onSnapshot,
   addDoc,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   getDb,
-  getStorageInstance,
+  pickRecorderMimeType,
+  uploadMedia,
   Moment,
   formatRelativeTime,
   MAX_MOMENT_DURATION_SECONDS,
@@ -34,12 +34,14 @@ export default function MomentsPage() {
   const [recording, setRecording] = useState(false);
   const [recordType, setRecordType] = useState<'voice' | 'video'>('voice');
   const [recordSeconds, setRecordSeconds] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState<'all' | 'voice' | 'video'>('all');
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const videoPreviewRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recordStartedAtRef = useRef(0);
 
   useEffect(() => {
     if (groups.length > 0 && !activeGroupId) {
@@ -81,6 +83,13 @@ export default function MomentsPage() {
     return unsubscribe;
   }, [activeGroupId]);
 
+  // The preview element only exists while recording, so attach once it renders.
+  useEffect(() => {
+    if (recording && recordType === 'video' && videoPreviewRef.current) {
+      videoPreviewRef.current.srcObject = streamRef.current;
+    }
+  }, [recording, recordType]);
+
   const startRecording = async (type: 'voice' | 'video') => {
     try {
       setRecordType(type);
@@ -90,18 +99,15 @@ export default function MomentsPage() {
       });
       streamRef.current = stream;
 
-      if (type === 'video' && videoPreviewRef.current) {
-        videoPreviewRef.current.srcObject = stream;
-      }
-
-      const recorder = new MediaRecorder(stream);
+      const recorder = new MediaRecorder(stream, { mimeType: pickRecorderMimeType(type) });
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
       };
-      recorder.onstop = () => handleRecordingComplete(type);
+      recorder.onstop = () => void handleRecordingComplete(type, recorder.mimeType);
       recorder.start(100);
       mediaRecorderRef.current = recorder;
+      recordStartedAtRef.current = Date.now();
       setRecording(true);
       setRecordSeconds(0);
 
@@ -131,27 +137,38 @@ export default function MomentsPage() {
     setRecording(false);
   };
 
-  const handleRecordingComplete = async (type: 'voice' | 'video') => {
+  const handleRecordingComplete = async (type: 'voice' | 'video', recorderType: string) => {
     if (!firebaseUser || !activeGroupId || chunksRef.current.length === 0) return;
 
-    const blob = new Blob(chunksRef.current, {
-      type: type === 'video' ? 'video/webm' : 'audio/webm',
-    });
-    const fileName = `moments/${activeGroupId}/${Date.now()}.${type === 'video' ? 'webm' : 'webm'}`;
-    const storageRef = ref(getStorageInstance(), fileName);
-    await uploadBytes(storageRef, blob);
-    const url = await getDownloadURL(storageRef);
+    const duration = Math.min(
+      MAX_MOMENT_DURATION_SECONDS,
+      Math.max(1, Math.round((Date.now() - recordStartedAtRef.current) / 1000))
+    );
+    const mimeType = recorderType || (type === 'video' ? 'video/webm' : 'audio/webm');
+    const blob = new Blob(chunksRef.current, { type: mimeType });
 
-    await addDoc(collection(getDb(), 'moments'), {
-      groupId: activeGroupId,
-      senderUid: firebaseUser.uid,
-      senderName: userProfile?.displayName ?? 'You',
-      type,
-      url,
-      duration: recordSeconds,
-      createdAt: Date.now(),
-    });
-    setRecordSeconds(0);
+    setSaving(true);
+    try {
+      const url = await uploadMedia(
+        `moments/${activeGroupId}/${firebaseUser.uid}/${crypto.randomUUID()}`,
+        blob,
+        mimeType
+      );
+      await addDoc(collection(getDb(), 'moments'), {
+        groupId: activeGroupId,
+        senderUid: firebaseUser.uid,
+        senderName: userProfile?.displayName ?? 'You',
+        type,
+        url,
+        duration,
+        createdAt: Date.now(),
+      });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Could not share this moment.');
+    } finally {
+      setSaving(false);
+      setRecordSeconds(0);
+    }
   };
 
   const filteredMoments = moments.filter((m) => {
@@ -167,7 +184,8 @@ export default function MomentsPage() {
             <p className="text-xs font-bold uppercase tracking-wider text-navy/50">Our Moments</p>
             <h1 className="text-2xl font-bold text-navy">Digital Hearth</h1>
           </div>
-          {!recording && (
+          {saving && <p className="text-sm text-navy/60">Sharing...</p>}
+          {!recording && !saving && (
             <div className="flex shrink-0 gap-2">
               <button
                 type="button"
@@ -285,6 +303,21 @@ export default function MomentsPage() {
                       </p>
                       <p className="text-xs text-white/70">
                         Shared · {formatRelativeTime(moment.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                ) : moment.type === 'photo' ? (
+                  <div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={moment.url}
+                      alt={`Photo shared by ${moment.senderName}`}
+                      className="max-h-[70vh] w-full object-contain"
+                    />
+                    <div className="p-4">
+                      <p className="font-semibold text-navy">{moment.senderName}</p>
+                      <p className="text-sm text-navy/50">
+                        Photo · {formatRelativeTime(moment.createdAt)}
                       </p>
                     </div>
                   </div>

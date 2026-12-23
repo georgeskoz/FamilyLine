@@ -37,19 +37,20 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import {
   CHAT_REACTION_EMOJIS,
   ChatMessage,
   ChatMessageType,
   ChatReplyTo,
   conversationIdFor,
+  describeMediaFile,
   formatDuration,
   formatRelativeTime,
   getDb,
-  getStorageInstance,
   MAX_CHAT_MESSAGE_LENGTH,
   MAX_CHAT_VOICE_SECONDS,
+  pickRecorderMimeType,
+  uploadMedia,
   useFamilyGroups,
   useFamilyMembers,
 } from '@familyline/shared';
@@ -368,9 +369,8 @@ function ChatThreadInner() {
     e.target.value = '';
     if (!file || !conversationId) return;
 
-    const isVideo = file.type.startsWith('video/');
-    const isPhoto = file.type.startsWith('image/');
-    if (!isVideo && !isPhoto) {
+    const media = describeMediaFile(file);
+    if (!media) {
       alert('Please choose a photo or video.');
       return;
     }
@@ -381,18 +381,16 @@ function ChatThreadInner() {
       const messageId = doc(
         collection(getDb(), 'conversations', conversationId, 'messages')
       ).id;
-      const ext = file.name.split('.').pop()?.toLowerCase() || (isVideo ? 'mp4' : 'jpg');
-      const storageRef = ref(
-        getStorageInstance(),
-        `chats/${conversationId}/media/${messageId}.${ext}`
+      const url = await uploadMedia(
+        `chats/${conversationId}/media/${messageId}`,
+        file,
+        media.contentType
       );
-      await uploadBytes(storageRef, file, { contentType: file.type });
-      const url = await getDownloadURL(storageRef);
       await sendMessage({
-        type: isVideo ? 'video' : 'photo',
+        type: media.kind,
         text: '',
         url,
-        thumbnailUrl: url,
+        thumbnailUrl: media.kind === 'photo' ? url : undefined,
         messageId,
       });
     } catch (err) {
@@ -415,14 +413,7 @@ function ChatThreadInner() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
-      const mimeType = MediaRecorder.isTypeSupported('audio/mp4')
-        ? 'audio/mp4'
-        : MediaRecorder.isTypeSupported('audio/webm')
-          ? 'audio/webm'
-          : '';
-      const recorder = mimeType
-        ? new MediaRecorder(stream, { mimeType })
-        : new MediaRecorder(stream);
+      const recorder = new MediaRecorder(stream, { mimeType: pickRecorderMimeType('voice') });
       chunksRef.current = [];
       recorder.ondataavailable = (ev) => {
         if (ev.data.size > 0) chunksRef.current.push(ev.data);
@@ -443,14 +434,11 @@ function ChatThreadInner() {
           const messageId = doc(
             collection(getDb(), 'conversations', conversationId, 'messages')
           ).id;
-          const storageRef = ref(
-            getStorageInstance(),
-            `chats/${conversationId}/voice/${messageId}.m4a`
+          const url = await uploadMedia(
+            `chats/${conversationId}/voice/${messageId}`,
+            blob,
+            blobType
           );
-          await uploadBytes(storageRef, blob, {
-            contentType: blobType.includes('mp4') ? 'audio/mp4' : blobType,
-          });
-          const url = await getDownloadURL(storageRef);
           await sendMessage({
             type: 'voice',
             text: '',

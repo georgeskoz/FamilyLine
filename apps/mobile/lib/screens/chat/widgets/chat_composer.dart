@@ -94,6 +94,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
   }
 
   Future<void> _startRecording() async {
+    if (_recording || _sending) return;
     final allowed = await _recorder.hasPermission();
     if (!allowed) {
       if (mounted) {
@@ -135,6 +136,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
   }
 
   Future<void> _stopRecording() async {
+    if (!_recording) return;
     _recordTimer?.cancel();
     final path = await _recorder.stop();
     if (!mounted) return;
@@ -181,10 +183,20 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
   Future<void> _pickAttachment() async {
     final choice = await showMediaSourceSheet(context);
     if (choice == null || !mounted) return;
-    final picked = await pickFromChoice(
-      choice,
-      maxVideo: const Duration(seconds: maxChatVideoSeconds),
-    );
+    final PickedMedia? picked;
+    try {
+      picked = await pickFromChoice(
+        choice,
+        maxVideo: const Duration(seconds: maxChatVideoSeconds),
+      );
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$err')),
+        );
+      }
+      return;
+    }
     if (picked == null || !mounted) return;
 
     setState(() => _sending = true);
@@ -195,7 +207,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
         file: File(picked.file.path),
         extension: picked.extension,
         messageId: messageId,
-        duration: picked.isVideo ? maxChatVideoSeconds : 0,
+        duration: picked.durationSeconds,
         replyTo: widget.replyTo,
       );
       widget.onCancelReply?.call();
@@ -360,7 +372,8 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                       onLongPressStart: (_) => _startRecording(),
                       onLongPressEnd: (_) => _stopRecording(),
                       child: IconButton.filled(
-                        onPressed: _recording ? null : () {},
+                        // Tap to start and tap to stop, or hold while talking.
+                        onPressed: _recording ? _stopRecording : _startRecording,
                         style: IconButton.styleFrom(
                           backgroundColor:
                               _recording ? AppColors.danger : AppColors.primary,
@@ -814,7 +827,24 @@ class _VideoMessageState extends State<_VideoMessage> {
   Future<void> _toggle() async {
     if (_controller == null) {
       final c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
-      await c.initialize();
+      try {
+        await c.initialize();
+      } catch (_) {
+        // Not awaited: it never completes for a player that failed to load.
+        unawaited(c.dispose());
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('This video cannot be played on this phone.'),
+            ),
+          );
+        }
+        return;
+      }
+      if (!mounted) {
+        await c.dispose();
+        return;
+      }
       _controller = c;
       await c.play();
       setState(() => _playing = true);
