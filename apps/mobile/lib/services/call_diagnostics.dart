@@ -115,10 +115,10 @@ class CallUiState {
       phase == CallPhase.ended ||
       phase == CallPhase.failed;
 
+  /// Not while ringing: that waits for a person, and a spinner there looks as
+  /// if the app were stuck.
   bool get showSpinner =>
-      phase == CallPhase.preparing ||
-      phase == CallPhase.ringing ||
-      phase == CallPhase.connecting;
+      phase == CallPhase.preparing || phase == CallPhase.connecting;
 }
 
 /// Whether the caller should hear the other phone ringing. Waits for the
@@ -168,12 +168,16 @@ CallUiState resolveCallUiState({
   }
 
   final answered = session?.answeredAt != null;
+  final delivered = session?.deliveredAt != null;
 
   if (ringTimedOut || status == CallSessionStatus.noAnswer) {
     return CallUiState(
       phase: CallPhase.noAnswer,
       title: 'No answer',
-      detail: '$peerName didn’t pick up. Try sending them a message.',
+      detail: delivered
+          ? '$peerName didn’t pick up. Try sending them a message.'
+          : '$peerName’s phone didn’t ring. Ask them to open FamilyLine, then '
+              'call again.',
     );
   }
 
@@ -212,13 +216,13 @@ CallUiState resolveCallUiState({
   }
 
   if (rtc == WebRtcCallStatus.ringing && isCaller) {
-    final delivered = session?.deliveredAt != null;
     return CallUiState(
       phase: CallPhase.ringing,
       title: delivered ? 'Ringing…' : 'Calling…',
       detail: delivered
           ? '$peerName’s phone is ringing.'
-          : 'Trying to reach $peerName. Their phone may be off.',
+          : 'Trying to reach $peerName. If their phone doesn’t ring, ask them '
+              'to open FamilyLine.',
     );
   }
 
