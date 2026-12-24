@@ -64,6 +64,8 @@ void main() {
       expect(ui.phase, CallPhase.ringing);
       expect(ui.title, 'Calling…');
       expect(ui.detail, contains('Trying to reach'));
+      expect(ui.detail, contains('open FamilyLine'));
+      expect(ui.showSpinner, isFalse, reason: 'it is waiting for a person');
     });
 
     test('says Ringing once the callee device acknowledged the call', () {
@@ -115,7 +117,17 @@ void main() {
       );
       expect(ui.phase, CallPhase.noAnswer);
       expect(ui.title, 'No answer');
+      expect(ui.detail, contains('didn’t ring'));
       expect(ui.isTerminal, isTrue);
+    });
+
+    test('No answer from a phone that rang says they didn’t pick up', () {
+      final ui = caller(
+        rtc: WebRtcCallStatus.ringing,
+        s: session(deliveredAt: 1500),
+        ringTimedOut: true,
+      );
+      expect(ui.detail, contains('didn’t pick up'));
     });
 
     test('callee declining before answer is Call declined', () {

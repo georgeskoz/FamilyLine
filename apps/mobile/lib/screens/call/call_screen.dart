@@ -231,7 +231,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         return;
       }
 
-      await _initRenderersSafely();
+      await withStepTimeout(
+        'initialize video views',
+        _initRenderersSafely(),
+        signalingTimeouts.peerConnection,
+      );
       await _startWebRtcSafely(session);
     } catch (e, stack) {
       _log('call error: $e\n$stack');
