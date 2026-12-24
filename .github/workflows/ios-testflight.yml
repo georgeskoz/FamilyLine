@@ -12,7 +12,7 @@ jobs:
     # The same system and Xcode as macos-latest, on an Intel Mac. GitHub often
     # has no Apple silicon Mac free and cancels the job after 15 minutes.
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     env:
       LANG: en_US.UTF-8
