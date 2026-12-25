@@ -101,13 +101,20 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
   }
 
   Future<void> _decline() async {
-    await ref.read(incomingCallRingerProvider).dismiss(widget.callId);
-    await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
-      'status': 'ended',
-      'endedAt': DateTime.now().millisecondsSinceEpoch,
-    });
-    await ref.read(notificationServiceProvider).cancelIncomingCallAlert();
-    if (mounted) context.pop();
+    if (_leaving) return;
+    _leaving = true;
+    unawaited(ref.read(incomingCallRingerProvider).dismiss(widget.callId));
+    ref.read(notificationServiceProvider).cancelIncomingCallAlert();
+    unawaited(
+      ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
+        'status': 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      }).catchError((Object e) {
+        // ignore: avoid_print
+        print('[IncomingCall] could not save the decline: $e');
+      }),
+    );
+    if (context.canPop()) context.pop();
   }
 
   void _leaveIfCallGone(CallSessionModel? call) {

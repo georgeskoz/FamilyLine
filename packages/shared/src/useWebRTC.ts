@@ -20,6 +20,12 @@ export interface UseWebRTCReturn {
   answerCall: () => Promise<void>;
   endCall: () => void;
   switchCamera: () => Promise<void>;
+  /** Turn this person's camera on or off mid-call. Rejects if it can't start. */
+  setCameraOn: (on: boolean) => Promise<void>;
+  cameraOn: boolean;
+  peerCameraOn: boolean;
+  /** False until connected, or if the other app is too old to show it. */
+  canSwitchVideo: boolean;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   callStatus: CallStatus;
@@ -40,6 +46,17 @@ function describeMediaError(err: unknown, callType: CallType): string {
     return `We can’t use your ${devices}. Check that it’s connected and not in use, then call again.`;
   }
   return CALL_FAILED_MESSAGE;
+}
+
+/** simple-peer has no public way to reach the connection it wraps. */
+function connectionOf(peer: Peer.Instance | null): RTCPeerConnection | undefined {
+  return (peer as unknown as { _pc?: RTCPeerConnection } | null)?._pc;
+}
+
+function videoTransceiverOf(peer: Peer.Instance | null): RTCRtpTransceiver | undefined {
+  return connectionOf(peer)
+    ?.getTransceivers()
+    .find((item) => item.receiver.track.kind === 'video');
 }
 
 type SimplePeerSignal = Parameters<Peer.Instance['signal']>[0];
@@ -74,6 +91,14 @@ export function useWebRTC({
   const [callStatus, setCallStatus] = useState<CallStatus>('ringing');
   const [error, setError] = useState<string | null>(null);
 
+  // Every call carries room for video, so either person can turn their camera
+  // on or off without reconnecting. Each side announces its own camera at
+  // calls/{callId}/camera/{uid}; app versions that don't can't show it mid-call.
+  const [cameraOn, setCameraOnState] = useState(false);
+  const [announcedPeerCamera, setAnnouncedPeerCamera] = useState<boolean | null>(null);
+  const cameraOnRef = useRef(false);
+  const cameraChangingRef = useRef(false);
+
   const peerRef = useRef<Peer.Instance | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const facingRef = useRef<'user' | 'environment'>('user');
@@ -93,6 +118,20 @@ export function useWebRTC({
     };
     return navigator.mediaDevices.getUserMedia(constraints);
   }, [callType]);
+
+  const announceCamera = useCallback(
+    (on: boolean) => {
+      set(ref(getRtdb(), `${callPath}/camera/${uid}`), on).catch((err) =>
+        console.error('[webrtc] could not announce camera', err)
+      );
+    },
+    [callPath, uid]
+  );
+
+  const updateCameraOn = useCallback((on: boolean) => {
+    cameraOnRef.current = on;
+    setCameraOnState(on);
+  }, []);
 
   const flushPendingSignals = useCallback((peer: Peer.Instance) => {
     const pending = pendingSignalsRef.current;
@@ -131,14 +170,31 @@ export function useWebRTC({
         config: { iceServers: STUN_SERVERS, iceCandidatePoolSize: 10 },
       });
 
+      if (initiator) {
+        if (stream.getVideoTracks().length === 0) {
+          peer.addTransceiver('video', { direction: 'sendrecv', streams: [stream] });
+        }
+      } else {
+        // Runs once the offer is in, before the answer is written.
+        connectionOf(peer)?.addEventListener('signalingstatechange', () => {
+          if (connectionOf(peer)?.signalingState !== 'have-remote-offer') return;
+          const video = videoTransceiverOf(peer);
+          if (!video || video.sender.track) return;
+          video.direction = 'sendrecv';
+          video.sender.setStreams?.(stream);
+        });
+      }
+
       peer.on('signal', async (data) => {
         try {
           if (data.type === 'offer') {
             await set(offerRef, JSON.stringify({ type: 'offer', sdp: data.sdp }));
+            announceCamera(cameraOnRef.current);
             return;
           }
           if (data.type === 'answer') {
             await set(answerRef, JSON.stringify({ type: 'answer', sdp: data.sdp }));
+            announceCamera(cameraOnRef.current);
             return;
           }
           const ice = flattenIceCandidate(data);
@@ -175,7 +231,7 @@ export function useWebRTC({
 
       return peer;
     },
-    [callPath, offerRef, answerRef, uid]
+    [announceCamera, callPath, offerRef, answerRef, uid]
   );
 
   const cleanup = useCallback(
@@ -194,6 +250,7 @@ export function useWebRTC({
       appliedIceRef.current = new Set();
       setLocalStream(null);
       setRemoteStream(null);
+      updateCameraOn(false);
       if (removeSignaling && callId) {
         try {
           await remove(ref(getRtdb(), `calls/${callId}`));
@@ -202,7 +259,7 @@ export function useWebRTC({
         }
       }
     },
-    [callId]
+    [callId, updateCameraOn]
   );
 
   const startCall = useCallback(async () => {
@@ -213,6 +270,7 @@ export function useWebRTC({
       const stream = await getMediaStream();
       localStreamRef.current = stream;
       setLocalStream(stream);
+      updateCameraOn(stream.getVideoTracks().length > 0);
 
       const peer = createPeer(true, stream);
       peerRef.current = peer;
@@ -233,7 +291,16 @@ export function useWebRTC({
       setError(describeMediaError(err, callType));
       setCallStatus('ended');
     }
-  }, [callId, callPath, callType, createPeer, getMediaStream, queueOrApplySignal, uid]);
+  }, [
+    callId,
+    callPath,
+    callType,
+    createPeer,
+    getMediaStream,
+    queueOrApplySignal,
+    uid,
+    updateCameraOn,
+  ]);
 
   const answerCall = useCallback(async () => {
     if (!callId) return;
@@ -243,6 +310,7 @@ export function useWebRTC({
       const stream = await getMediaStream();
       localStreamRef.current = stream;
       setLocalStream(stream);
+      updateCameraOn(stream.getVideoTracks().length > 0);
 
       const peer = createPeer(false, stream);
       peerRef.current = peer;
@@ -278,7 +346,17 @@ export function useWebRTC({
       setError(describeMediaError(err, callType));
       setCallStatus('ended');
     }
-  }, [callId, callPath, callType, createPeer, getMediaStream, offerRef, queueOrApplySignal, uid]);
+  }, [
+    callId,
+    callPath,
+    callType,
+    createPeer,
+    getMediaStream,
+    offerRef,
+    queueOrApplySignal,
+    uid,
+    updateCameraOn,
+  ]);
 
   const endCall = useCallback(() => {
     setCallStatus('ended');
@@ -296,10 +374,7 @@ export function useWebRTC({
     const newTrack = fresh.getVideoTracks()[0];
     if (!newTrack) return;
     const old = stream.getVideoTracks()[0];
-    const pc = (peerRef.current as unknown as { _pc?: RTCPeerConnection } | null)?._pc;
-    const sender = pc
-      ?.getSenders()
-      .find((item) => item.track === old || item.track?.kind === 'video');
+    const sender = videoTransceiverOf(peerRef.current)?.sender;
     if (old) {
       stream.removeTrack(old);
       old.stop();
@@ -309,6 +384,65 @@ export function useWebRTC({
     facingRef.current = next;
     setLocalStream(new MediaStream(stream.getTracks()));
   }, []);
+
+  const setCameraOn = useCallback(
+    async (on: boolean) => {
+      const stream = localStreamRef.current;
+      const sender = videoTransceiverOf(peerRef.current)?.sender;
+      if (!stream || !sender || cameraChangingRef.current || cameraOnRef.current === on) return;
+      cameraChangingRef.current = true;
+      try {
+        const existing = stream.getVideoTracks()[0];
+        if (on && existing) {
+          existing.enabled = true;
+        } else if (on) {
+          const fresh = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode: 'user' },
+          });
+          const track = fresh.getVideoTracks()[0];
+          if (localStreamRef.current !== stream) {
+            // The call ended while the camera was starting.
+            track.stop();
+            return;
+          }
+          facingRef.current = 'user';
+          try {
+            await sender.replaceTrack(track);
+          } catch (err) {
+            track.stop();
+            throw err;
+          }
+          stream.addTrack(track);
+        } else if (existing && announcedPeerCamera === null) {
+          // An older app keeps showing the last picture when video stops, so
+          // send it black instead.
+          existing.enabled = false;
+        } else if (existing) {
+          stream.removeTrack(existing);
+          existing.stop();
+          await sender.replaceTrack(null);
+        }
+        setLocalStream(new MediaStream(stream.getTracks()));
+        updateCameraOn(on);
+        announceCamera(on);
+      } finally {
+        cameraChangingRef.current = false;
+      }
+    },
+    [announceCamera, announcedPeerCamera, updateCameraOn]
+  );
+
+  useEffect(() => {
+    setAnnouncedPeerCamera(null);
+    if (!callId) return;
+    return onValue(ref(getRtdb(), `${callPath}/camera`), (snapshot) => {
+      const cameras = snapshot.val() as Record<string, unknown> | null;
+      const peer = Object.entries(cameras ?? {}).find(([key]) => key !== uid);
+      // Hanging up removes the whole call, which says nothing about a camera.
+      if (peer) setAnnouncedPeerCamera(peer[1] === true);
+    });
+  }, [callId, callPath, uid]);
 
   // Reset local media when the call identity changes. Do not delete RTDB
   // signaling here — React Strict Mode and incoming-UI remounts would wipe
@@ -393,6 +527,11 @@ export function useWebRTC({
     answerCall,
     endCall,
     switchCamera,
+    setCameraOn,
+    cameraOn,
+    peerCameraOn: announcedPeerCamera ?? callType === 'video',
+    canSwitchVideo:
+      callStatus === 'active' && (announcedPeerCamera !== null || callType === 'video'),
     localStream,
     remoteStream,
     callStatus,

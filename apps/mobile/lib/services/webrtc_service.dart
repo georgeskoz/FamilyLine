@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import '../models/call_session_model.dart';
 import 'call_diagnostics.dart';
 import 'call_permissions.dart';
 import 'call_signaling.dart';
+import 'call_video.dart';
 import 'media_diagnostics.dart';
 
 export 'call_diagnostics.dart' show WebRtcCallStatus;
@@ -21,7 +23,13 @@ class WebRtcService {
   final FirebaseDatabase _rtdb;
 
   RTCPeerConnection? _peerConnection;
+  /// The microphone. The camera has its own stream, so it can come and go
+  /// during a call.
   MediaStream? _localStream;
+  MediaStream? _cameraStream;
+  RTCRtpSender? _videoSender;
+  bool _cameraChanging = false;
+  DateTime? _videoChangedAt;
   MediaStream? _remoteStream;
   final _remoteStreamController = StreamController<MediaStream?>.broadcast();
   final _statusController = StreamController<WebRtcCallStatus>.broadcast();
@@ -41,6 +49,9 @@ class WebRtcService {
   bool _answerApplied = false;
   String? _lastError;
   String? _activeCallId;
+
+  /// The call being set up or running, from the first step until it ends.
+  String? _currentCallId;
   final _mediaFlowController = StreamController<MediaFlowSnapshot>.broadcast();
   final _remoteTrackController = StreamController<MediaStreamTrack>.broadcast();
   Timer? _statsTimer;
@@ -59,6 +70,10 @@ class WebRtcService {
   /// Whether this phone's microphone is muted. The call screen and the
   /// iPhone's own call screen can both change it.
   final ValueNotifier<bool> muted = ValueNotifier(false);
+
+  /// Whose camera is on. The call screen shows video while either one is.
+  final ValueNotifier<CallVideoState> video =
+      ValueNotifier(const CallVideoState());
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
@@ -84,6 +99,14 @@ class WebRtcService {
     return at == null ? 0 : DateTime.now().difference(at).inSeconds;
   }
 
+  /// Seconds the current cameras have had to get going.
+  int get secondsSinceVideoChanged {
+    final at = _videoChangedAt;
+    if (at == null) return secondsSinceMediaConnected;
+    final since = DateTime.now().difference(at).inSeconds;
+    return min(since, secondsSinceMediaConnected);
+  }
+
   List<MediaStreamTrack> get remoteTracks => List.unmodifiable(_remoteTracks);
   MediaStreamTrack? get remoteVideoTrack {
     for (final t in _remoteTracks) {
@@ -93,11 +116,12 @@ class WebRtcService {
   }
 
   MediaStreamTrack? get localVideoTrack {
-    final tracks = _localStream?.getVideoTracks() ?? const [];
+    final tracks = _cameraStream?.getVideoTracks() ?? const [];
     return tracks.isEmpty ? null : tracks.first;
   }
 
   MediaStream? get localStream => _localStream;
+  MediaStream? get cameraStream => _cameraStream;
   MediaStream? get remoteStreamValue => _remoteStream;
   String? get lastError => _lastError;
   String? get failureReason => _failureReason;
@@ -213,11 +237,11 @@ class WebRtcService {
     }
   }
 
-  Future<MediaStream> _getUserMedia(CallType type) async {
-    return _step('getUserMedia(${type.name})', () async {
+  Future<MediaStream> _getUserMedia({required bool camera}) async {
+    return _step('getUserMedia(${camera ? 'camera' : 'microphone'})', () async {
       final constraints = <String, dynamic>{
-        'audio': true,
-        'video': type == CallType.video
+        'audio': !camera,
+        'video': camera
             ? <String, dynamic>{
                 'facingMode': 'user',
                 'width': 640,
@@ -236,10 +260,19 @@ class WebRtcService {
       );
       return stream;
     },
-        stageLabel: 'Starting microphone…',
+        stageLabel: camera ? 'Starting camera…' : 'Starting microphone…',
         timeout: signalingTimeouts.userMedia,
         timeoutMessage:
-            'The microphone/camera did not start within 20 seconds. Close other apps using them and try again.');
+            'The ${camera ? 'camera' : 'microphone'} did not start within 20 seconds. Close other apps using it and try again.');
+  }
+
+  /// Opens the microphone or camera, and closes it again if the call ended
+  /// while it was starting.
+  Future<MediaStream> _openForCall(String callId, {required bool camera}) async {
+    final stream = await _getUserMedia(camera: camera);
+    if (_currentCallId == callId) return stream;
+    await _release('dispose late stream', () => _stopStream(stream));
+    throw StateError('The call ended while it was starting.');
   }
 
   /// Caller path: permissions must already be granted by the UI.
@@ -249,12 +282,14 @@ class WebRtcService {
     required CallType callType,
   }) async {
     _resetCallState();
+    _currentCallId = callId;
     _statusController.add(WebRtcCallStatus.connecting);
     try {
       await _initWebRTC(
         callId: callId,
         uid: uid,
         callType: callType,
+        isCaller: true,
         skipPermissionCheck: false,
       );
       final pc = _peerConnection;
@@ -267,6 +302,7 @@ class WebRtcService {
       _signalUid = uid;
       _listenForAnswer(callId);
       _listenForRemoteCandidates(callId, uid);
+      _listenForCameras(callId, uid);
 
       final offer = await _step(
         'createOffer',
@@ -293,9 +329,11 @@ class WebRtcService {
       );
       _activeCallId = callId;
       await _markSignalingReady();
+      _announceCamera();
       _statusController.add(WebRtcCallStatus.ringing);
       _log('startCall complete');
     } catch (e, stack) {
+      if (_currentCallId != callId) rethrow; // Hung up while starting.
       _lastError = e.toString();
       _log('startCall failed', e);
       _log('startCall stack', stack);
@@ -332,12 +370,14 @@ class WebRtcService {
     required CallType callType,
   }) async {
     _resetCallState();
+    _currentCallId = callId;
     _statusController.add(WebRtcCallStatus.connecting);
     try {
       await _initWebRTC(
         callId: callId,
         uid: uid,
         callType: callType,
+        isCaller: false,
         skipPermissionCheck: false,
       );
       final pc = _peerConnection;
@@ -352,6 +392,7 @@ class WebRtcService {
       // Listen for caller ICE before the offer arrives so early candidates
       // are buffered instead of dropped.
       _listenForRemoteCandidates(callId, uid);
+      _listenForCameras(callId, uid);
 
       final offerSnap = await _step(
         'wait for offer from RTDB',
@@ -373,6 +414,7 @@ class WebRtcService {
         stageLabel: 'Connecting…',
         timeout: signalingTimeouts.sdp,
       );
+      await _acceptVideoLine(pc);
       final answer = await _step(
         'createAnswer',
         () => pc.createAnswer(),
@@ -398,8 +440,10 @@ class WebRtcService {
       );
       _activeCallId = callId;
       await _markSignalingReady();
+      _announceCamera();
       _log('answerCall complete');
     } catch (e, stack) {
+      if (_currentCallId != callId) rethrow; // Hung up while starting.
       _lastError = e.toString();
       _log('answerCall failed', e);
       _log('answerCall stack', stack);
@@ -412,6 +456,8 @@ class WebRtcService {
 
   void _resetCallState() {
     muted.value = false;
+    video.value = const CallVideoState();
+    _videoChangedAt = null;
     _failureReason = null;
     _stage = null;
     _signalingReady = false;
@@ -464,6 +510,7 @@ class WebRtcService {
     required String callId,
     required String uid,
     required CallType callType,
+    required bool isCaller,
     required bool skipPermissionCheck,
   }) async {
     if (!skipPermissionCheck) {
@@ -485,6 +532,7 @@ class WebRtcService {
       callId: callId,
       uid: uid,
       callType: callType,
+      isCaller: isCaller,
     );
   }
 
@@ -492,6 +540,7 @@ class WebRtcService {
     required String callId,
     required String uid,
     required CallType callType,
+    required bool isCaller,
   }) async {
     try {
       await _cleanupLocalMedia();
@@ -499,7 +548,17 @@ class WebRtcService {
       _log('pre-setup cleanup non-fatal', e);
     }
 
-    _localStream = await _getUserMedia(callType);
+    final startsWithCamera = callType == CallType.video;
+    _localStream = await _openForCall(callId, camera: false);
+    if (startsWithCamera) {
+      _cameraStream = await _openForCall(callId, camera: true);
+    }
+    video.value = CallVideoState(
+      cameraOn: startsWithCamera,
+      peerCameraOn: startsWithCamera,
+      hasVideoLine: startsWithCamera,
+      startedAsVideo: startsWithCamera,
+    );
 
     final pc = await _step(
       'createPeerConnection',
@@ -511,6 +570,10 @@ class WebRtcService {
       stageLabel: 'Getting ready…',
       timeout: signalingTimeouts.peerConnection,
     );
+    if (_currentCallId != callId) {
+      await _release('close peerConnection', pc.close);
+      throw StateError('The call ended while it was starting.');
+    }
     _peerConnection = pc;
 
     final stream = _localStream;
@@ -524,6 +587,13 @@ class WebRtcService {
         for (final track in stream.getTracks()) {
           _log('addTrack', '${track.kind}:${track.id}');
           await pc.addTrack(track, stream);
+        }
+        final camera = localVideoTrack;
+        if (camera != null) {
+          _log('addTrack', '${camera.kind}:${camera.id}');
+          _videoSender = await pc.addTrack(camera, stream);
+        } else if (isCaller) {
+          await _offerVideoLine(pc, stream);
         }
       },
       timeout: signalingTimeouts.addTracks,
@@ -847,6 +917,73 @@ class WebRtcService {
     }
   }
 
+  /// Leaves room for video in a voice call, so that either person can turn
+  /// their camera on later. A voice call still works without it.
+  Future<void> _offerVideoLine(RTCPeerConnection pc, MediaStream stream) async {
+    try {
+      final transceiver = await pc.addTransceiver(
+        kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+        init: RTCRtpTransceiverInit(
+          direction: TransceiverDirection.SendRecv,
+          streams: [stream],
+        ),
+      );
+      _videoSender = transceiver.sender;
+      video.value = video.value.copyWith(hasVideoLine: true);
+    } catch (e) {
+      _log('offer video line non-fatal', e);
+    }
+  }
+
+  /// The receiver's half of [_offerVideoLine]. Callers on older versions leave
+  /// no room for video in a voice call.
+  Future<void> _acceptVideoLine(RTCPeerConnection pc) async {
+    final stream = _localStream;
+    if (_videoSender != null || stream == null) return;
+    try {
+      for (final transceiver in await pc.getTransceivers()) {
+        if (transceiver.receiver.track?.kind != 'video') continue;
+        await transceiver.setDirection(TransceiverDirection.SendRecv);
+        await transceiver.sender.setStreams([stream]);
+        _videoSender = transceiver.sender;
+        video.value = video.value.copyWith(hasVideoLine: true);
+        return;
+      }
+    } catch (e) {
+      _log('accept video line non-fatal', e);
+    }
+  }
+
+  void _listenForCameras(String callId, String localUid) {
+    final sub = _rtdb.ref('${_callPath(callId)}/camera').onValue.listen(
+      (event) {
+        final before = video.value;
+        final after =
+            before.withSignal(event.snapshot.value, localUid: localUid);
+        if (after.peerCameraOn != before.peerCameraOn) {
+          _log('their camera', after.peerCameraOn);
+          _videoChangedAt = DateTime.now();
+        }
+        video.value = after;
+      },
+      onError: (Object e) => _log('RTDB camera listen', e),
+    );
+    _rtdbSubscriptions.add(sub);
+  }
+
+  /// Tells the other person's app whether to show this phone's camera.
+  void _announceCamera() {
+    final callId = _signalCallId;
+    final uid = _signalUid;
+    if (callId == null || uid == null || _peerConnection == null) return;
+    unawaited(
+      _rtdb
+          .ref('${_callPath(callId)}/camera/$uid')
+          .set(video.value.cameraOn)
+          .catchError((Object e) => _log('announce camera failed', e)),
+    );
+  }
+
   void _listenForRemoteCandidates(String callId, String localUid) {
     try {
       final sub = _rtdb.ref('${_callPath(callId)}/candidates').onValue.listen(
@@ -896,22 +1033,84 @@ class WebRtcService {
     }
   }
 
-  Future<void> toggleCamera(bool enabled) async {
+  /// Turns this phone's camera on or off during a call. Camera permission must
+  /// already be granted. Throws if the camera cannot start; the voice call
+  /// carries on.
+  Future<void> setCameraOn(bool on) async {
+    final pc = _peerConnection;
+    final sender = _videoSender;
+    if (_cameraChanging || pc == null || sender == null) return;
+    if (video.value.cameraOn == on) return;
+    _cameraChanging = true;
     try {
-      for (final track in _localStream?.getVideoTracks() ?? []) {
-        track.enabled = enabled;
+      if (on) {
+        await _startCamera(pc, sender);
+      } else if (video.value.peerCanSwitch) {
+        await _stopCamera(sender);
+      } else {
+        // An older app keeps showing the last picture when video stops, so
+        // send it black instead.
+        localVideoTrack?.enabled = false;
       }
-    } catch (e) {
-      _log('toggleCamera', e);
+      if (!identical(_peerConnection, pc)) return;
+      _videoChangedAt = DateTime.now();
+      video.value = video.value.copyWith(cameraOn: on);
+      _announceCamera();
+      unawaited(_refreshTransceiverSummary());
+    } finally {
+      _cameraChanging = false;
     }
+  }
+
+  Future<void> _startCamera(RTCPeerConnection pc, RTCRtpSender sender) async {
+    final paused = localVideoTrack;
+    if (paused != null) {
+      paused.enabled = true;
+      return;
+    }
+    final stream = await _getUserMedia(camera: true);
+    if (!identical(_peerConnection, pc)) {
+      // The call ended while the camera was starting.
+      await _release('stop camera', () => _stopStream(stream));
+      return;
+    }
+    try {
+      await sender.replaceTrack(stream.getVideoTracks().first);
+      _cameraStream = stream;
+    } catch (_) {
+      await _release('stop camera', () => _stopStream(stream));
+      rethrow;
+    }
+  }
+
+  Future<void> _stopCamera(RTCRtpSender sender) async {
+    final stream = _cameraStream;
+    _cameraStream = null;
+    try {
+      await sender.replaceTrack(null);
+    } finally {
+      // Whatever happens, the camera itself must go off.
+      if (stream != null) {
+        await _release('stop camera', () => _stopStream(stream));
+      }
+    }
+  }
+
+  Future<void> _stopStream(MediaStream stream) async {
+    // Stopping the camera first means iOS answers at once instead of when the
+    // camera has fully closed, which it may never report.
+    for (final track in stream.getVideoTracks()) {
+      await track.stop();
+    }
+    await stream.dispose();
   }
 
   /// True if the camera changed.
   Future<bool> switchCamera() async {
     try {
-      final videoTracks = _localStream?.getVideoTracks() ?? [];
-      if (videoTracks.isEmpty) return false;
-      await Helper.switchCamera(videoTracks.first);
+      final camera = localVideoTrack;
+      if (camera == null) return false;
+      await Helper.switchCamera(camera);
       return true;
     } catch (e) {
       _log('switchCamera', e);
@@ -927,24 +1126,38 @@ class WebRtcService {
     }
   }
 
+  /// Video is watched at arm's length, so sound moves to the loudspeaker unless
+  /// Bluetooth headphones are connected.
+  Future<void> useVideoSpeaker() async {
+    try {
+      await Helper.setSpeakerphoneOnButPreferBluetooth();
+    } catch (e) {
+      _log('useVideoSpeaker', e);
+    }
+  }
+
+  /// Runs one step of hanging up. The phone's camera and network code can fail
+  /// to answer, and that must not keep the microphone on or hold up the next
+  /// call.
+  Future<void> _release(String name, Future<void> Function() action) async {
+    try {
+      await action().timeout(const Duration(seconds: 3));
+    } catch (e) {
+      _log(name, e);
+    }
+  }
+
   Future<void> _cleanupLocalMedia() async {
     _stopStatsPolling();
-    try {
-      await _cancelRtdbSubscriptions();
-    } catch (e) {
-      _log('cancel subscriptions', e);
-    }
-    try {
-      await _localStream?.dispose();
-    } catch (e) {
-      _log('dispose localStream', e);
-    }
-    try {
-      await _peerConnection?.close();
-    } catch (e) {
-      _log('close peerConnection', e);
-    }
+    // Let go of this call before waiting for anything, so that a new call
+    // never has its own microphone or connection cleared.
+    final microphone = _localStream;
+    final camera = _cameraStream;
+    final pc = _peerConnection;
+    final subscriptions = List.of(_rtdbSubscriptions);
     _localStream = null;
+    _cameraStream = null;
+    _videoSender = null;
     _remoteStream = null;
     _remoteTracks.clear();
     _peerConnection = null;
@@ -955,31 +1168,30 @@ class WebRtcService {
     _pendingRemoteCandidates.clear();
     _pendingLocalCandidates.clear();
     _signalingReady = false;
-  }
-
-  Future<void> _cancelRtdbSubscriptions() async {
-    for (final sub in _rtdbSubscriptions) {
-      await sub.cancel();
-    }
     _rtdbSubscriptions.clear();
+
+    await Future.wait([
+      for (final sub in subscriptions)
+        _release('cancel subscription', sub.cancel),
+      if (pc != null) _release('close peerConnection', pc.close),
+      if (microphone != null)
+        _release('stop microphone', () => _stopStream(microphone)),
+      if (camera != null) _release('stop camera', () => _stopStream(camera)),
+    ]);
   }
 
   Future<void> endCall(String callId) async {
-    try {
+    // A late goodbye for an earlier call must not cut off the current one.
+    if (_currentCallId == null || _currentCallId == callId) {
+      _currentCallId = null;
       _statusController.add(WebRtcCallStatus.ended);
       await _cleanupLocalMedia();
-      try {
-        await _rtdb.ref(_callPath(callId)).remove();
-      } catch (e) {
-        _log('RTDB cleanup', e);
-      }
-    } catch (e) {
-      _log('endCall', e);
     }
+    await _release('RTDB cleanup', _rtdb.ref(_callPath(callId)).remove);
   }
 
   void dispose() {
-    unawaited(_cancelRtdbSubscriptions());
+    unawaited(_cleanupLocalMedia());
     _remoteStreamController.close();
     _statusController.close();
     _stageController.close();
@@ -987,6 +1199,7 @@ class WebRtcService {
     _remoteTrackController.close();
     _stopStatsPolling();
     muted.dispose();
+    video.dispose();
   }
 }
 

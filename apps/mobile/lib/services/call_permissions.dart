@@ -45,14 +45,23 @@ Future<bool> ensureCallMediaPermissions(
   return granted;
 }
 
-Future<void> showCallPermissionDeniedDialog(BuildContext context) {
+/// [cameraOnly] is for a call that already works and only lacks the camera.
+Future<void> showCallPermissionDeniedDialog(
+  BuildContext context, {
+  bool cameraOnly = false,
+}) {
   return showDialog<void>(
     context: context,
     builder: (_) => AlertDialog(
-      title: const Text('Turn on your microphone'),
-      content: const Text(
-        'FamilyLine needs your microphone so your family can hear you, and your '
-        'camera for video calls. Tap Open Settings and turn them on.',
+      title: Text(
+        cameraOnly ? 'Turn on your camera' : 'Turn on your microphone',
+      ),
+      content: Text(
+        cameraOnly
+            ? 'FamilyLine needs your camera so your family can see you. Tap Open '
+                'Settings and turn it on. iPhone may end this call when you do.'
+            : 'FamilyLine needs your microphone so your family can hear you, and '
+                'your camera for video calls. Tap Open Settings and turn them on.',
       ),
       actions: [
         TextButton(

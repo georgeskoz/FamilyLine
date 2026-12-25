@@ -486,6 +486,9 @@ describe('calls', () => {
     await assertSucceeds(set(r('bob', 'calls/1/answer'), 'answer'));
     await assertSucceeds(set(r('bob', 'calls/1/candidates/bob/k'), 'ice'));
     await assertFails(set(r('bob', 'calls/1/candidates/ann/k'), 'ice'));
+    await assertSucceeds(set(r('bob', 'calls/1/camera/bob'), true));
+    await assertSucceeds(get(r('ann', 'calls/1/camera')));
+    await assertFails(set(r('eve', 'calls/1/camera/bob'), false));
     await assertFails(get(r('eve', 'calls/1/offer')));
     await assertFails(set(r('eve', 'calls/1/offer'), 'hijack'));
     await assertFails(set(r('eve', 'calls/1/participants/eve'), true));

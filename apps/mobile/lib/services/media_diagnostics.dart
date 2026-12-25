@@ -286,6 +286,8 @@ MediaVerdict diagnoseMediaFlow({
   required MediaFlowSnapshot flow,
   required bool iceConnected,
   required bool expectVideo,
+  bool expectOutgoing = true,
+  bool expectIncoming = true,
   required bool remoteVideoTrackSeen,
   required bool remoteFrameRendered,
   required int secondsSinceConnected,
@@ -303,12 +305,15 @@ MediaVerdict diagnoseMediaFlow({
   if (secondsSinceConnected < 4) {
     return const MediaVerdict(MediaProblem.waiting, 'Starting video…');
   }
-  if (flow.videoBytesSent == 0) {
+  if (expectOutgoing && flow.videoBytesSent == 0) {
     return const MediaVerdict(
       MediaProblem.notSendingVideo,
       'This phone is not sending any video bytes. The camera track is '
       'missing, disabled, or not being encoded.',
     );
+  }
+  if (!expectIncoming) {
+    return const MediaVerdict(MediaProblem.none, 'Their camera is off.');
   }
   if (flow.videoBytesReceived == 0) {
     if (flow.audioBytesReceived > 0) {

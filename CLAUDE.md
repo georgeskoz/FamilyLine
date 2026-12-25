@@ -74,6 +74,10 @@ Caller                          RTDB                           Receiver
   |-- ICE candidates ---------> /calls/{id}/candidates/{uid} <-|-- ICE candidates
 ```
 
+## Switching between voice and video
+
+Signaling happens once per call, so every offer includes a video line even for a voice call. Turning a camera on or off only swaps the track on that line and writes `/calls/{id}/camera/{uid}`. A missing `camera` entry means an app from before this existed, which cannot show video in a voice call. Hanging up closes the screen first and cleans up behind it: waiting on Firestore or the camera left people stuck on a finished call.
+
 ## Ringing a closed iPhone
 
 A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes. Android does not ring when closed yet.

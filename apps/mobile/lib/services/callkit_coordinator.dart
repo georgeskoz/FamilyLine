@@ -247,8 +247,11 @@ class CallKitCoordinator {
   Future<void> _hangUp(String callId) async {
     final wasAnswered = _answeredCallId == callId;
     _forget(callId);
-    await _markEnded(callId);
-    if (wasAnswered) await _webrtc.endCall(callId);
+    // Saving waits for the network; the microphone must not.
+    await Future.wait([
+      if (wasAnswered) _webrtc.endCall(callId),
+      _markEnded(callId),
+    ]);
   }
 
   Future<void> _markEnded(String callId) async {

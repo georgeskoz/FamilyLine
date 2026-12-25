@@ -26,6 +26,8 @@ void main() {
       matchesSemantics(
         label: 'Mute',
         isButton: true,
+        hasEnabledState: true,
+        isEnabled: true,
         hasToggledState: true,
         isToggled: true,
         hasTapAction: true,
