@@ -38,7 +38,9 @@ Future<void> showJoinGroupSheet(
 }
 
 String inviteMessage(String groupName, String inviteCode) {
-  return 'Join $groupName on FamilyLine. Your invite code is $inviteCode';
+  return 'Join $groupName on FamilyLine.\n'
+      '1. Get the app: $appInstallUrl\n'
+      '2. Open it, tap “I have a code” and type $inviteCode';
 }
 
 /// What someone chose to do with a relative they found in their contacts.

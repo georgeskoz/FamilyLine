@@ -83,6 +83,10 @@ const relationshipOrder = [
   Relationship.inLaw,
 ];
 
+/// Where someone who is invited gets the iPhone app. Replace this with the App
+/// Store page once the app is published there.
+const appInstallUrl = 'https://testflight.apple.com/join/SaKfyFZH';
+
 const pendingAssignmentLabel = 'New members';
 const defaultMinorAgeThreshold = 18;
 const _inviteCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
