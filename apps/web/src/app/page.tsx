@@ -107,20 +107,13 @@ export default function DashboardPage() {
     }
   }, [groups, activeGroupId, createdGroupId]);
 
-  const {
-    startCall,
-    endCall,
-    switchCamera,
-    localStream,
-    remoteStream,
-    callStatus,
-    error: callError,
-  } = useWebRTC({
+  const webrtc = useWebRTC({
     callId: activeCall?.callId ?? '',
     uid: firebaseUser?.uid ?? '',
     isInitiator: activeCall?.isInitiator ?? false,
     callType: activeCall?.type ?? 'voice',
   });
+  const { startCall, endCall, callStatus } = webrtc;
 
   useEffect(() => {
     if (activeCall?.isInitiator && activeCall.callId) {
@@ -465,15 +458,10 @@ export default function DashboardPage() {
       <AppShell>
         {activeCall && (
           <CallOverlay
-            localStream={localStream}
-            remoteStream={remoteStream}
-            callStatus={callStatus}
-            error={callError}
-            callType={activeCall.type}
+            call={webrtc}
             participantName={activeCall.participantName}
             participantPhotoURL={activeCall.participantPhotoURL}
             onEndCall={handleEndCall}
-            onFlipCamera={() => void switchCamera()}
           />
         )}
 

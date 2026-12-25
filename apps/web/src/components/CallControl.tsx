@@ -12,6 +12,8 @@ interface CallControlProps {
   onClick: () => void;
   tone?: keyof typeof TONES;
   disabled?: boolean;
+  /** For buttons that switch something on and off. On is white. */
+  pressed?: boolean;
 }
 
 /** A round call button with its name written underneath. */
@@ -21,15 +23,21 @@ export function CallControl({
   onClick,
   tone = 'neutral',
   disabled,
+  pressed,
 }: CallControlProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-pressed={pressed}
       className="flex min-w-[4.5rem] flex-col items-center gap-2 text-sm font-semibold text-white disabled:opacity-40"
     >
-      <span className={`flex h-16 w-16 items-center justify-center rounded-full ${TONES[tone]}`}>
+      <span
+        className={`flex h-16 w-16 items-center justify-center rounded-full ${
+          pressed ? 'bg-white text-navy hover:bg-white/90' : TONES[tone]
+        }`}
+      >
         <Icon className="h-7 w-7" aria-hidden />
       </span>
       {label}

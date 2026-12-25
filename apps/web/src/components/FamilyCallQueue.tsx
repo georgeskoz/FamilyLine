@@ -8,17 +8,10 @@ import {
   useCallQueue,
   useWebRTC,
 } from '@familyline/shared';
-import {
-  CheckCircle2,
-  CircleDashed,
-  Phone,
-  PhoneOff,
-  SkipForward,
-  SwitchCamera,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, CircleDashed, Phone, PhoneOff, SkipForward, XCircle } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import { CallControl } from '@/components/CallControl';
+import { CallOverlay } from '@/components/CallOverlay';
 import { useCallOver } from '@/lib/useCallOver';
 
 const STATUS_LABELS: Record<CallQueueMemberStatus, string> = {
@@ -79,7 +72,6 @@ export function FamilyCallQueue({
   const handledTimeoutCallId = useRef<string | null>(null);
   const ignoreEndedCallId = useRef<string | null>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
-  const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -142,12 +134,6 @@ export function FamilyCallQueue({
       localVideoRef.current.srcObject = webrtc.localStream;
     }
   }, [webrtc.localStream]);
-
-  useEffect(() => {
-    if (remoteVideoRef.current && webrtc.remoteStream) {
-      remoteVideoRef.current.srcObject = webrtc.remoteStream;
-    }
-  }, [webrtc.remoteStream]);
 
   const current = queue.currentMember;
   const currentStatus = current ? queue.statuses[current.uid] : null;
@@ -263,6 +249,17 @@ export function FamilyCallQueue({
     );
   }
 
+  if (current && currentStatus === 'answered') {
+    return (
+      <CallOverlay
+        call={webrtc}
+        participantName={current.displayName}
+        participantPhotoURL={current.photoURL}
+        onEndCall={() => void handleEndQueue()}
+      />
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-navy-dark text-white">
       <header className="border-b border-white/10 px-4 py-4 text-center">
@@ -274,31 +271,17 @@ export function FamilyCallQueue({
 
       <div className="flex flex-1 flex-col overflow-y-auto px-4 py-6">
         <div className="mx-auto flex w-full max-w-md flex-col items-center text-center">
-          {callType === 'video' && webrtc.remoteStream && currentStatus === 'answered' ? (
-            <video
-              ref={remoteVideoRef}
-              autoPlay
-              playsInline
-              className="mb-4 h-48 w-full rounded-2xl object-cover"
-            />
-          ) : (
-            <Avatar
-              name={current?.displayName ?? '?'}
-              photoURL={current?.photoURL}
-              size="xl"
-              className="mb-4 bg-accent/20 text-white"
-            />
-          )}
+          <Avatar
+            name={current?.displayName ?? '?'}
+            photoURL={current?.photoURL}
+            size="xl"
+            className="mb-4 bg-accent/20 text-white"
+          />
 
           <h2 className="text-2xl font-bold">{current?.displayName ?? 'Getting ready…'}</h2>
 
           <p className="mt-4 text-base font-medium text-accent">
-            {webrtc.error ??
-              (currentStatus === 'answered'
-                ? 'Connected'
-                : currentStatus
-                  ? STATUS_LABELS[currentStatus]
-                  : 'Getting ready…')}
+            {webrtc.error ?? (currentStatus ? STATUS_LABELS[currentStatus] : 'Getting ready…')}
           </p>
 
           {callType === 'video' && webrtc.localStream && (
@@ -309,17 +292,6 @@ export function FamilyCallQueue({
               muted
               className="mt-4 h-24 w-[4.5rem] rounded-xl object-cover"
             />
-          )}
-
-          {callType === 'video' && (
-            <button
-              type="button"
-              onClick={() => void webrtc.switchCamera()}
-              className="mt-4 flex min-h-touch items-center gap-2 rounded-full bg-white/15 px-5 py-3 font-semibold"
-            >
-              <SwitchCamera className="h-5 w-5" />
-              Flip
-            </button>
           )}
         </div>
 
@@ -350,7 +322,7 @@ export function FamilyCallQueue({
       </div>
 
       <div className="flex items-start justify-center gap-12 border-t border-white/10 px-4 py-4">
-        {currentStatus !== 'answered' && !webrtc.error && (
+        {!webrtc.error && (
           <CallControl
             label="Next person"
             icon={SkipForward}
@@ -359,7 +331,7 @@ export function FamilyCallQueue({
           />
         )}
         <CallControl
-          label={currentStatus === 'answered' ? 'Hang up' : 'Stop calling'}
+          label="Stop calling"
           icon={PhoneOff}
           onClick={() => void handleEndQueue()}
           tone="danger"

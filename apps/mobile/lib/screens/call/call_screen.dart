@@ -6,17 +6,19 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
-import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
+import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
+import '../../services/call_video.dart';
 import '../../services/firestore_service.dart';
 import '../../services/media_diagnostics.dart';
 import '../../services/ringback_player.dart';
 import '../../services/webrtc_service.dart';
-import 'widgets/call_button.dart';
+import '../chat/widgets/chat_avatar.dart';
+import 'widgets/call_controls_panel.dart';
 
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({
@@ -36,7 +38,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   final _localRenderer = RTCVideoRenderer();
   final _remoteRenderer = RTCVideoRenderer();
   late final RingbackPlayer _ringback = ref.read(ringbackPlayerProvider);
-  bool _cameraOn = true;
+  late final WebRtcService _webrtc = ref.read(webRtcServiceProvider);
+  late final FirestoreService _firestore = ref.read(firestoreServiceProvider);
+  bool _peerCameraWasOn = false;
   bool _frontCamera = true;
   bool _speaker = true;
   Timer? _durationTimer;
@@ -44,7 +48,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   Timer? _connectTimer;
   Timer? _setupTimer;
   int _elapsed = 0;
-  Offset _localOffset = const Offset(16, 80);
+  Offset _selfViewInset = const Offset(16, 140);
   StreamSubscription<MediaStream?>? _remoteSub;
   StreamSubscription<WebRtcCallStatus>? _statusSub;
   StreamSubscription<String>? _stageSub;
@@ -71,6 +75,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   void initState() {
     super.initState();
+    _webrtc.video.addListener(_onVideoChanged);
     _watchSession();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_bootstrapCall());
@@ -100,6 +105,57 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         _setFailure(describeCallError(e));
       },
     );
+  }
+
+  void _onVideoChanged() {
+    if (!mounted) return;
+    final peerCameraOn = _webrtc.video.value.peerCameraOn;
+    if (peerCameraOn && !_peerCameraWasOn && _started) {
+      _remoteReattachCount = 0;
+      unawaited(_attachRemoteVideo('their camera came on'));
+    }
+    _peerCameraWasOn = peerCameraOn;
+    setState(() {});
+  }
+
+  /// Switches between voice and video. Only this phone's camera changes; the
+  /// other person decides about theirs.
+  Future<void> _toggleVideo(String peerName) async {
+    final video = _webrtc.video.value;
+    if (!video.canSwitch) {
+      _say('$peerName needs the newest version of FamilyLine to use video '
+          'during a voice call.');
+      return;
+    }
+    final turnOn = !video.cameraOn;
+    if (turnOn) {
+      final granted = await requestCallMediaPermissions(video: true);
+      if (!mounted) return;
+      if (!granted) {
+        await showCallPermissionDeniedDialog(context, cameraOnly: true);
+        return;
+      }
+    }
+    try {
+      await _webrtc.setCameraOn(turnOn);
+    } catch (e) {
+      _log('camera ${turnOn ? 'on' : 'off'} failed: $e');
+      _say('Your camera didn’t start. You can keep talking, and try again.');
+      return;
+    }
+    if (!mounted || !turnOn) return;
+    setState(() => _frontCamera = true);
+    if (!_speaker) {
+      setState(() => _speaker = true);
+      await _webrtc.useVideoSpeaker();
+    }
+  }
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _syncRingback() {
@@ -173,6 +229,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   }
 
   void _setFailure(String message) {
+    if (_leaving) return;
     _log('FAILURE: $message');
     _ringTimer?.cancel();
     _connectTimer?.cancel();
@@ -190,7 +247,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   Future<void> _markSession(String status) async {
     try {
-      await ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
+      await _firestore.updateCallSession(widget.callId, {
         'status': status,
         'endedAt': DateTime.now().millisecondsSinceEpoch,
       });
@@ -289,9 +346,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     _videoWatchdog = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _rtc != WebRtcCallStatus.active) return;
       final webrtc = ref.read(webRtcServiceProvider);
-      final secs = webrtc.secondsSinceMediaConnected;
+      final secs = webrtc.secondsSinceVideoChanged;
       final hasRemoteVideo = webrtc.remoteVideoTrack != null;
-      if (_session?.type == CallType.video &&
+      final isVideo = webrtc.video.value.isVideo;
+      if (webrtc.video.value.peerCameraOn &&
           hasRemoteVideo &&
           !_remoteFrameRendered &&
           secs >= 3 &&
@@ -300,7 +358,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         _remoteReattachCount++;
         unawaited(_attachRemoteVideo('watchdog #$_remoteReattachCount'));
       }
-      if (_showDiagnostics || _session?.type == CallType.video) {
+      if (_showDiagnostics || isVideo) {
         setState(() {});
       }
     });
@@ -392,35 +450,29 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     }
     _setupTimer?.cancel();
 
-    if (webrtc.localStream != null) {
-      _localRenderer.srcObject = webrtc.localStream;
-    }
     if (mounted) setState(() {});
     _syncTimers();
   }
 
+  /// Closes the screen at once. Hanging up continues behind it: saving the end
+  /// of the call or turning the camera off can stall, and must never leave
+  /// someone stuck on a call they ended.
   Future<void> _safeEndAndLeave() async {
     if (_leaving) return;
     _leaving = true;
     _syncRingback();
     final session = _session;
-    final alreadyTerminal = session != null &&
-        session.status != CallSessionStatus.ringing &&
-        session.status != CallSessionStatus.active;
-    if (!alreadyTerminal) {
-      await _markSession('ended');
+    if (session == null || !session.status.isOver) {
+      unawaited(_markSession('ended'));
     }
-    try {
-      await ref.read(webRtcServiceProvider).endCall(widget.callId);
-    } catch (e) {
-      _log('endCall: $e');
-    }
+    unawaited(_webrtc.endCall(widget.callId));
     ref.read(activeCallProvider.notifier).state = null;
     _leave();
   }
 
   @override
   void dispose() {
+    _webrtc.video.removeListener(_onVideoChanged);
     _durationTimer?.cancel();
     _ringTimer?.cancel();
     _connectTimer?.cancel();
@@ -475,8 +527,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final webrtc = ref.watch(webRtcServiceProvider);
 
     try {
-      final local = webrtc.localStream;
-      if (local != null && !identical(_localRenderer.srcObject, local)) {
+      final local = webrtc.cameraStream;
+      if (_localRenderer.textureId != null &&
+          !identical(_localRenderer.srcObject, local)) {
         _localRenderer.srcObject = local;
       }
     } catch (e) {
@@ -484,7 +537,14 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     }
 
     final call = _session;
-    final isVideo = call?.type == CallType.video;
+    final video = webrtc.video.value;
+    final peerUid = widget.isCaller ? call?.receiverUid : call?.callerUid;
+    final photoUrl = ref
+        .watch(groupMembersProvider)
+        .valueOrNull
+        ?.where((member) => member.uid == peerUid)
+        .firstOrNull
+        ?.photoURL;
     final displayName = widget.isCaller
         ? (call?.receiverName ?? 'Family member')
         : (call?.callerName ?? 'Family member');
@@ -502,10 +562,12 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final verdict = diagnoseMediaFlow(
       flow: webrtc.mediaFlow,
       iceConnected: webrtc.iceConnected,
-      expectVideo: isVideo,
+      expectVideo: video.isVideo,
+      expectOutgoing: video.cameraOn,
+      expectIncoming: video.peerCameraOn,
       remoteVideoTrackSeen: webrtc.remoteVideoTrack != null,
       remoteFrameRendered: remoteFrame,
-      secondsSinceConnected: webrtc.secondsSinceMediaConnected,
+      secondsSinceConnected: webrtc.secondsSinceVideoChanged,
     );
     final connected = ui.phase == CallPhase.connected;
 
@@ -519,7 +581,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         body: Stack(
           children: [
             // Until the other person's video arrives, show your own camera.
-            if (isVideo && !connected && !ui.isTerminal && webrtc.localStream != null)
+            if (video.cameraOn &&
+                !connected &&
+                !ui.isTerminal &&
+                webrtc.cameraStream != null)
               Positioned.fill(
                 key: const Key('call-self-view'),
                 child: Opacity(
@@ -531,109 +596,29 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   ),
                 ),
               ),
-            if (isVideo && connected) ...[
-              if (!remoteFrame)
-                Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircleAvatar(
-                        radius: 48,
-                        backgroundColor: AppColors.primary,
-                        child: Text(
-                          initialsFromName(displayName),
-                          style:
-                              const TextStyle(fontSize: 32, color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Waiting for $displayName’s video…',
-                        key: const Key('call-waiting-video'),
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+            if (connected && video.peerCameraOn)
               Positioned.fill(
+                key: const Key('call-remote-video'),
                 child: RTCVideoView(
                   _remoteRenderer,
                   objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
                 ),
               ),
-            ] else
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CircleAvatar(
-                        radius: 48,
-                        backgroundColor: AppColors.primary,
-                        child: Text(
-                          initialsFromName(displayName),
-                          style:
-                              const TextStyle(fontSize: 32, color: Colors.white),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        displayName,
-                        style: const TextStyle(color: Colors.white, fontSize: 22),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        ui.title,
-                        key: const Key('call-status-title'),
-                        style: TextStyle(
-                          color: ui.phase == CallPhase.failed
-                              ? Colors.redAccent
-                              : Colors.white70,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (ui.detail != null) ...[
-                        const SizedBox(height: 8),
-                        Text(
-                          ui.detail!,
-                          key: const Key('call-status-detail'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            color: Colors.white60,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
-                      if (ui.showSpinner) ...[
-                        const SizedBox(height: 20),
-                        const CircularProgressIndicator(color: Colors.white70),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            if (isVideo && connected && webrtc.localStream != null)
-              Positioned(
-                left: _localOffset.dx,
-                top: _localOffset.dy,
-                child: GestureDetector(
-                  onPanUpdate: (d) => setState(() => _localOffset += d.delta),
-                  child: Container(
-                    width: 100,
-                    height: 140,
+            // Keeps white words readable over a bright picture.
+            if (video.isVideo && !ui.isTerminal)
+              const Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 180,
+                child: IgnorePointer(
+                  child: DecoratedBox(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: Colors.white54),
-                    ),
-                    clipBehavior: Clip.hardEdge,
-                    child: RTCVideoView(
-                      _localRenderer,
-                      mirror: _frontCamera,
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.black87, Colors.transparent],
+                      ),
                     ),
                   ),
                 ),
@@ -642,34 +627,17 @@ class _CallScreenState extends ConsumerState<CallScreen> {
               child: Column(
                 children: [
                   const SizedBox(height: 8),
-                  // Press and hold shows technical details, for troubleshooting.
-                  GestureDetector(
-                    key: const Key('call-diagnostics-toggle'),
-                    behavior: HitTestBehavior.opaque,
-                    onLongPress: () =>
-                        setState(() => _showDiagnostics = !_showDiagnostics),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                      child: Text(
-                        connected
-                            ? '$displayName · ${formatDuration(_elapsed)}'
-                            : isVideo
-                                ? 'Video call'
-                                : 'Voice call',
-                        style: const TextStyle(color: Colors.white70, fontSize: 16),
-                      ),
-                    ),
-                  ),
-                  if (connected && isVideo && verdict.isProblem)
+                  _header(displayName, ui, connected),
+                  if (connected && verdict.isProblem)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                      padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
                       child: Text(
                         verdict.friendlyMessage,
                         key: const Key('call-video-problem'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                           color: Colors.amberAccent,
-                          fontSize: 13,
+                          fontSize: 14,
                         ),
                       ),
                     ),
@@ -684,74 +652,190 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         ),
                       ),
                     ),
-                  const Spacer(),
+                  Expanded(
+                    child: _middle(
+                      name: displayName,
+                      photoUrl: photoUrl,
+                      ui: ui,
+                      connected: connected,
+                      remoteFrame: remoteFrame,
+                      video: video,
+                    ),
+                  ),
+                  if (connected && video.peerCameraOn && !video.cameraOn)
+                    _notice(
+                      '$displayName’s camera is on. Tap Video to turn on yours.',
+                    ),
                   Padding(
-                    padding: const EdgeInsets.all(24),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                     child: ui.isTerminal
                         ? FilledButton(
                             key: const Key('call-close'),
                             onPressed: _endCall,
                             child: const Text('Close'),
                           )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                            children: [
-                              ValueListenableBuilder(
-                                valueListenable: webrtc.muted,
-                                builder: (_, muted, __) => CallButton(
-                                  icon: muted ? Icons.mic_off : Icons.mic,
-                                  label: 'Mute',
-                                  isOn: muted,
-                                  onTap: () => webrtc.toggleMute(!muted),
-                                ),
-                              ),
-                              if (isVideo)
-                                CallButton(
-                                  icon: Icons.cameraswitch,
-                                  label: 'Flip',
-                                  onTap: () async {
-                                    if (await webrtc.switchCamera() && mounted) {
-                                      setState(() => _frontCamera = !_frontCamera);
-                                    }
-                                  },
-                                ),
-                              if (isVideo)
-                                CallButton(
-                                  icon: _cameraOn
-                                      ? Icons.videocam
-                                      : Icons.videocam_off,
-                                  label: 'Camera',
-                                  isOn: _cameraOn,
-                                  onTap: () async {
-                                    setState(() => _cameraOn = !_cameraOn);
-                                    await webrtc.toggleCamera(_cameraOn);
-                                  },
-                                ),
-                              CallButton(
-                                icon: _speaker
-                                    ? Icons.volume_up
-                                    : Icons.volume_off,
-                                label: 'Speaker',
-                                isOn: _speaker,
-                                onTap: () async {
-                                  setState(() => _speaker = !_speaker);
-                                  await webrtc.setSpeakerphone(_speaker);
-                                },
-                              ),
-                              CallButton(
-                                icon: Icons.call_end,
-                                label: 'End',
-                                color: AppColors.danger,
-                                onTap: _endCall,
-                              ),
-                            ],
+                        : ValueListenableBuilder(
+                            valueListenable: webrtc.muted,
+                            builder: (_, muted, __) => CallControlsPanel(
+                              speakerOn: _speaker,
+                              cameraOn: video.cameraOn,
+                              muted: muted,
+                              video: !connected && !video.startedAsVideo
+                                  ? VideoControl.notYet
+                                  : video.canSwitch
+                                      ? VideoControl.ready
+                                      : VideoControl.unsupported,
+                              onSpeaker: () async {
+                                setState(() => _speaker = !_speaker);
+                                await webrtc.setSpeakerphone(_speaker);
+                              },
+                              onVideo: () =>
+                                  unawaited(_toggleVideo(displayName)),
+                              onMute: () => webrtc.toggleMute(!muted),
+                              onFlip: () async {
+                                if (await webrtc.switchCamera() && mounted) {
+                                  setState(() => _frontCamera = !_frontCamera);
+                                }
+                              },
+                              onEnd: _endCall,
+                            ),
                           ),
                   ),
                 ],
               ),
             ),
+            if (video.cameraOn && connected && webrtc.cameraStream != null)
+              Positioned(
+                right: _selfViewInset.dx,
+                top: _selfViewInset.dy,
+                child: GestureDetector(
+                  onPanUpdate: (d) => setState(
+                    () => _selfViewInset += Offset(-d.delta.dx, d.delta.dy),
+                  ),
+                  child: Container(
+                    key: const Key('call-small-self-view'),
+                    width: 100,
+                    height: 140,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white54),
+                    ),
+                    clipBehavior: Clip.hardEdge,
+                    child: RTCVideoView(
+                      _localRenderer,
+                      mirror: _frontCamera,
+                      objectFit:
+                          RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Who this is and how the call is going. Press and hold shows technical
+  /// details, for troubleshooting.
+  Widget _header(String name, CallUiState ui, bool connected) {
+    return GestureDetector(
+      key: const Key('call-diagnostics-toggle'),
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () => setState(() => _showDiagnostics = !_showDiagnostics),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        child: Column(
+          children: [
+            Text(
+              name,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              connected ? formatDuration(_elapsed) : ui.title,
+              key: const Key('call-status-title'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: ui.phase == CallPhase.failed
+                    ? Colors.redAccent
+                    : Colors.white70,
+                fontSize: 18,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _middle({
+    required String name,
+    required String? photoUrl,
+    required CallUiState ui,
+    required bool connected,
+    required bool remoteFrame,
+    required CallVideoState video,
+  }) {
+    if (connected && video.peerCameraOn && remoteFrame) {
+      return const SizedBox.shrink();
+    }
+    // Your own picture fills the screen while a video call rings.
+    final showAvatar = connected || ui.isTerminal || !video.cameraOn;
+    final note = !connected
+        ? ui.detail
+        : video.peerCameraOn
+            ? 'Waiting for $name’s video…'
+            : video.cameraOn
+                ? '$name’s camera is off'
+                : null;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showAvatar)
+              ChatAvatar(name: name, photoUrl: photoUrl, radius: 84),
+            if (note != null) ...[
+              const SizedBox(height: 20),
+              Text(
+                note,
+                key: const Key('call-status-detail'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 16),
+              ),
+            ],
+            if (!connected && ui.showSpinner) ...[
+              const SizedBox(height: 20),
+              const CircularProgressIndicator(color: Colors.white70),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _notice(String text) {
+    return Container(
+      key: const Key('call-video-notice'),
+      margin: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white, fontSize: 15),
       ),
     );
   }

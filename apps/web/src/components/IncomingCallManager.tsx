@@ -202,15 +202,10 @@ function ActiveIncomingCall({
 
   return (
     <CallOverlay
-      localStream={webrtc.localStream}
-      remoteStream={webrtc.remoteStream}
-      callStatus={webrtc.callStatus}
-      error={webrtc.error}
-      callType={session.type}
+      call={webrtc}
       participantName={session.callerName}
       isCallee
       onEndCall={handleEnd}
-      onFlipCamera={() => void webrtc.switchCamera()}
       familyCallBanner={
         session.queueSessionId || session.sequentialFamilyCall
           ? `${session.callerName} is calling the whole family`
