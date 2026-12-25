@@ -108,6 +108,12 @@ void main() {
     expect(isSamePhone('911', '+1 514 555 0911'), isFalse);
   });
 
+  test('an invite says where to get the app and which code to type', () {
+    final message = inviteMessage('Haddad Family', 'ABC234');
+    expect(message, contains('https://testflight.apple.com/join/SaKfyFZH'));
+    expect(message, contains('ABC234'));
+  });
+
   test('the text is addressed and filled in for each kind of phone', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     expect(
