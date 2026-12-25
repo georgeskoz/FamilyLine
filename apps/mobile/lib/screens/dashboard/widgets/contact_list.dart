@@ -1,22 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../../core/constants.dart';
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
 import '../../../models/call_session_model.dart';
-import '../../../models/family_member_model.dart';
-import '../../../providers/call_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../providers/members_provider.dart';
 import '../../../services/auth_service.dart';
-import '../../../services/call_permissions.dart';
 import 'connect_requests_inbox.dart';
 import 'doorbell_button.dart';
 import 'family_call_button.dart';
 import 'group_action_sheets.dart';
 import 'group_switcher.dart';
+import 'member_actions.dart';
 import 'member_card.dart';
 
 class ContactList extends ConsumerWidget {
@@ -120,9 +117,9 @@ class ContactList extends ConsumerWidget {
                 for (final member in entry.value)
                   MemberCard(
                     member: member,
-                    onMessage: () => _openChat(ref, member, context),
-                    onVoiceCall: () => _call(ref, member, CallType.voice, context),
-                    onVideoCall: () => _call(ref, member, CallType.video, context),
+                    onMessage: () => openChatWith(context, member),
+                    onVoiceCall: () => callMember(context, member, CallType.voice),
+                    onVideoCall: () => callMember(context, member, CallType.video),
                   ),
               ],
               const SizedBox(height: 12),
@@ -144,63 +141,6 @@ class ContactList extends ConsumerWidget {
         );
       },
     );
-  }
-
-  Future<void> _call(
-    WidgetRef ref,
-    FamilyMemberModel member,
-    CallType type,
-    BuildContext context,
-  ) async {
-    // ignore: avoid_print
-    print('[ContactList] call tapped type=${type.name} peer=${member.uid}');
-    try {
-      final granted = await requestCallMediaPermissions(
-        video: type == CallType.video,
-      );
-      // ignore: avoid_print
-      print('[ContactList] media permissions granted=$granted');
-
-      if (!granted) {
-        if (context.mounted) await showCallPermissionDeniedDialog(context);
-        return;
-      }
-
-      await ref.read(callQueueProvider.notifier).startDirectCall(
-            member: member,
-            type: type,
-          );
-      final active = ref.read(activeCallProvider);
-      if (active != null && context.mounted) {
-        // Show Calling screen immediately; WebRTC starts there.
-        context.push('/call/${active.id}?role=caller');
-      }
-    } catch (e, stack) {
-      // ignore: avoid_print
-      print('Call error: $e');
-      // ignore: avoid_print
-      print('Stack: $stack');
-      if (context.mounted) {
-        showCallErrorDialog(context, e);
-      }
-    }
-  }
-
-  void _openChat(
-    WidgetRef ref,
-    FamilyMemberModel member,
-    BuildContext context,
-  ) {
-    final groupId = ref.read(selectedGroupProvider)?.id;
-    final uri = Uri(
-      path: '/conversation/${member.uid}',
-      queryParameters: {
-        'name': member.displayName,
-        if ((member.photoURL ?? '').isNotEmpty) 'photo': member.photoURL!,
-        if (groupId != null) 'groupId': groupId,
-      },
-    );
-    context.push(uri.toString());
   }
 }
 
