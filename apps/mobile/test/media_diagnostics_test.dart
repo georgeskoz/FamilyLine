@@ -122,6 +122,20 @@ void main() {
       );
     }
 
+    test('a camera that is off on purpose is not a problem', () {
+      final v = diagnoseMediaFlow(
+        flow: MediaFlowSnapshot.empty,
+        iceConnected: true,
+        expectVideo: true,
+        expectOutgoing: false,
+        expectIncoming: false,
+        remoteVideoTrackSeen: true,
+        remoteFrameRendered: false,
+        secondsSinceConnected: 10,
+      );
+      expect(v.isProblem, isFalse);
+    });
+
     test('ICE not connected is a network path problem, not a video bug', () {
       final v = verdict(MediaFlowSnapshot.empty, ice: false);
       expect(v.problem, MediaProblem.noNetworkPath);

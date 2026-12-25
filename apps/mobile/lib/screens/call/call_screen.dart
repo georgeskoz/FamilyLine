@@ -577,7 +577,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         if (!didPop) unawaited(_safeEndAndLeave());
       },
       child: Scaffold(
-        backgroundColor: Colors.black,
+        backgroundColor: const Color(0xFF101A28),
         body: Stack(
           children: [
             // Until the other person's video arrives, show your own camera.
@@ -803,7 +803,12 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (showAvatar)
-              ChatAvatar(name: name, photoUrl: photoUrl, radius: 84),
+              ChatAvatar(
+                name: name,
+                photoUrl: photoUrl,
+                radius: 84,
+                onDark: true,
+              ),
             if (note != null) ...[
               const SizedBox(height: 20),
               Text(
