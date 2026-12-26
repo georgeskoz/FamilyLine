@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/date_of_birth_field.dart';
 import '../../widgets/error_notice.dart';
+import '../../widgets/legal_links.dart';
 import '../../widgets/password_field.dart';
 
 class SignupScreen extends ConsumerStatefulWidget {
@@ -125,6 +126,8 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                       )
                     : const Text('Create account'),
               ),
+              const SizedBox(height: 12),
+              const TermsNotice(action: 'creating an account'),
               TextButton(
                 onPressed: () => context.pop(),
                 child: const Text('Already have an account? Sign in'),

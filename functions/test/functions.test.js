@@ -179,6 +179,12 @@ describe('ringing the receiver', () => {
     assert.equal(await ring(), 'notifications-off');
     assert.equal(sent.length, 0);
   });
+  test('does not ring for someone the receiver blocked', async () => {
+    docs['users/bob'] = { blockedPeople: { [call.callerUid]: 'Ann' } };
+    assert.equal(await ring(), 'blocked');
+    assert.deepEqual(sent, []);
+  });
+
   test('forgets phones that no longer have the app', async () => {
     result = { ok: false, status: 410, tokenIsDead: true };
     assert.equal(await ring(), 'failed');

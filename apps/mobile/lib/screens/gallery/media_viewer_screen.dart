@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../models/album_model.dart';
+import '../../models/report_model.dart';
 import '../../providers/gallery_provider.dart';
 import '../../widgets/media_player_view.dart';
+import '../../widgets/safety_actions.dart';
 
 class MediaViewerScreen extends ConsumerWidget {
   const MediaViewerScreen({
@@ -37,6 +39,23 @@ class MediaViewerScreen extends ConsumerWidget {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/gallery/$albumId'),
         ),
+        actions: [
+          if (item != null)
+            SafetyMenu(
+              color: Colors.white,
+              onDone: () => context.go('/gallery/$albumId'),
+              target: ReportTarget(
+                type: ReportType.media,
+                id: item.id,
+                personUid: item.uploaderUid,
+                personName: item.uploaderName,
+                groupId: item.groupId,
+                text: item.caption,
+                mediaUrl: item.url,
+                mediaType: item.isVideo ? 'video' : 'photo',
+              ),
+            ),
+        ],
       ),
       body: item == null
           ? Center(

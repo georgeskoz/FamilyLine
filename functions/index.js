@@ -1,12 +1,17 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions';
 import { defineSecret, defineString } from 'firebase-functions/params';
+import * as functionsV1 from 'firebase-functions/v1';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { reusableProviderToken, sendVoipPush } from './apns.js';
+import { eraseAccount } from './eraseAccount.js';
 import { ringReceiver } from './incomingCall.js';
 
 initializeApp();
+
+const STORAGE_BUCKET = 'familyline-51af8.firebasestorage.app';
 
 const apnsKey = defineSecret('APNS_AUTH_KEY');
 const apnsKeyId = defineString('APNS_KEY_ID', {
@@ -43,3 +48,19 @@ export const ringIncomingCall = onDocumentCreated(
     logger.info(`call ${callId}: ${outcome}`);
   }
 );
+
+/**
+ * Erases what a person leaves behind when their sign-in is deleted, in the app
+ * or in the Firebase console. Only first-generation functions can hear that.
+ */
+export const eraseDeletedAccount = functionsV1
+  .runWith({ failurePolicy: true, timeoutSeconds: 540, memory: '512MB', maxInstances: 5 })
+  .auth.user()
+  .onDelete(async ({ uid }) => {
+    await eraseAccount({
+      db: getFirestore(),
+      bucket: getStorage().bucket(STORAGE_BUCKET),
+      uid,
+    });
+    logger.info(`erased account ${uid}`);
+  });

@@ -427,6 +427,7 @@ class ChatMessageBubble extends StatefulWidget {
     required this.onReply,
     required this.onReact,
     required this.onJumpToReply,
+    this.onReport,
   });
 
   final ChatMessageModel message;
@@ -436,6 +437,7 @@ class ChatMessageBubble extends StatefulWidget {
   final VoidCallback onReply;
   final void Function(String emoji) onReact;
   final void Function(String messageId) onJumpToReply;
+  final VoidCallback? onReport;
 
   @override
   State<ChatMessageBubble> createState() => _ChatMessageBubbleState();
@@ -485,6 +487,18 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                   widget.onReply();
                 },
               ),
+              if (widget.onReport case final onReport?)
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined, color: AppColors.dangerText),
+                  title: const Text(
+                    'Report',
+                    style: TextStyle(color: AppColors.dangerText),
+                  ),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    onReport();
+                  },
+                ),
             ],
           ),
         ),

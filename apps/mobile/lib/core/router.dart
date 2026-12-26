@@ -19,6 +19,8 @@ import '../screens/gallery/media_viewer_screen.dart';
 import '../screens/moments/announcement_detail_screen.dart';
 import '../screens/moments/create_announcement_screen.dart';
 import '../screens/moments/moments_screen.dart';
+import '../screens/settings/blocked_people_screen.dart';
+import '../screens/settings/delete_account_screen.dart';
 import '../screens/settings/family_people_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../services/auth_service.dart';
@@ -328,6 +330,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               inviteCode: state.uri.queryParameters['invite'],
             ),
             routes: [
+              GoRoute(
+                path: 'blocked',
+                builder: (_, __) => const BlockedPeopleScreen(),
+              ),
+              GoRoute(
+                path: 'delete-account',
+                builder: (_, __) => const DeleteAccountScreen(),
+              ),
               GoRoute(
                 path: 'family/:groupId',
                 builder: (_, state) => FamilyPeopleScreen(

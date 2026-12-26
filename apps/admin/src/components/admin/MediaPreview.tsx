@@ -8,7 +8,9 @@ interface MediaPreviewProps {
 }
 
 /** Shows a photo, or plays a video or voice message, so it can be judged. */
-export function MediaPreview({ type, url, description }: MediaPreviewProps) {
+export function MediaPreview({ type, url: address, description }: MediaPreviewProps) {
+  // Members wrote the address, so it must not be able to run as a script.
+  const url = address.startsWith('https://') ? address : '';
   return (
     <div className="flex aspect-video items-center justify-center bg-gray-100">
       {!url ? (

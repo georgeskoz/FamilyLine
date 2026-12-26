@@ -14,6 +14,7 @@ import {
   LogOut,
   ShieldAlert,
   Baby,
+  Flag,
   Menu,
   X,
 } from 'lucide-react';
@@ -24,7 +25,7 @@ import { cn } from '@/lib/utils';
 import { useWaiting } from '@/hooks/useAdminData';
 import { useState } from 'react';
 
-type WaitingKey = 'children' | 'connections' | 'flagged';
+type WaitingKey = 'children' | 'connections' | 'reports' | 'flagged';
 
 const navItems: {
   href: string;
@@ -37,6 +38,7 @@ const navItems: {
   { href: '/users', label: 'People', icon: Users },
   { href: '/minors', label: 'Children waiting', icon: Baby, waitingKey: 'children' },
   { href: '/connections', label: 'Linked families', icon: Link2, waitingKey: 'connections' },
+  { href: '/reports', label: 'Reports', icon: Flag, waitingKey: 'reports' },
   { href: '/moderation', label: 'Flagged content', icon: ShieldAlert, waitingKey: 'flagged' },
   { href: '/moments', label: 'Photos and posts', icon: Heart },
   { href: '/analytics', label: 'Activity', icon: BarChart3 },

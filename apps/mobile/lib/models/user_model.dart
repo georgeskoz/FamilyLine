@@ -16,6 +16,8 @@ class UserModel {
     this.status,
     this.suspended,
     this.notificationsEnabled,
+    this.blockedPeople = const {},
+    this.hiddenContent = const {},
   });
 
   final String uid;
@@ -31,6 +33,12 @@ class UserModel {
   final bool? suspended;
   final bool? notificationsEnabled;
 
+  /// The people this person blocked: their uid and the name they had then.
+  final Map<String, String> blockedPeople;
+
+  /// Things this person reported, which they should not have to see again.
+  final Set<String> hiddenContent;
+
   bool get isPaused => suspended == true || status == UserStatus.suspended;
 
   factory UserModel.fromFirestore(Map<String, dynamic> data, String id) {
@@ -44,6 +52,13 @@ class UserModel {
       createdAt: (data['createdAt'] as num?)?.toInt() ?? 0,
       dateOfBirth: data['dateOfBirth'] as String?,
       isMinor: data['isMinor'] as bool?,
+      blockedPeople: {
+        for (final entry in (data['blockedPeople'] as Map? ?? const {}).entries)
+          entry.key.toString(): entry.value.toString(),
+      },
+      hiddenContent: {
+        for (final id in data['hiddenContent'] as List? ?? const []) id.toString(),
+      },
       status: _parseUserStatus(data['status'] as String?),
       suspended: data['suspended'] as bool?,
       notificationsEnabled: data['notificationsEnabled'] as bool?,
@@ -85,6 +100,8 @@ class UserModel {
       status: status,
       suspended: suspended,
       notificationsEnabled: notificationsEnabled,
+      blockedPeople: blockedPeople,
+      hiddenContent: hiddenContent,
     );
   }
 

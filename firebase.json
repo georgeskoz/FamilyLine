@@ -9,6 +9,10 @@
   "storage": {
     "rules": "storage.rules"
   },
+  "hosting": {
+    "public": "site",
+    "cleanUrls": true
+  },
   "functions": {
     "source": "functions",
     "ignore": ["node_modules", "test", ".git", "*.log"]

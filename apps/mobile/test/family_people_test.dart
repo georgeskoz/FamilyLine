@@ -93,10 +93,15 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
 }
 
 void main() {
-  testWidgets('only the admin gets choices, and never for themselves', (tester) async {
+  testWidgets('only the admin manages people, and anyone can report or block', (tester) async {
     await _open(tester, as: 'bob');
     expect(find.text('Family admin'), findsOneWidget);
-    expect(find.byType(PopupMenuButton<void>), findsNothing);
+    expect(find.byTooltip('Choices for Bob'), findsNothing);
+    await _tap(tester, find.byTooltip('Choices for Ann'));
+    expect(find.text('Report'), findsOneWidget);
+    expect(find.text('Block'), findsOneWidget);
+    expect(find.text('Remove from family'), findsNothing);
+    expect(find.text('Make family admin'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     await _open(tester, as: 'ann');

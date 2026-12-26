@@ -9,8 +9,10 @@ import '../../core/theme.dart';
 import '../../models/announcement_model.dart';
 import '../../providers/announcement_provider.dart';
 import '../../providers/groups_provider.dart';
+import '../../models/report_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../widgets/safety_actions.dart';
 import 'widgets/announcement_card.dart';
 import 'widgets/announcement_event_rsvp.dart';
 
@@ -26,7 +28,25 @@ class AnnouncementDetailScreen extends ConsumerWidget {
     final ranked = ref.watch(rankedAnnouncementsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Family news')),
+      appBar: AppBar(
+        title: const Text('Family news'),
+        actions: [
+          if (async.valueOrNull case final news?)
+            SafetyMenu(
+              onDone: () => context.canPop() ? context.pop() : context.go('/moments'),
+              target: ReportTarget(
+                type: ReportType.announcement,
+                id: news.id,
+                personUid: news.authorUid,
+                personName: news.authorName,
+                groupId: news.groupId,
+                text: [news.title, news.body].where((t) => t.trim().isNotEmpty).join('\n\n'),
+                mediaUrl: news.media.isEmpty ? '' : news.media.first.url,
+                mediaType: news.media.isEmpty ? '' : 'photo',
+              ),
+            ),
+        ],
+      ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, __) => const Center(
