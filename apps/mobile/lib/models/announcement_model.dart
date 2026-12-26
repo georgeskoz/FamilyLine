@@ -63,6 +63,7 @@ class AnnouncementModel {
     this.originAnnouncementId,
     this.sharedFromGroupId,
     this.sharedFromGroupName,
+    this.isPublic = false,
   });
 
   final String id;
@@ -81,6 +82,9 @@ class AnnouncementModel {
   final String? originAnnouncementId;
   final String? sharedFromGroupId;
   final String? sharedFromGroupName;
+
+  /// Seen by every family on FamilyLine, not only the author's.
+  final bool isPublic;
 
   String get originId => originAnnouncementId ?? id;
 
@@ -119,6 +123,7 @@ class AnnouncementModel {
       originAnnouncementId: data['originAnnouncementId'] as String?,
       sharedFromGroupId: data['sharedFromGroupId'] as String?,
       sharedFromGroupName: data['sharedFromGroupName'] as String?,
+      isPublic: data['visibility'] == 'everyone',
     );
   }
 
@@ -144,6 +149,7 @@ class AnnouncementModel {
         if (sharedFromGroupId != null) 'sharedFromGroupId': sharedFromGroupId,
         if (sharedFromGroupName != null)
           'sharedFromGroupName': sharedFromGroupName,
+        'visibility': isPublic ? 'everyone' : 'family',
       };
 }
 

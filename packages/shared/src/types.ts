@@ -18,6 +18,8 @@ export interface User {
   notificationsEnabled?: boolean;
   /** People who may not call or message this person: uid to the name they had. */
   blockedPeople?: Record<string, string>;
+  /** Ids of things this person reported and no longer sees. */
+  hiddenContent?: string[];
 }
 
 export interface FamilyGroup {
@@ -358,6 +360,8 @@ export interface Announcement {
   media: AnnouncementMedia[];
   createdAt: number;
   originAnnouncementId?: string;
+  /** Missing means the family only. */
+  visibility?: 'family' | 'everyone';
   sharedFromGroupId?: string;
   sharedFromGroupName?: string;
 }

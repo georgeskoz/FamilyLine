@@ -1238,6 +1238,15 @@ class FirestoreService {
     });
   }
 
+  /// The newest news that families chose to share with everyone.
+  Stream<List<AnnouncementModel>> watchPublicAnnouncements() => _announcements
+      .where('visibility', isEqualTo: 'everyone')
+      .orderBy('createdAt', descending: true)
+      .limit(50)
+      .snapshots()
+      .map((snap) =>
+          [for (final d in snap.docs) AnnouncementModel.fromFirestore(d.data(), d.id)]);
+
   Stream<AnnouncementModel?> watchAnnouncement(String announcementId) {
     return _announcements.doc(announcementId).snapshots().map((snap) {
       if (!snap.exists) return null;
@@ -1253,7 +1262,12 @@ class FirestoreService {
     if (title.isEmpty) {
       throw Exception('Please add a title.');
     }
-    refuseOffensiveText([title, announcement.body, announcement.customTitle ?? '']);
+    refuseOffensiveText([
+      title,
+      announcement.body,
+      announcement.customTitle ?? '',
+      ...?announcement.eventDetails?.toMap().values.whereType<String>(),
+    ]);
     final ref = announcement.id.isEmpty
         ? _announcements.doc()
         : _announcements.doc(announcement.id);

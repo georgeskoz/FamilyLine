@@ -19,6 +19,7 @@ import '../screens/gallery/media_viewer_screen.dart';
 import '../screens/moments/announcement_detail_screen.dart';
 import '../screens/moments/create_announcement_screen.dart';
 import '../screens/moments/moments_screen.dart';
+import '../screens/moments/public_news_screen.dart';
 import '../screens/settings/blocked_people_screen.dart';
 import '../screens/settings/delete_account_screen.dart';
 import '../screens/settings/family_people_screen.dart';
@@ -294,6 +295,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'new-announcement',
                 builder: (_, __) => const CreateAnnouncementScreen(),
+              ),
+              GoRoute(
+                path: 'public-news',
+                builder: (_, __) => const PublicNewsScreen(),
               ),
               GoRoute(
                 path: 'announcement/:announcementId',

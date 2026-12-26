@@ -519,6 +519,66 @@ describe('shared family content', () => {
       getDocs(query(collection(db('ann'), 'announcements'), where('groupId', 'in', ['A'])))
     );
   });
+  test('public news is for adults on FamilyLine, family news stays in the family', async () => {
+    const news = (extra) => ({
+      groupId: 'A',
+      authorUid: 'ann',
+      title: 'Hi',
+      createdAt: Date.now(),
+      ...extra,
+    });
+    const post = (uid, id, extra) =>
+      setDoc(at(uid, `announcements/${id}`), news({ authorUid: uid, ...extra }));
+    const publicList = (uid) =>
+      getDocs(
+        query(
+          collection(db(uid), 'announcements'),
+          where('visibility', '==', 'everyone'),
+          orderBy('createdAt', 'desc'),
+          limit(50)
+        )
+      );
+
+    await assertSucceeds(post('ann', 'pub', { visibility: 'everyone' }));
+    await assertSucceeds(post('ann', 'fam', { visibility: 'family' }));
+    await assertSucceeds(getDoc(at('eve', 'announcements/pub')));
+    await assertSucceeds(publicList('eve'));
+    await assertFails(getDoc(at('eve', 'announcements/fam')));
+    await assertFails(getDocs(collection(db('eve'), 'announcements')));
+    await assertFails(getDocs(collection(db('eve'), 'announcements/pub/rsvps')));
+    await assertFails(
+      setDoc(at('eve', 'announcements/pub/rsvps/eve'), { uid: 'eve', status: 'yes' })
+    );
+
+    for (const uid of ['kid', 'teen', 'bad']) {
+      await assertFails(publicList(uid));
+      await assertFails(getDoc(at(uid, 'announcements/pub')));
+    }
+
+    await assertFails(post('eve', 'x', { visibility: 'everyone' }));
+    await assertFails(post('ann', 'x', { visibility: 'anything' }));
+    await assertFails(post('ann', 'x', { visibility: 'everyone', originAnnouncementId: 'n' }));
+    await assertFails(
+      post('ann', 'x', { visibility: 'everyone', createdAt: Date.now() + 86400000 })
+    );
+    await assertFails(updateDoc(at('bob', 'announcements/fam'), { visibility: 'everyone' }));
+  });
+  test('a minor in a family can only post to the family', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'familyMembers/teen__A'), { uid: 'teen', groupId: 'A' })
+    );
+    const post = (id, visibility) =>
+      setDoc(at('teen', `announcements/${id}`), {
+        groupId: 'A',
+        authorUid: 'teen',
+        title: 'Hi',
+        createdAt: Date.now(),
+        visibility,
+      });
+    await assertFails(post('t1', 'everyone'));
+    await assertSucceeds(post('t2', 'family'));
+    await assertFails(updateDoc(at('teen', 'announcements/t2'), { visibility: 'everyone' }));
+  });
   test('posting is for members, as themselves', async () => {
     const post = (uid, senderUid) =>
       addDoc(collection(db(uid), 'moments'), { groupId: 'A', senderUid, createdAt: NOW });

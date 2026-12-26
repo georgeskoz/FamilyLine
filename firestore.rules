@@ -603,8 +603,28 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // News is for the family unless its author chose everyone. Only adults may
+    // post to everyone or read other families' public news.
+    function isAdult() {
+      return exists(userPath(request.auth.uid)) &&
+        !isMinorProfile(get(userPath(request.auth.uid)).data);
+    }
+
+    function hasAllowedAudience(data) {
+      return data.get('visibility', 'family') == 'family' || (
+        data.visibility == 'everyone' &&
+        isAdult() &&
+        // A copy of another family's news stays in the family it was copied to.
+        !('originAnnouncementId' in data) &&
+        // A date in the future would keep it at the top of the public list.
+        data.createdAt is number &&
+        data.createdAt <= request.time.toMillis() + 300000
+      );
+    }
+
     match /announcements/{announcementId} {
       allow read: if isSignedIn() && (
+        (resource.data.get('visibility', 'family') == 'everyone' && isAdult()) ||
         isSuperAdmin() || isGroupMember(resource.data.groupId, request.auth.uid)
       );
       allow create: if isSignedIn()
@@ -612,11 +632,13 @@ service cloud.firestore {
         && isGroupMember(request.resource.data.groupId, request.auth.uid)
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0
-        && request.resource.data.title.size() <= 120;
+        && request.resource.data.title.size() <= 120
+        && hasAllowedAudience(request.resource.data);
       allow update: if isSuperAdmin() || (
         isSignedIn() &&
         resource.data.authorUid == request.auth.uid &&
-        !changedKeys().hasAny(['groupId', 'authorUid'])
+        !changedKeys().hasAny(['groupId', 'authorUid']) &&
+        hasAllowedAudience(request.resource.data)
       );
       allow delete: if isSignedIn() && (
         resource.data.authorUid == request.auth.uid || isSuperAdmin()

@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/constants.dart';
 import '../models/announcement_model.dart';
 import '../providers/groups_provider.dart';
+import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import 'safety_provider.dart';
 
@@ -49,6 +51,44 @@ final rankedAnnouncementsProvider = Provider<List<RankedAnnouncement>>((ref) {
   });
   return ranked;
 });
+
+/// Whether this person may post to everyone and read other families' public
+/// news. People under 18 may not, which firestore.rules also enforces.
+final canUsePublicNewsProvider = Provider<bool>((ref) {
+  final profile = ref.watch(currentUserProfileProvider).valueOrNull;
+  return profile != null && !isUserMinor(profile);
+});
+
+final _publicFeedProvider = StreamProvider<List<AnnouncementModel>>((ref) {
+  if (!ref.watch(canUsePublicNewsProvider)) return Stream.value(const []);
+  return ref.watch(firestoreServiceProvider).watchPublicAnnouncements();
+});
+
+/// Public news from families that are neither this person's nor linked to it.
+final publicNewsProvider = Provider<List<AnnouncementModel>>((ref) {
+  final near = ref.watch(_nearbyGroupIdsProvider);
+  final blocked = ref.watch(blockedUidsProvider);
+  final hidden = ref.watch(hiddenContentProvider);
+  return [
+    for (final item in ref.watch(_publicFeedProvider).valueOrNull ?? const <AnnouncementModel>[])
+      if (!near.contains(item.groupId) &&
+          !blocked.contains(item.authorUid) &&
+          !hidden.contains(item.id))
+        item,
+  ];
+});
+
+final _nearbyGroupIdsProvider = Provider<Set<String>>((ref) => {
+      for (final group in ref.watch(userGroupsProvider).valueOrNull ?? const []) ...{
+        group.id,
+        ...?group.connectedGroupIds,
+      },
+    });
+
+/// News from a stranger's family: they can read it but not answer the invitation.
+final isFromOtherFamilyProvider = Provider.family<bool, String>(
+  (ref, groupId) => !ref.watch(_nearbyGroupIdsProvider).contains(groupId),
+);
 
 final announcementByIdProvider =
     StreamProvider.family<AnnouncementModel?, String>((ref, id) {

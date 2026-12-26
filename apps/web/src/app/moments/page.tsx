@@ -12,17 +12,21 @@ import {
   formatRelativeTime,
   MAX_MOMENT_DURATION_SECONDS,
   useFamilyGroups,
+  isUserMinor,
 } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
 import { friendlyError } from '@/lib/friendlyError';
 import { AnnouncementsSection } from '@/components/announcements/AnnouncementsSection';
+import { PublicNews } from '@/components/announcements/PublicNews';
 
 export default function MomentsPage() {
   const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
   const authReady = !authLoading && !!firebaseUser;
   const { groups } = useFamilyGroups(firebaseUser?.uid, authReady);
+  // People under 18 can't post to everyone or see news from other families.
+  const canUsePublicNews = !!userProfile && !isUserMinor(userProfile);
   const [activeGroupId, setActiveGroupId] = useState('');
   const [moments, setMoments] = useState<Moment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -230,7 +234,12 @@ export default function MomentsPage() {
             groupName={groups.find((g) => g.id === activeGroupId)?.name ?? ''}
             authorUid={firebaseUser.uid}
             authorName={userProfile?.displayName ?? 'You'}
+            canPostPublicly={canUsePublicNews}
           />
+        )}
+
+        {activeGroupId && firebaseUser && userProfile && canUsePublicNews && (
+          <PublicNews uid={firebaseUser.uid} profile={userProfile} groups={groups} />
         )}
 
         <h2 className="mb-3 text-lg font-extrabold text-navy">Photos, videos and voice notes</h2>

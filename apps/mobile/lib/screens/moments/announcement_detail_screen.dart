@@ -96,7 +96,10 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                           ),
                         ),
                         const Spacer(),
-                        const Icon(Icons.push_pin, color: AppColors.announcementBorder),
+                        Icon(
+                          announcement.isPublic ? Icons.public : Icons.push_pin,
+                          color: AppColors.announcementBorder,
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
@@ -112,6 +115,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                       [
                         announcement.authorName,
                         isDirect ? 'Your family' : announcement.groupName,
+                        if (announcement.isPublic) 'Public',
                         if (when.isNotEmpty) when,
                       ].join(' · '),
                       style: const TextStyle(color: AppColors.textSecondary),
@@ -134,7 +138,8 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              AnnouncementRsvpSection(announcement: announcement),
+              if (!ref.watch(isFromOtherFamilyProvider(announcement.groupId)))
+                AnnouncementRsvpSection(announcement: announcement),
               if (announcement.media.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 for (final media in announcement.media) ...[

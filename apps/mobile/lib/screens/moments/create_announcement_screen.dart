@@ -6,8 +6,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
+import '../../core/theme.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../../models/announcement_model.dart';
+import '../../providers/announcement_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
@@ -60,6 +62,7 @@ class _CreateAnnouncementScreenState
   bool _rsvpEnabled = true;
   final List<_PendingMedia> _media = [];
   bool _saving = false;
+  bool _isPublic = false;
 
   @override
   void dispose() {
@@ -255,6 +258,7 @@ class _CreateAnnouncementScreenState
               pinned: true,
               media: uploaded,
               createdAt: DateTime.now().millisecondsSinceEpoch,
+              isPublic: _isPublic,
             ),
           );
       if (mounted) context.pop();
@@ -621,10 +625,47 @@ class _CreateAnnouncementScreenState
               ),
             ],
           ],
+          if (ref.watch(canUsePublicNewsProvider)) ...[
+            const SizedBox(height: 16),
+            const Text(
+              'Who can see it?',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final public in [false, true])
+                  ChoiceChip(
+                    label: Text(public ? 'Everyone on FamilyLine' : 'My family'),
+                    avatar: Icon(public ? Icons.public : Icons.home, size: 16),
+                    selected: _isPublic == public,
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _isPublic = public),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _isPublic
+                  ? 'Every family will see this, with your name, photos, dates and places. '
+                      'Leave out home addresses and children’s details. '
+                      'Only your family can say if they are coming.'
+                  : 'Your family and the families linked to it will see this.',
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
+          ],
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: _saving ? null : _submit,
-            child: Text(_saving ? 'Sharing…' : 'Share with family'),
+            child: Text(
+              _saving
+                  ? 'Sharing…'
+                  : _isPublic
+                      ? 'Share with everyone'
+                      : 'Share with family',
+            ),
           ),
         ],
       ),
