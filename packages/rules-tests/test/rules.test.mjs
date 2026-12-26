@@ -8,8 +8,22 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  addDoc, arrayRemove, arrayUnion, collection, deleteDoc, doc, getDoc, getDocs, increment,
-  limit, orderBy, query, setDoc, updateDoc, where, writeBatch,
+  addDoc,
+  arrayRemove,
+  arrayUnion,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  orderBy,
+  query,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
 } from 'firebase/firestore';
 import { get, ref as dbRef, remove, set } from 'firebase/database';
 import { deleteObject, getBytes, ref as fileRef, uploadBytes } from 'firebase/storage';
@@ -56,12 +70,20 @@ beforeEach(async () => {
       'users/typokid': { role: 'member', dateOfBirth: '01/02/2015', isMinor: true },
       'users/bad': { role: 'member', status: 'suspended', suspended: true },
       'familyGroups/A': {
-        name: 'A', adminUid: 'ann', memberUids: ['ann', 'bob', 'connie', 'bad'],
-        inviteCode: 'ABC234', connectedGroupIds: [], createdAt: NOW,
+        name: 'A',
+        adminUid: 'ann',
+        memberUids: ['ann', 'bob', 'connie', 'bad'],
+        inviteCode: 'ABC234',
+        connectedGroupIds: [],
+        createdAt: NOW,
       },
       'familyGroups/B': {
-        name: 'B', adminUid: 'cat', memberUids: ['cat'],
-        inviteCode: 'XYZ234', connectedGroupIds: [], createdAt: NOW,
+        name: 'B',
+        adminUid: 'cat',
+        memberUids: ['cat'],
+        inviteCode: 'XYZ234',
+        connectedGroupIds: [],
+        createdAt: NOW,
       },
       'familyMembers/ann__A': { uid: 'ann', groupId: 'A', role: 'admin', relationship: 'admin' },
       'familyMembers/bob__A': { uid: 'bob', groupId: 'A', role: 'member', relationship: 'cousin' },
@@ -73,15 +95,24 @@ beforeEach(async () => {
       'albums/al': { groupId: 'A', createdByUid: 'ann', mediaCount: 0, createdAt: NOW },
       'media/p': { albumId: 'al', groupId: 'A', uploaderUid: 'ann', uploadedAt: NOW },
       'connectRequests/A_B': {
-        fromGroupId: 'A', toGroupId: 'B', requestedByUid: 'ann', status: 'pending',
+        fromGroupId: 'A',
+        toGroupId: 'B',
+        requestedByUid: 'ann',
+        status: 'pending',
       },
       'minorJoinRequests/r': { userUid: 'kid', groupId: 'A', status: 'pending', requestedAt: NOW },
       'callSessions/c': {
-        groupId: 'A', callerUid: 'ann', receiverUid: 'bob', receiverUids: ['bob'],
-        status: 'ringing', startedAt: NOW,
+        groupId: 'A',
+        callerUid: 'ann',
+        receiverUid: 'bob',
+        receiverUids: ['bob'],
+        status: 'ringing',
+        startedAt: NOW,
       },
       'conversations/ann__bob': {
-        participantUids: ['ann', 'bob'], groupId: 'A', lastMessageText: 'hi',
+        participantUids: ['ann', 'bob'],
+        groupId: 'A',
+        lastMessageText: 'hi',
       },
       'conversations/ann__bob/messages/x': { senderUid: 'ann', recipientUid: 'bob', text: 'hi' },
       'announcements/n': { groupId: 'A', authorUid: 'ann', title: 'Hi' },
@@ -96,8 +127,15 @@ const join = (uid, code, extra = {}) => {
   const batch = writeBatch(f);
   batch.update(doc(f, 'familyGroups/A'), { memberUids: arrayUnion(uid) });
   batch.set(doc(f, `familyMembers/${uid}__A`), {
-    uid, groupId: 'A', role: 'member', relationship: 'cousin', relationshipPending: false,
-    displayName: uid, joinedAt: NOW, ...(code ? { inviteCode: code } : {}), ...extra,
+    uid,
+    groupId: 'A',
+    role: 'member',
+    relationship: 'cousin',
+    relationshipPending: false,
+    displayName: uid,
+    joinedAt: NOW,
+    ...(code ? { inviteCode: code } : {}),
+    ...extra,
   });
   return batch.commit();
 };
@@ -166,12 +204,16 @@ describe('child protection', () => {
     await assertSucceeds(getDocs(collection(db('root'), 'minorJoinRequests')));
     await assertSucceeds(
       addDoc(collection(db('kid'), 'minorJoinRequests'), {
-        userUid: 'kid', groupId: 'B', status: 'pending',
+        userUid: 'kid',
+        groupId: 'B',
+        status: 'pending',
       })
     );
     await assertFails(
       addDoc(collection(db('eve'), 'minorJoinRequests'), {
-        userUid: 'eve', groupId: 'B', status: 'approved',
+        userUid: 'eve',
+        groupId: 'B',
+        status: 'approved',
       })
     );
   });
@@ -180,7 +222,10 @@ describe('child protection', () => {
     const batch = writeBatch(f);
     batch.update(doc(f, 'familyGroups/A'), { memberUids: arrayUnion('kid') });
     batch.set(doc(f, 'familyMembers/kid__A'), {
-      uid: 'kid', groupId: 'A', role: 'member', relationship: 'cousin',
+      uid: 'kid',
+      groupId: 'A',
+      role: 'member',
+      relationship: 'cousin',
     });
     await assertSucceeds(batch.commit());
   });
@@ -201,7 +246,9 @@ describe('family groups', () => {
   test('members see their own groups and roster', async () => {
     for (const uid of ['bob', 'connie']) {
       await assertSucceeds(
-        getDocs(query(collection(db(uid), 'familyGroups'), where('memberUids', 'array-contains', uid)))
+        getDocs(
+          query(collection(db(uid), 'familyGroups'), where('memberUids', 'array-contains', uid))
+        )
       );
       await assertSucceeds(
         getDocs(query(collection(db(uid), 'familyMembers'), where('groupId', '==', 'A')))
@@ -241,7 +288,8 @@ describe('family groups', () => {
   test('an admin can assign relationships and hand over', async () => {
     await assertSucceeds(
       updateDoc(at('ann', 'familyMembers/bob__A'), {
-        relationship: 'parent', relationshipPending: false,
+        relationship: 'parent',
+        relationshipPending: false,
       })
     );
     await assertFails(updateDoc(at('ann', 'familyGroups/A'), { adminUid: 'eve' }));
@@ -249,10 +297,14 @@ describe('family groups', () => {
     const batch = writeBatch(f);
     batch.update(doc(f, 'familyGroups/A'), { adminUid: 'bob' });
     batch.update(doc(f, 'familyMembers/bob__A'), {
-      role: 'admin', relationship: 'admin', relationshipPending: false,
+      role: 'admin',
+      relationship: 'admin',
+      relationshipPending: false,
     });
     batch.update(doc(f, 'familyMembers/ann__A'), {
-      role: 'member', relationship: 'cousin', relationshipPending: true,
+      role: 'member',
+      relationship: 'cousin',
+      relationshipPending: true,
     });
     await assertSucceeds(batch.commit());
     await assertSucceeds(
@@ -269,11 +321,19 @@ describe('family groups', () => {
     }
     return batch.commit();
   };
-  const handOver = ['update', 'familyMembers/bob__A', {
-    role: 'admin', relationship: 'admin', relationshipPending: false,
-  }];
+  const handOver = [
+    'update',
+    'familyMembers/bob__A',
+    {
+      role: 'admin',
+      relationship: 'admin',
+      relationshipPending: false,
+    },
+  ];
   const newCode = (group, code = 'NEW234') => [
-    'set', `inviteCodeIndex/${code}`, { groupId: group, groupName: group, adminUid: 'ann' },
+    'set',
+    `inviteCodeIndex/${code}`,
+    { groupId: group, groupName: group, adminUid: 'ann' },
   ];
   const removeBob = [
     ['update', 'familyGroups/A', { memberUids: arrayRemove('bob'), inviteCode: 'NEW234' }],
@@ -284,27 +344,54 @@ describe('family groups', () => {
 
   test('an admin can hand over and leave in one step', async () => {
     const leave = ['update', 'familyGroups/A', { adminUid: 'bob', memberUids: arrayRemove('ann') }];
-    await assertFails(write('ann',
-      ['update', 'familyGroups/A', { memberUids: arrayRemove('ann') }],
-      ['delete', 'familyMembers/ann__A']));
-    await assertFails(write('ann',
-      ['update', 'familyGroups/A', { adminUid: 'eve', memberUids: arrayRemove('ann') }]));
+    await assertFails(
+      write(
+        'ann',
+        ['update', 'familyGroups/A', { memberUids: arrayRemove('ann') }],
+        ['delete', 'familyMembers/ann__A']
+      )
+    );
+    await assertFails(
+      write('ann', [
+        'update',
+        'familyGroups/A',
+        { adminUid: 'eve', memberUids: arrayRemove('ann') },
+      ])
+    );
     await assertSucceeds(write('ann', leave, handOver, ['delete', 'familyMembers/ann__A']));
     await assertFails(getDoc(at('ann', 'familyGroups/A')));
     await assertSucceeds(updateDoc(at('bob', 'familyGroups/A'), { name: 'Bob runs it' }));
   });
   test('the last person can close the family, and its code stops working', async () => {
-    await assertSucceeds(write('cat',
-      ['update', 'familyGroups/B', { archived: true }], ['delete', 'inviteCodeIndex/XYZ234']));
-    await assertFails(write('eve',
-      ['update', 'familyGroups/B', { memberUids: arrayUnion('eve') }],
-      ['set', 'familyMembers/eve__B', {
-        uid: 'eve', groupId: 'B', role: 'member', relationship: 'cousin', inviteCode: 'XYZ234',
-      }]));
+    await assertSucceeds(
+      write(
+        'cat',
+        ['update', 'familyGroups/B', { archived: true }],
+        ['delete', 'inviteCodeIndex/XYZ234']
+      )
+    );
+    await assertFails(
+      write(
+        'eve',
+        ['update', 'familyGroups/B', { memberUids: arrayUnion('eve') }],
+        [
+          'set',
+          'familyMembers/eve__B',
+          {
+            uid: 'eve',
+            groupId: 'B',
+            role: 'member',
+            relationship: 'cousin',
+            inviteCode: 'XYZ234',
+          },
+        ]
+      )
+    );
   });
   test('an admin can remove someone, who cannot come back with the old code', async () => {
-    await assertFails(write('bob',
-      ['update', 'familyGroups/A', { memberUids: arrayRemove('connie') }]));
+    await assertFails(
+      write('bob', ['update', 'familyGroups/A', { memberUids: arrayRemove('connie') }])
+    );
     await assertFails(write('cat', ...removeBob));
     await assertSucceeds(write('ann', ...removeBob));
     await assertFails(getDoc(at('bob', 'familyGroups/A')));
@@ -325,11 +412,18 @@ describe('family groups', () => {
     const f = db('eve');
     const batch = writeBatch(f);
     batch.set(doc(f, 'familyGroups/E'), {
-      name: 'E', adminUid: 'eve', memberUids: ['eve'], inviteCode: 'EEE234',
-      connectedGroupIds: [], createdAt: NOW,
+      name: 'E',
+      adminUid: 'eve',
+      memberUids: ['eve'],
+      inviteCode: 'EEE234',
+      connectedGroupIds: [],
+      createdAt: NOW,
     });
     batch.set(doc(f, 'familyMembers/eve__E'), {
-      uid: 'eve', groupId: 'E', role: 'admin', relationship: 'admin',
+      uid: 'eve',
+      groupId: 'E',
+      role: 'admin',
+      relationship: 'admin',
     });
     batch.set(doc(f, 'inviteCodeIndex/EEE234'), { groupId: 'E', groupName: 'E', adminUid: 'eve' });
     await assertSucceeds(batch.commit());
@@ -354,22 +448,33 @@ describe('connecting families', () => {
     await assertFails(getDoc(at('eve', 'connectRequests/A_B')));
     await assertFails(getDocs(collection(db('eve'), 'connectRequests')));
     await assertSucceeds(
-      getDocs(query(collection(db('cat'), 'connectRequests'), where('toGroupId', '==', 'B'),
-        where('status', '==', 'pending')))
+      getDocs(
+        query(
+          collection(db('cat'), 'connectRequests'),
+          where('toGroupId', '==', 'B'),
+          where('status', '==', 'pending')
+        )
+      )
     );
     await assertFails(updateDoc(at('ann', 'connectRequests/A_B'), { status: 'accepted' }));
     await assertFails(updateDoc(at('cat', 'connectRequests/A_B'), { status: 'accepted' }));
     await assertSucceeds(updateDoc(at('cat', 'connectRequests/A_B'), { status: 'rejected' }));
     await assertSucceeds(
       setDoc(at('ann', 'connectRequests/A_B'), {
-        fromGroupId: 'A', toGroupId: 'B', requestedByUid: 'ann', status: 'pending',
+        fromGroupId: 'A',
+        toGroupId: 'B',
+        requestedByUid: 'ann',
+        status: 'pending',
       })
     );
   });
   test('only a group admin can send one', async () => {
     const send = (uid) =>
       setDoc(at(uid, 'connectRequests/B_A'), {
-        fromGroupId: 'B', toGroupId: 'A', requestedByUid: uid, status: 'pending',
+        fromGroupId: 'B',
+        toGroupId: 'A',
+        requestedByUid: uid,
+        status: 'pending',
       });
     await assertSucceeds(getDoc(at('cat', 'connectRequests/B_A')));
     await assertFails(send('eve'));
@@ -379,8 +484,14 @@ describe('connecting families', () => {
 
 describe('shared family content', () => {
   test('outsiders see nothing', async () => {
-    for (const path of ['moments/m', 'albums/al', 'media/p', 'callSessions/c', 'announcements/n',
-      'doorbellEvents/d']) {
+    for (const path of [
+      'moments/m',
+      'albums/al',
+      'media/p',
+      'callSessions/c',
+      'announcements/n',
+      'doorbellEvents/d',
+    ]) {
       await assertFails(getDoc(at('eve', path)));
     }
     for (const name of ['moments', 'albums', 'media', 'callSessions', 'announcements']) {
@@ -396,8 +507,11 @@ describe('shared family content', () => {
     await run('media', where('albumId', '==', 'al'), orderBy('uploadedAt', 'desc'));
     await run('callSessions', where('groupId', '==', 'A'), orderBy('startedAt', 'desc'));
     await run('callSessions', where('receiverUid', '==', 'bob'), limit(20));
-    await run('callSessions', where('receiverUids', 'array-contains', 'bob'),
-      orderBy('startedAt', 'desc'));
+    await run(
+      'callSessions',
+      where('receiverUids', 'array-contains', 'bob'),
+      orderBy('startedAt', 'desc')
+    );
     await run('announcements', where('groupId', '==', 'A'));
     await run('doorbellEvents', where('groupId', '==', 'A'));
     await run('announcements/n/rsvps');
@@ -444,7 +558,10 @@ describe('private chat', () => {
         query(collection(db(uid), 'conversations'), where('participantUids', 'array-contains', who))
       );
     const mine = await assertSucceeds(inbox('bob'));
-    assert.deepEqual(mine.docs.map((d) => d.id), ['ann__bob']);
+    assert.deepEqual(
+      mine.docs.map((d) => d.id),
+      ['ann__bob']
+    );
     assert.equal((await assertSucceeds(inbox('eve'))).size, 0);
     await assertFails(inbox('eve', 'ann'));
     await assertFails(inbox('bad'));
@@ -458,7 +575,11 @@ describe('private chat', () => {
     await assertFails(start('ann', 'eve', 'ann__eve'));
     await assertSucceeds(
       addDoc(collection(db('bob'), 'conversations/ann__bob/messages'), {
-        senderUid: 'bob', recipientUid: 'ann', type: 'text', text: 'yo', read: false,
+        senderUid: 'bob',
+        recipientUid: 'ann',
+        type: 'text',
+        text: 'yo',
+        read: false,
       })
     );
   });
@@ -467,7 +588,11 @@ describe('private chat', () => {
 describe('calls', () => {
   const ring = (uid, receiverUid) =>
     addDoc(collection(db(uid), 'callSessions'), {
-      groupId: 'A', callerUid: uid, receiverUid, receiverUids: [receiverUid], status: 'ringing',
+      groupId: 'A',
+      callerUid: uid,
+      receiverUid,
+      receiverUids: [receiverUid],
+      status: 'ringing',
     });
   test('calls stay inside the family', async () => {
     await assertSucceeds(ring('ann', 'bob'));
@@ -504,7 +629,10 @@ describe('phones that ring', () => {
   const phone = 'ab'.repeat(32);
   const register = (uid, extra = {}, token = phone) =>
     setDoc(at(uid, `voipTokens/${token}`), {
-      uid, environment: 'production', updatedAt: NOW, ...extra,
+      uid,
+      environment: 'production',
+      updatedAt: NOW,
+      ...extra,
     });
 
   test('people register their own phone, and nobody can read it back', async () => {
@@ -572,5 +700,71 @@ describe('files', () => {
     await assertFails(put('bob', 'moments/A/x.svg', 'image/svg+xml'));
     await assertFails(put('bob', 'other/x.jpg'));
     await assertFails(read(null, 'users/ann/avatar.jpg'));
+  });
+});
+
+describe('reporting and blocking', () => {
+  const report = (extra = {}) => ({
+    reporterUid: 'bob',
+    reason: 'bullying',
+    note: '',
+    status: 'open',
+    createdAt: NOW,
+    targetType: 'message',
+    targetId: 'x',
+    reportedUid: 'ann',
+    reportedName: 'Ann',
+    groupId: 'A',
+    text: 'hi',
+    mediaUrl: '',
+    mediaType: '',
+    ...extra,
+  });
+  const send = (uid, extra) => addDoc(collection(db(uid), 'reports'), report(extra));
+  const block = (uid, other) =>
+    updateDoc(at(uid, `users/${uid}`), { [`blockedPeople.${other}`]: other });
+
+  test('members send reports that only super admins can read', async () => {
+    const sent = await assertSucceeds(send('bob'));
+    await assertFails(getDoc(at('bob', sent.path)));
+    await assertFails(getDoc(at('ann', sent.path)));
+    await assertFails(updateDoc(at('ann', sent.path), { status: 'handled' }));
+    await assertSucceeds(getDocs(collection(db('root'), 'reports')));
+    await assertSucceeds(updateDoc(at('root', sent.path), { status: 'handled' }));
+  });
+  test('reports cannot be forged or oversized', async () => {
+    await assertFails(send('bob', { reporterUid: 'cat' }));
+    await assertFails(send('bob', { reportedUid: 'bob' }));
+    await assertFails(send('bob', { status: 'handled' }));
+    await assertFails(send('bob', { text: 'x'.repeat(2001) }));
+    await assertFails(send(null));
+  });
+  test('a blocked person cannot call or message', async () => {
+    const call = (uid, other) =>
+      addDoc(collection(db(uid), 'callSessions'), {
+        groupId: 'A',
+        callerUid: uid,
+        receiverUid: other,
+        receiverUids: [other],
+        status: 'ringing',
+        startedAt: NOW,
+      });
+    const message = (uid, other) =>
+      addDoc(collection(db(uid), 'conversations/ann__bob/messages'), {
+        senderUid: uid,
+        recipientUid: other,
+        type: 'text',
+        text: 'hi',
+        createdAt: NOW,
+        read: false,
+      });
+    await assertSucceeds(call('ann', 'bob'));
+    await assertSucceeds(message('ann', 'bob'));
+    await assertSucceeds(block('bob', 'ann'));
+    await assertFails(call('ann', 'bob'));
+    await assertFails(message('ann', 'bob'));
+    await assertSucceeds(message('bob', 'ann'));
+    // Nobody can see who blocked them.
+    await assertFails(getDoc(at('ann', 'users/bob')));
   });
 });

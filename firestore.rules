@@ -33,6 +33,12 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys();
     }
 
+    // Each profile lists the people its owner blocked, by uid.
+    function isBlockedBy(uid) {
+      return exists(userPath(uid)) &&
+        request.auth.uid in get(userPath(uid)).data.get('blockedPeople', {});
+    }
+
     // ---------------------------------------------------------------------
     // Family membership
     // ---------------------------------------------------------------------
@@ -301,7 +307,8 @@ service cloud.firestore {
         request.resource.data.callerUid == request.auth.uid &&
         request.resource.data.receiverUids == [request.resource.data.receiverUid] &&
         isGroupMember(request.resource.data.groupId, request.auth.uid) &&
-        isGroupMember(request.resource.data.groupId, request.resource.data.receiverUid);
+        isGroupMember(request.resource.data.groupId, request.resource.data.receiverUid) &&
+        !isBlockedBy(request.resource.data.receiverUid);
       allow update: if isSuperAdmin() || (
         isSignedIn() &&
         (
@@ -362,6 +369,24 @@ service cloud.firestore {
 
     match /adminLogs/{logId} {
       allow read, write: if isSuperAdmin();
+    }
+
+    // Members send reports; only super admins read and settle them.
+    match /reports/{reportId} {
+      allow create: if isSignedIn() &&
+        request.resource.data.reporterUid == request.auth.uid &&
+        request.resource.data.reportedUid is string &&
+        request.resource.data.reportedUid != request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        request.resource.data.targetType in
+          ['moment', 'media', 'announcement', 'message', 'person'] &&
+        request.resource.data.note is string && request.resource.data.note.size() <= 500 &&
+        request.resource.data.text is string && request.resource.data.text.size() <= 2000 &&
+        request.resource.data.keys().hasOnly([
+          'reporterUid', 'reason', 'note', 'status', 'createdAt', 'targetType', 'targetId',
+          'reportedUid', 'reportedName', 'groupId', 'text', 'mediaUrl', 'mediaType'
+        ]);
+      allow read, update, delete: if isSuperAdmin();
     }
 
     match /appConfig/{docId} {
@@ -529,6 +554,7 @@ service cloud.firestore {
           && request.resource.data.senderUid == request.auth.uid
           && request.resource.data.recipientUid != request.auth.uid
           && request.resource.data.recipientUid in get(/databases/$(database)/documents/conversations/$(convId)).data.participantUids
+          && !isBlockedBy(request.resource.data.recipientUid)
           && request.resource.data.type in ['text', 'voice', 'photo', 'video']
           && request.resource.data.text is string
           && request.resource.data.text.size() <= 2000

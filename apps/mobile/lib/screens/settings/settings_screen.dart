@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
 import '../../widgets/date_of_birth_field.dart';
+import '../../widgets/legal_links.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../../core/theme.dart';
 import '../../models/family_member_model.dart';
@@ -405,6 +406,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 28),
+          Text('Help and safety', style: heading),
+          const SizedBox(height: 8),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.help_outline),
+                  title: const Text('Get help'),
+                  subtitle: const Text('Write to FamilyLine'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openSitePage(context, supportUrl),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.block),
+                  title: const Text('People you’ve blocked'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go('/settings/blocked'),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Privacy'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openSitePage(context, privacyUrl),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.description_outlined),
+                  title: const Text('Terms'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openSitePage(context, termsUrl),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 28),
           OutlinedButton.icon(
             onPressed: _confirmLogout,
             style: OutlinedButton.styleFrom(
@@ -413,6 +452,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             icon: const Icon(Icons.logout),
             label: const Text('Sign out'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => context.go('/settings/delete-account'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.dangerText,
+              minimumSize: const Size(0, 48),
+            ),
+            child: const Text('Delete my account'),
           ),
         ],
       ),

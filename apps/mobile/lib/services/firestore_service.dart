@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/call_history.dart';
 import '../core/constants.dart';
+import '../core/content_filter.dart';
 import '../models/call_session_model.dart';
 import '../models/connect_request_model.dart';
 import '../models/family_group_model.dart';
@@ -13,6 +14,7 @@ import '../models/chat_message_model.dart';
 import '../models/conversation_model.dart';
 import '../models/doorbell_event_model.dart';
 import '../models/moment_model.dart';
+import '../models/report_model.dart';
 import '../models/user_model.dart';
 import 'call_signaling.dart';
 
@@ -125,6 +127,38 @@ class FirestoreService {
     await batch.commit();
   }
 
+  /// Stops [otherUid] calling and messaging [uid]. The security rules and the
+  /// server that rings phones read the same list.
+  Future<void> blockPerson(String uid, String otherUid, String name) =>
+      _users.doc(uid).update({FieldPath(['blockedPeople', otherUid]): name});
+
+  Future<void> unblockPerson(String uid, String otherUid) =>
+      _users.doc(uid).update({FieldPath(['blockedPeople', otherUid]): FieldValue.delete()});
+
+  /// Sends a report to the admin panel and hides the content from [reporterUid].
+  Future<void> sendReport({
+    required String reporterUid,
+    required ReportTarget target,
+    required ReportReason reason,
+    String note = '',
+  }) {
+    final batch = _db.batch()
+      ..set(_db.collection('reports').doc(), {
+        'reporterUid': reporterUid,
+        'reason': reason.name,
+        'note': note.trim(),
+        'status': 'open',
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+        ...target.toFirestore(),
+      });
+    if (target.type != ReportType.person) {
+      batch.update(_users.doc(reporterUid), {
+        'hiddenContent': FieldValue.arrayUnion([target.id]),
+      });
+    }
+    return batch.commit();
+  }
+
   Stream<List<FamilyGroupModel>> watchGroupsForUser(String uid) {
     // A new group appears here before the server has saved it. Loading its
     // members that early is refused, so wait for the server's confirmation.
@@ -185,6 +219,7 @@ class FirestoreService {
     if (trimmed.isEmpty) {
       throw Exception('Please enter a name for your family.');
     }
+    refuseOffensiveText([trimmed]);
 
     final groupRef = _groups.doc();
     final inviteCode = generateInviteCode();
@@ -774,6 +809,7 @@ class FirestoreService {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) throw Exception('Please give the album a name.');
+    refuseOffensiveText([trimmed]);
 
     final existing = await _albums.where('groupId', isEqualTo: groupId).get();
     final taken = existing.docs.any(
@@ -803,6 +839,7 @@ class FirestoreService {
     required String type,
     String caption = '',
   }) async {
+    refuseOffensiveText([caption]);
     await _media.add({
       'albumId': album.id,
       'groupId': album.groupId,
@@ -905,6 +942,7 @@ class FirestoreService {
         'Messages can be at most $maxChatMessageLength characters.',
       );
     }
+    refuseOffensiveText([trimmed]);
     if (senderUid == recipientUid) {
       throw Exception('You cannot message yourself.');
     }
@@ -1215,6 +1253,7 @@ class FirestoreService {
     if (title.isEmpty) {
       throw Exception('Please add a title.');
     }
+    refuseOffensiveText([title, announcement.body, announcement.customTitle ?? '']);
     final ref = announcement.id.isEmpty
         ? _announcements.doc()
         : _announcements.doc(announcement.id);

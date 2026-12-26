@@ -579,6 +579,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFF101A28),
         body: Stack(
+          // Otherwise the screen is only as wide as the buttons on an iPad.
+          fit: StackFit.expand,
           children: [
             // Until the other person's video arrives, show your own camera.
             if (video.cameraOn &&

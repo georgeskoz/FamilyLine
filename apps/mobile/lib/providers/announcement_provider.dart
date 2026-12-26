@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/announcement_model.dart';
 import '../providers/groups_provider.dart';
 import '../services/firestore_service.dart';
+import 'safety_provider.dart';
 
 class RankedAnnouncement {
   const RankedAnnouncement({
@@ -26,8 +27,11 @@ final rankedAnnouncementsProvider = Provider<List<RankedAnnouncement>>((ref) {
   final group = ref.watch(selectedGroupProvider);
   final items = ref.watch(announcementFeedProvider).valueOrNull ?? const [];
   if (group == null) return const [];
+  final blocked = ref.watch(blockedUidsProvider);
+  final hidden = ref.watch(hiddenContentProvider);
 
   final ranked = items
+      .where((item) => !blocked.contains(item.authorUid) && !hidden.contains(item.id))
       .map(
         (item) => RankedAnnouncement(
           announcement: item,

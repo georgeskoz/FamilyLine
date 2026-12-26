@@ -120,6 +120,26 @@ class AuthService {
     return _ensureProfile(cred.user!);
   }
 
+  /// Whether [deleteAccount] needs the person's password.
+  bool get hasPassword =>
+      _auth.currentUser?.providerData.any((p) => p.providerId == 'password') ?? false;
+
+  /// Deletes the sign-in for good. That starts `eraseDeletedAccount` in
+  /// `functions/`, which removes everything stored about the person.
+  ///
+  /// Firebase only allows this soon after signing in. Without a password to
+  /// prove it, `requires-recent-login` means signing in again first.
+  Future<void> deleteAccount({String? password}) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    if (password != null && user.email != null) {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
+    }
+    await user.delete();
+  }
+
   Future<void> signOut() async {
     try {
       await GoogleSignIn().signOut();

@@ -10,6 +10,7 @@ import {
   Media,
   ConnectRequest,
   MinorJoinRequest,
+  Report,
 } from '@familyline/shared';
 
 export function safeLower(value: string | undefined | null): string {
@@ -67,6 +68,26 @@ export function normalizeFamilyMember(id: string, data: Record<string, unknown>)
     role,
     relationshipPending: Boolean(data.relationshipPending),
     photoURL: String(data.photoURL ?? ''),
+  };
+}
+
+export function normalizeReport(id: string, data: Record<string, unknown>): Report {
+  return {
+    id,
+    reporterUid: String(data.reporterUid ?? ''),
+    reason: (data.reason as Report['reason']) ?? 'other',
+    note: String(data.note ?? ''),
+    status: data.status === 'handled' ? 'handled' : 'open',
+    createdAt: Number(data.createdAt ?? 0),
+    targetType: (data.targetType as Report['targetType']) ?? 'person',
+    targetId: String(data.targetId ?? ''),
+    reportedUid: String(data.reportedUid ?? ''),
+    reportedName: displayField(data.reportedName as string | undefined, 'Unknown'),
+    groupId: String(data.groupId ?? ''),
+    text: String(data.text ?? ''),
+    mediaUrl: String(data.mediaUrl ?? ''),
+    mediaType: (data.mediaType as Report['mediaType']) ?? '',
+    handledAt: Number(data.handledAt ?? 0),
   };
 }
 

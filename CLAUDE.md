@@ -13,7 +13,8 @@ familyline/
 │   └── admin/        # Super-admin dashboard (Next.js 14 + shadcn/ui)
 ├── packages/
 │   └── shared/       # Firebase init, TypeScript types, WebRTC hook
-├── functions/             # Cloud Function that rings iPhones (own npm install)
+├── functions/             # Cloud Functions: ring iPhones, erase deleted accounts (own npm install)
+├── site/                  # Public pages: privacy, terms, support, app download (Firebase Hosting)
 ├── firestore.rules        # Firestore security rules
 ├── database.rules.json    # RTDB WebRTC signaling rules
 └── turbo.json             # Turborepo pipeline
@@ -61,6 +62,7 @@ All apps share a single Firebase project:
 | `doorbellEvents` | groupId, ringerUid, ringerName, createdAt, status |
 | `announcements` | groupId, title, body, category, media[], pinned, originAnnouncementId |
 | `adminLogs` | action, adminUid, targetId, timestamp |
+| `reports` | type, targetId, reporterUid, personUid, reason, status (super admins read; anyone can send) |
 | `appConfig` | notification templates, global settings |
 
 ## WebRTC Signaling Flow
@@ -85,6 +87,12 @@ A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which
 ## Running a family
 
 Each family has one admin (`familyGroups.adminUid`). An admin who leaves must name a successor in the same write. If nobody else is left, the family gets `archived: true` and its invite code is deleted; nothing else is. Removing someone also replaces the invite code, because they know the old one. Code: `transferFamilyAdmin`, `removeFamilyMember` and `leaveFamilyGroup` in the app's `firestore_service.dart`; `familyGroupActions.ts` for the website, which cannot remove people.
+
+## Reporting, blocking and deleting an account
+
+Apple requires all three (guidelines 1.2 and 5.1.1(v)). Blocking is `users.blockedPeople`; the app hides that person and `firestore.rules` refuses their calls and messages. Reports go to `reports` and are handled on the admin panel's Reports page; the app promises a look within 24 hours. `core/content_filter.dart` refuses the worst words before they are saved. Deleting an account deletes the sign-in, and `eraseDeletedAccount` in `functions/` erases the rest, so deletion is only complete once functions are deployed. Any new collection that holds someone's data must be added to `functions/eraseAccount.js` and to `site/privacy.html`.
+
+The app links to `https://familyline-51af8.web.app` for privacy, terms, support and invites (`/get`). Deploy hosting before a build with those links reaches people. Google sign-in is hidden on iPhone: it needs an iOS OAuth client, and Apple would then also require Sign in with Apple.
 
 ## Environment Variables
 
@@ -124,7 +132,8 @@ npm run format       # Prettier format all files
 - **Web**: Vercel or Firebase Hosting — set env vars, deploy `apps/web`
 - **Admin**: Separate Vercel project or subdomain — deploy `apps/admin`
 - **Firebase rules**: `firebase deploy --only firestore:rules,database,storage --project familyline-51af8` (run `npm run test:rules` first; ship app builds before rules they depend on)
-- **Ringing function**: `firebase functions:secrets:set APNS_AUTH_KEY --data-file AuthKey_XXXX.p8`, then `firebase deploy --only functions --project familyline-51af8`, which asks for the Key ID. Needs the Blaze plan. Test with `npm test` in `functions/`.
+- **Public pages**: `firebase deploy --only hosting --project familyline-51af8`. When the app reaches the App Store, change the two links in `site/get.html`.
+- **Functions** (ringing and account erasure): `firebase functions:secrets:set APNS_AUTH_KEY --data-file AuthKey_XXXX.p8`, then `firebase deploy --only functions --project familyline-51af8`, which asks for the Key ID. Needs the Blaze plan. Test with `npm test` in `functions/`.
 
 ## Design Tokens
 

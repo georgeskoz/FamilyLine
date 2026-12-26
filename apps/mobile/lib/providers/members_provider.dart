@@ -5,6 +5,7 @@ import '../models/family_member_model.dart';
 import '../providers/groups_provider.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
+import 'safety_provider.dart';
 
 final groupMembersProvider = StreamProvider<List<FamilyMemberModel>>((ref) {
   final group = ref.watch(selectedGroupProvider);
@@ -24,11 +25,13 @@ final groupedMembersProvider = Provider<GroupedMembers>((ref) {
   final members = ref.watch(groupMembersProvider).valueOrNull ?? [];
   final group = ref.watch(selectedGroupProvider);
   if (group == null) return {};
+  final blocked = ref.watch(blockedUidsProvider);
 
   final grouped = <String, List<FamilyMemberModel>>{};
   final pending = <FamilyMemberModel>[];
 
   for (final member in members) {
+    if (blocked.contains(member.uid)) continue;
     if (member.relationshipPending == true) {
       pending.add(member);
       continue;

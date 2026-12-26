@@ -4,11 +4,18 @@ import '../models/chat_message_model.dart';
 import '../models/conversation_model.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
+import 'safety_provider.dart';
 
 final conversationsProvider = StreamProvider<List<ConversationModel>>((ref) {
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   if (uid == null) return Stream.value(const []);
-  return ref.watch(firestoreServiceProvider).watchConversations(uid);
+  final blocked = ref.watch(blockedUidsProvider);
+  return ref.watch(firestoreServiceProvider).watchConversations(uid).map(
+        (all) => [
+          for (final c in all)
+            if (!c.participantUids.any(blocked.contains)) c,
+        ],
+      );
 });
 
 final unreadChatCountProvider = Provider<int>((ref) {
@@ -23,5 +30,11 @@ final unreadChatCountProvider = Provider<int>((ref) {
 final chatMessagesProvider =
     StreamProvider.family<List<ChatMessageModel>, String>((ref, conversationId) {
   if (conversationId.isEmpty) return Stream.value(const []);
-  return ref.watch(firestoreServiceProvider).watchMessages(conversationId);
+  final hidden = ref.watch(hiddenContentProvider);
+  return ref.watch(firestoreServiceProvider).watchMessages(conversationId).map(
+        (all) => [
+          for (final m in all)
+            if (!hidden.contains(m.id)) m,
+        ],
+      );
 });

@@ -3,6 +3,9 @@
 import { ReactNode } from 'react';
 import { FamilyLineLogo } from './FamilyLineLogo';
 
+/** The public pages in `site/`. */
+const INFO_SITE = 'https://familyline-51af8.web.app';
+
 interface AuthPageLayoutProps {
   children: ReactNode;
   tagline?: string;
@@ -28,6 +31,17 @@ export function AuthPageLayout({
           {tagline && <p className="mt-3 text-sm text-navy/60">{tagline}</p>}
         </div>
         {children}
+        <p className="mt-auto pt-8 text-center text-sm text-navy/60">
+          By using FamilyLine you agree to our{' '}
+          <a className="underline" href={`${INFO_SITE}/terms`}>
+            terms
+          </a>{' '}
+          and{' '}
+          <a className="underline" href={`${INFO_SITE}/privacy`}>
+            privacy policy
+          </a>
+          .
+        </p>
       </div>
     </div>
   );
