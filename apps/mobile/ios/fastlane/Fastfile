@@ -207,4 +207,24 @@ platform :ios do
       skip_submission: true
     )
   end
+
+  desc "Add the App Store screenshots to the draft version, without submitting it"
+  lane :upload_store_screenshots do
+    upload_to_app_store(
+      api_key: connect_api_key,
+      app_identifier: BUNDLE_ID,
+      platform: "ios",
+      app_version: "1.0",
+      skip_app_version_update: true,
+      screenshots_path: File.expand_path("screenshots", __dir__),
+      skip_screenshots: false,
+      overwrite_screenshots: false,
+      skip_binary_upload: true,
+      skip_metadata: true,
+      submit_for_review: false,
+      automatic_release: false,
+      run_precheck_before_submit: false,
+      force: true
+    )
+  end
 end

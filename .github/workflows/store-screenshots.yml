@@ -1,0 +1,33 @@
+name: App Store screenshots
+
+# Adds the screenshots to the draft App Store page. It never submits the app.
+on:
+  push:
+    branches:
+      - claude/project-thread-mwimyb
+    paths:
+      - 'apps/mobile/ios/fastlane/screenshots/**'
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    name: Upload App Store screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile/ios
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo gem install fastlane --no-document
+      - run: fastlane upload_store_screenshots
+        env:
+          APP_STORE_CONNECT_API_KEY_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY_KEY }}
