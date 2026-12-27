@@ -23,7 +23,10 @@ focused() { adb shell dumpsys window | grep mCurrentFocus | grep -q "$1"; }
 not_focused() { ! focused "$1"; }
 ringing() { adb shell dumpsys notification --noredact | grep "NotificationRecord" | grep "$app" | grep -q incoming_calls; }
 silent() { ! ringing; }
-no_crash() { ! adb logcat -d -b crash | grep -q "$app" || fail 'The app crashed'; }
+no_crash() {
+  ! adb logcat -d -b crash | grep -q "$app" || fail 'The app crashed'
+  ! adb logcat -d | grep -q "ANR in $app" || fail 'The app stopped responding'
+}
 tap() { # accessibility label
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
   spot=$(adb shell cat /sdcard/ui.xml | grep -o "content-desc=\"$1\"[^>]*bounds=\"[^\"]*\"" | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1 | tr '][,' '   ')
@@ -57,13 +60,18 @@ close_and_lock() {
 adb root && adb wait-for-device
 adb install -r apps/mobile/build/app/outputs/flutter-apk/app-release.apk
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
+# The simulated phone is slow to start, and its own "not responding" notices
+# would cover the app. A crash of ours is still caught by no_crash.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 
 echo '== Opening the app'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-sleep 2
-adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 > /dev/null
+sleep 20
+adb shell am force-stop com.google.android.apps.nexuslauncher
+sleep 5
+adb shell am start -W -n "$app/.MainActivity" > /dev/null
 wait_for 40 'the app on screen' focused "$app"
 sleep 12
 shot 1-opened
