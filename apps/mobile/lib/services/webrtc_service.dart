@@ -9,6 +9,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../core/constants.dart';
 import '../models/call_session_model.dart';
+import 'call_background.dart';
 import 'call_diagnostics.dart';
 import 'call_permissions.dart';
 import 'call_signaling.dart';
@@ -21,6 +22,7 @@ class WebRtcService {
   WebRtcService(this._rtdb);
 
   final FirebaseDatabase _rtdb;
+  final _background = CallBackground();
 
   RTCPeerConnection? _peerConnection;
   /// The microphone. The camera has its own stream, so it can come and go
@@ -68,7 +70,7 @@ class WebRtcService {
   ({String callId, Future<void> done})? _answering;
 
   /// Whether this phone's microphone is muted. The call screen and the
-  /// iPhone's own call screen can both change it.
+  /// phone's own call screen can both change it.
   final ValueNotifier<bool> muted = ValueNotifier(false);
 
   /// Whose camera is on. The call screen shows video while either one is.
@@ -339,6 +341,7 @@ class WebRtcService {
       _log('startCall stack', stack);
       _failureReason ??= describeCallError(e);
       _statusController.add(WebRtcCallStatus.failed);
+      unawaited(_background.stop(callId));
       await _cleanupLocalMedia();
       rethrow;
     }
@@ -449,6 +452,7 @@ class WebRtcService {
       _log('answerCall stack', stack);
       _failureReason ??= describeCallError(e);
       _statusController.add(WebRtcCallStatus.failed);
+      unawaited(_background.stop(callId));
       await _cleanupLocalMedia();
       rethrow;
     }
@@ -550,6 +554,7 @@ class WebRtcService {
 
     final startsWithCamera = callType == CallType.video;
     _localStream = await _openForCall(callId, camera: false);
+    unawaited(_background.start(callId, video: startsWithCamera));
     if (startsWithCamera) {
       _cameraStream = await _openForCall(callId, camera: true);
     }
@@ -1181,6 +1186,7 @@ class WebRtcService {
   }
 
   Future<void> endCall(String callId) async {
+    unawaited(_background.stop(callId));
     // A late goodbye for an earlier call must not cut off the current one.
     if (_currentCallId == null || _currentCallId == callId) {
       _currentCallId = null;

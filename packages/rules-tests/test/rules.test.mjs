@@ -709,6 +709,13 @@ describe('phones that ring', () => {
     await assertFails(register('bob', { environment: 'other' }));
     await assertFails(register('bob', { note: 'x' }));
   });
+  test('Android phones register with their own kind of token', async () => {
+    const android = `d${'aB3_-'.repeat(4)}:APA91b${'xY9_-'.repeat(26)}`;
+    await assertSucceeds(register('bob', { environment: 'android' }, android));
+    await assertFails(register('bob', { environment: 'production' }, android));
+    await assertFails(register('bob', { environment: 'android' }, phone));
+    await assertFails(register('eve', { uid: 'bob', environment: 'android' }, android));
+  });
   test('a shared phone passes to the next person who signs in', async () => {
     await register('bob');
     await assertFails(deleteDoc(at('ann', `voipTokens/${phone}`)));

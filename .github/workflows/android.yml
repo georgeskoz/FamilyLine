@@ -1,0 +1,98 @@
+name: Android
+
+# Builds the Android app and tries it on a simulated phone. Nothing is sent to
+# Google Play: the .aab still has to be signed with the upload key.
+on:
+  pull_request:
+    paths:
+      - 'apps/mobile/**'
+      - '.github/workflows/android.yml'
+      - '.github/scripts/android-*'
+  push:
+    branches:
+      - 'claude/family-line-android'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: apps/mobile
+
+jobs:
+  store:
+    name: Build for Google Play
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.1'
+          cache: true
+      - run: ../../.github/scripts/android-firebase.sh
+      - run: flutter pub get
+      - name: Build
+        env:
+          TURN_URL: ${{ secrets.TURN_URL }}
+          TURN_USERNAME: ${{ secrets.TURN_USERNAME }}
+          TURN_CREDENTIAL: ${{ secrets.TURN_CREDENTIAL }}
+        run: >
+          flutter build appbundle --release --no-pub
+          --build-number=${{ github.run_number }}
+          --dart-define=TURN_URL="$TURN_URL"
+          --dart-define=TURN_USERNAME="$TURN_USERNAME"
+          --dart-define=TURN_CREDENTIAL="$TURN_CREDENTIAL"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: familyline-aab
+          path: apps/mobile/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
+
+  phone:
+    name: Try it on a simulated phone
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.1'
+          cache: true
+      - run: ../../.github/scripts/android-firebase.sh
+      - run: flutter pub get
+      # The same shrunk build that people get, for the simulator's processor.
+      - run: flutter build apk --release --no-pub --target-platform android-x64
+      - name: Let the simulator use the hardware
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: .github/scripts/android-phone-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-screens
+          path: phone-test/
+          retention-days: 14

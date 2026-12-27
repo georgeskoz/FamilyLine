@@ -1,11 +1,13 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import * as functionsV1 from 'firebase-functions/v1';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { reusableProviderToken, sendVoipPush } from './apns.js';
+import { sendAndroidPush } from './androidPush.js';
 import { eraseAccount } from './eraseAccount.js';
 import { ringReceiver } from './incomingCall.js';
 
@@ -20,7 +22,7 @@ const apnsKeyId = defineString('APNS_KEY_ID', {
 const appleTeamId = defineString('APPLE_TEAM_ID', { default: 'JJ74YDGCFK' });
 const bundleId = defineString('IOS_BUNDLE_ID', { default: 'com.ezetech.familyline' });
 
-/** Rings the other person's iPhone when a call starts, even if the app is closed. */
+/** Rings the other person's phone when a call starts, even if the app is closed. */
 export const ringIncomingCall = onDocumentCreated(
   {
     document: 'callSessions/{callId}',
@@ -42,7 +44,10 @@ export const ringIncomingCall = onDocumentCreated(
       callId,
       call: event.data.data(),
       createdAtMs: event.data.createTime.toMillis(),
-      send: (push) => sendVoipPush({ ...push, providerToken, bundleId: bundleId.value() }),
+      send: (push) =>
+        push.environment === 'android'
+          ? sendAndroidPush({ ...push, messaging: getMessaging() })
+          : sendVoipPush({ ...push, providerToken, bundleId: bundleId.value() }),
       log: (message) => logger.warn(message),
     });
     logger.info(`call ${callId}: ${outcome}`);

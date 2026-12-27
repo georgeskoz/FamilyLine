@@ -10,7 +10,8 @@ class VoipToken {
 
   final String token;
 
-  /// `production` for TestFlight and App Store builds, else `development`.
+  /// `production` for TestFlight and App Store builds, `development` for other
+  /// iPhone builds, or `android`.
   final String environment;
 
   static VoipToken? fromMap(Map<dynamic, dynamic>? map) {
@@ -23,7 +24,7 @@ class VoipToken {
   }
 }
 
-/// What the person, or iOS, did with a call on the system call screen.
+/// What the person, or the phone, did with a call on the system call screen.
 sealed class CallKitEvent {
   const CallKitEvent();
 
@@ -78,17 +79,19 @@ class CallKitMuted extends CallKitEvent {
   final bool muted;
 }
 
-/// Talks to `CallKitManager.swift`. Does nothing on other platforms.
+/// Talks to `CallKitManager.swift` on iPhone and `CallManager.kt` on Android.
+/// Does nothing on other platforms.
 class CallKitBridge {
   CallKitBridge({bool? supported})
-      : isSupported = supported ?? (!kIsWeb && Platform.isIOS);
+      : isSupported = supported ?? (!kIsWeb && (Platform.isIOS || Platform.isAndroid));
 
   static const _channel = MethodChannel('familyline/callkit');
 
   final bool isSupported;
 
   /// Starts delivering events, beginning with any from before Flutter was
-  /// running, and returns the push token if iOS has issued one.
+  /// running, and returns the push token if the phone has one ready. Android
+  /// sends it a moment later instead.
   Future<VoipToken?> start(void Function(CallKitEvent) onEvent) async {
     if (!isSupported) return null;
     void deliver(Object? raw) {
@@ -105,8 +108,8 @@ class CallKitBridge {
     return VoipToken.fromMap(state?['token'] as Map?);
   }
 
-  /// Rings with the system call screen. False means iOS could not, and the
-  /// app has to ring by itself.
+  /// Rings with the system call screen. False means the phone could not, and
+  /// the app has to ring by itself.
   Future<bool> reportIncoming({
     required String callId,
     required String callerName,

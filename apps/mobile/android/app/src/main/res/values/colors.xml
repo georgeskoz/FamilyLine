@@ -1,4 +1,7 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#5A6C7A</color>
+    <color name="call_background">#1E3A5F</color>
+    <color name="call_answer">#2E7D32</color>
+    <color name="call_decline">#C62828</color>
 </resources>

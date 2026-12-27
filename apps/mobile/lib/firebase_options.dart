@@ -5,7 +5,9 @@ import 'package:flutter/foundation.dart'
     show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
 class DefaultFirebaseOptions {
-  static FirebaseOptions get currentPlatform {
+  /// Null on Android, where google-services.json sets Firebase up before Dart
+  /// starts: a call can ring while Dart is not running.
+  static FirebaseOptions? get currentPlatform {
     if (kIsWeb) {
       return web;
     }
@@ -13,7 +15,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.iOS:
         return ios;
       case TargetPlatform.android:
-        throw UnsupportedError('Android is not configured for FamilyLine.');
+        return null;
       default:
         throw UnsupportedError(
           'DefaultFirebaseOptions are not supported for this platform.',

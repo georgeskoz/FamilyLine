@@ -19,7 +19,7 @@ class NotificationService {
   Future<void> init() async {
     if (_initialized || kIsWeb) return;
 
-    const android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const android = AndroidInitializationSettings('ic_notification');
     const darwin = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,

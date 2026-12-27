@@ -58,7 +58,7 @@ All apps share a single Firebase project:
 | `connectRequests` | fromGroupId, toGroupId, status |
 | `conversations` | participantUids[], groupId, lastMessageText, lastMessageAt, unreadCounts |
 | `conversations/{id}/messages` | senderUid, recipientUid, text, createdAt, read |
-| `voipTokens` | {pushToken}: uid, environment (iPhones that ring; server-read only) |
+| `voipTokens` | {pushToken}: uid, environment (phones that ring; server-read only) |
 | `doorbellEvents` | groupId, ringerUid, ringerName, createdAt, status |
 | `announcements` | groupId, title, body, category, media[], pinned, originAnnouncementId, visibility (`everyone` = public, else family) |
 | `adminLogs` | action, adminUid, targetId, timestamp |
@@ -82,7 +82,15 @@ Signaling happens once per call, so every offer includes a video line even for a
 
 ## Ringing a closed iPhone
 
-A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes. Android does not ring when closed yet.
+A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes.
+
+## Ringing a closed Android phone
+
+`ringIncomingCall` also sends a data-only Firebase message to `voipTokens` whose environment is `android`. `CallManager.kt` (in `apps/mobile/android/.../calls/`) rings, speaks the same `familyline/callkit` channel as the iPhone, and does Dart's job while the app is closed: it stops ringing when the caller gives up and saves a decline. `CallService.kt` keeps a call's microphone on in the background. Firebase is set up natively from `google-services.json`, not from `firebase_options.dart`, because all of this runs before Dart does.
+
+## Android builds
+
+The `Android` workflow builds the app and tries it on a simulated phone. Google Play needs its `.aab` signed with the upload key, which is kept out of this public repository (`android/key.properties` names it for a local build).
 
 ## Running a family
 

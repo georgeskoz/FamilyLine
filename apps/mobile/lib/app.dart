@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
@@ -91,7 +92,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     }
   }
 
-  /// Opens the screen of a call answered on the iPhone's call screen, once
+  /// Opens the screen of a call answered on the phone's call screen, once
   /// the app is visible.
   void _showAnsweredCall(String callId) {
     final state = WidgetsBinding.instance.lifecycleState;
@@ -105,17 +106,23 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     ref.read(routerProvider).go('/call/$callId?role=callee');
   }
 
-  /// iOS cannot ask for the microphone while the phone is locked, so ask
-  /// before the first call that is answered there.
+  /// A locked phone cannot ask for the microphone, so ask before the first call
+  /// that is answered there. Android also asks before it lets an app ring or use
+  /// a Bluetooth headset.
   Future<void> _prepareToAnswerCalls() async {
     if (_askedForMicrophone ||
-        defaultTargetPlatform != TargetPlatform.iOS ||
+        kIsWeb ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
         ref.read(authStateProvider).valueOrNull == null) {
       return;
     }
     _askedForMicrophone = true;
+    final android = defaultTargetPlatform == TargetPlatform.android;
+    if (android) {
+      await ref.read(notificationServiceProvider).requestPermission();
+    }
     await requestCallMediaPermissions(video: false);
+    if (android) await Permission.bluetoothConnect.request();
   }
 
   @override
@@ -132,7 +139,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     _presentedIncomingCallId = call.id;
 
     if (await ref.read(callKitCoordinatorProvider).ring(call)) return;
-    // The call may have ended while iOS was being asked to ring.
+    // The call may have ended while the phone was being asked to ring.
     if (!mounted || _presentedIncomingCallId != call.id) return;
     unawaited(
       ref
