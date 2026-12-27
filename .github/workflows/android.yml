@@ -90,6 +90,24 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: .github/scripts/android-phone-test.sh
+      # So that the result can be seen without downloading anything.
+      - name: Show the screens in the log
+        if: always()
+        working-directory: phone-test
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for path in sorted(glob.glob('*.png')):
+              image = Image.open(path).convert('RGB')
+              image.thumbnail((360, 800))
+              data = io.BytesIO()
+              image.save(data, 'JPEG', quality=60)
+              print(f'SCREEN {path} {base64.b64encode(data.getvalue()).decode()}')
+          PY
+          grep mCurrentFocus window.txt || true
+          grep -E 'FamilyLineCalls|AndroidRuntime|flutter *:|ActivityTaskManager.*familyline' log.txt | tail -150 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

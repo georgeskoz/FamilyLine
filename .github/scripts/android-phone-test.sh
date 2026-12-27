@@ -8,6 +8,7 @@ mkdir -p "$out"
 
 finish() {
   adb logcat -d > "$out/log.txt" || true
+  adb shell dumpsys window > "$out/window.txt" || true
 }
 trap finish EXIT
 
@@ -49,7 +50,6 @@ close_and_lock() {
 }
 
 adb root && adb wait-for-device
-adb shell locksettings set-pin 1234
 adb install -r apps/mobile/build/app/outputs/flutter-apk/app-release.apk
 adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 adb logcat -c
@@ -57,7 +57,6 @@ adb logcat -c
 echo '== Opening the app'
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-adb shell input text 1234 && adb shell input keyevent KEYCODE_ENTER
 sleep 2
 adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1 > /dev/null
 wait_for 40 'the app on screen' focused "$app"
@@ -66,6 +65,7 @@ shot 1-opened
 no_crash
 
 echo '== A call while closed and locked, declined'
+adb shell locksettings set-pin 1234
 close_and_lock
 push_call call-one voice
 wait_for 15 'the call ringing' ringing
