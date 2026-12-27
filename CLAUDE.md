@@ -90,7 +90,7 @@ A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which
 
 ## Android builds
 
-The `Android` workflow builds the app and tries it on a simulated phone. Google Play needs its `.aab` signed with the upload key, which is kept out of this public repository (`android/key.properties` names it for a local build).
+The `Android` workflow builds the app and tries it on a simulated phone. Google Play needs its `.aab` signed with the upload key, which is kept out of this public repository: the workflow reads it from the secrets `ANDROID_UPLOAD_KEYSTORE_BASE64` and `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, and a local build from `android/key.properties`.
 
 ## Running a family
 
