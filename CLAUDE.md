@@ -13,7 +13,7 @@ familyline/
 │   └── admin/        # Super-admin dashboard (Next.js 14 + shadcn/ui)
 ├── packages/
 │   └── shared/       # Firebase init, TypeScript types, WebRTC hook
-├── functions/             # Cloud Functions: ring iPhones, erase deleted accounts (own npm install)
+├── functions/             # Cloud Functions: ring phones, erase deleted accounts (own npm install)
 ├── site/                  # Public pages: privacy, terms, support, app download (Firebase Hosting)
 ├── firestore.rules        # Firestore security rules
 ├── database.rules.json    # RTDB WebRTC signaling rules
