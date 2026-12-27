@@ -26,11 +26,11 @@ silent() { ! ringing; }
 no_crash() { ! adb logcat -d -b crash | grep -q "$app" || fail 'The app crashed'; }
 tap() { # accessibility label
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null
-  local spot
   spot=$(adb shell cat /sdcard/ui.xml | grep -o "content-desc=\"$1\"[^>]*bounds=\"[^\"]*\"" | grep -o '\[[0-9,]*\]\[[0-9,]*\]' | head -1 | tr '][,' '   ')
   [ -n "$spot" ] || fail "No $1 button"
   read -r x1 y1 x2 y2 <<< "$spot"
-  adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
+  spot="$(((x1 + x2) / 2)) $(((y1 + y2) / 2))"
+  adb shell input tap $spot
 }
 push_call() { # call id, type
   # Firebase's urgent pushes let a closed app start a service; so does this.
@@ -40,13 +40,18 @@ push_call() { # call id, type
     --es google.message_id "$1" --es callId "$1" --es callerName Grandma \
     --es type "$2" --es startedAt "$(date +%s)000" > /dev/null
 }
-close_and_lock() {
+lock() {
   adb shell input keyevent KEYCODE_HOME
-  sleep 2
-  adb shell am kill "$app"
+  sleep 1
   adb shell input keyevent KEYCODE_SLEEP
   sleep 2
-  ! adb shell pidof "$app" || echo 'Note: the app was still running.'
+}
+close_and_lock() {
+  lock
+  # What Android does to an app it needs the memory of.
+  adb shell 'kill -9 $(pidof '"$app"')' || true
+  sleep 1
+  ! adb shell pidof "$app" || fail 'The app did not close'
 }
 
 adb root && adb wait-for-device
@@ -94,5 +99,19 @@ wait_for 20 'the app over the lock screen' focused MainActivity
 wait_for 10 'the ringing to stop' silent
 sleep 6
 shot 4-answered
+no_crash
+
+echo '== A call while locked with the app in the background, answered'
+adb shell am start -n "$app/.MainActivity" > /dev/null
+sleep 12
+lock
+push_call call-three voice
+wait_for 8 'the call over the lock screen' focused IncomingCallActivity
+# Nobody is signed in here, so the app gives the call up after 10 seconds:
+# press Answer where it was last time instead of looking for it.
+adb shell input tap $spot
+wait_for 8 'the app over the lock screen' focused MainActivity
+shot 5-answered-from-background
+wait_for 20 'the lock screen to return when the call is over' not_focused MainActivity
 no_crash
 echo 'All good.'
