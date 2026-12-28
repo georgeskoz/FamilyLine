@@ -13,6 +13,7 @@ import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
+import '../../widgets/media_player_view.dart';
 import '../../widgets/media_source_sheet.dart';
 import 'widgets/announcement_card.dart';
 
@@ -41,7 +42,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not open the camera. $e')),
+            SnackBar(content: Text('$e')),
           );
         }
         return;
@@ -70,7 +71,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
         senderName: user.displayName ?? 'Member',
         type: picked.isVideo ? MomentType.video : MomentType.photo,
         url: url,
-        duration: picked.isVideo ? maxMomentDurationSeconds : 0,
+        duration: picked.durationSeconds,
         createdAt: DateTime.now().millisecondsSinceEpoch,
       );
       await ref.read(firestoreServiceProvider).addMoment(moment);
@@ -83,6 +84,44 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  void _openMoment(MomentModel moment) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: 'Close',
+                  color: Colors.white,
+                  onPressed: () => Navigator.pop(ctx),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              Expanded(
+                child: moment.type == MomentType.photo
+                    ? InteractiveViewer(
+                        child: CachedNetworkImage(
+                          imageUrl: moment.url,
+                          fit: BoxFit.contain,
+                        ),
+                      )
+                    : MediaPlayerView(
+                        url: moment.url,
+                        audioOnly: moment.type == MomentType.voice,
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -171,7 +210,9 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                               final m = moments[i];
                               return Card(
                                 clipBehavior: Clip.hardEdge,
-                                child: Stack(
+                                child: InkWell(
+                                  onTap: () => _openMoment(m),
+                                  child: Stack(
                                   fit: StackFit.expand,
                                   children: [
                                     if (m.type == MomentType.photo)
@@ -182,9 +223,11 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                                     else
                                       Container(
                                         color: AppColors.primary.withValues(alpha: 0.1),
-                                        child: const Center(
+                                        child: Center(
                                           child: Icon(
-                                            Icons.play_circle_fill,
+                                            m.type == MomentType.voice
+                                                ? Icons.mic
+                                                : Icons.play_circle_fill,
                                             size: 48,
                                             color: AppColors.primary,
                                           ),
@@ -205,6 +248,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                                       ),
                                     ),
                                   ],
+                                  ),
                                 ),
                               );
                             },

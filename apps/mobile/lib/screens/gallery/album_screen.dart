@@ -82,14 +82,14 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (album == null || profile == null) return;
 
-    final picked = await pickFromChoice(
-      choice,
-      maxVideo: const Duration(minutes: 2),
-    );
-    if (picked == null) return;
-
-    setState(() => _uploading = true);
     try {
+      final picked = await pickFromChoice(
+        choice,
+        maxVideo: const Duration(minutes: 2),
+      );
+      if (picked == null || !mounted) return;
+
+      setState(() => _uploading = true);
       final url = await ref.read(storageServiceProvider).uploadGalleryMedia(
             groupId: album.groupId,
             albumId: album.id,
@@ -218,10 +218,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
-                          CachedNetworkImage(
-                            imageUrl: item.thumbnailUrl.isEmpty ? item.url : item.thumbnailUrl,
-                            fit: BoxFit.cover,
-                          ),
+                          if (item.isVideo)
+                            const ColoredBox(color: AppColors.primary)
+                          else
+                            CachedNetworkImage(
+                              imageUrl: item.thumbnailUrl.isEmpty ? item.url : item.thumbnailUrl,
+                              fit: BoxFit.cover,
+                            ),
                           if (item.isVideo)
                             const Align(
                               alignment: Alignment.bottomRight,

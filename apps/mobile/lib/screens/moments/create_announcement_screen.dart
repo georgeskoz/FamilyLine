@@ -145,7 +145,7 @@ class _CreateAnnouncementScreenState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open the camera. $e')),
+        SnackBar(content: Text('$e')),
       );
       return;
     }

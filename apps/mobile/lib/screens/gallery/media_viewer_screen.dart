@@ -7,6 +7,7 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../../core/theme.dart';
 import '../../models/album_model.dart';
 import '../../providers/gallery_provider.dart';
+import '../../widgets/media_player_view.dart';
 
 class MediaViewerScreen extends ConsumerWidget {
   const MediaViewerScreen({
@@ -44,18 +45,7 @@ class MediaViewerScreen extends ConsumerWidget {
               children: [
                 Expanded(
                   child: item.isVideo
-                      ? Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            CachedNetworkImage(
-                              imageUrl: item.thumbnailUrl.isEmpty ? item.url : item.thumbnailUrl,
-                              fit: BoxFit.contain,
-                            ),
-                            const Center(
-                              child: Icon(Icons.play_circle_fill, color: Colors.white70, size: 72),
-                            ),
-                          ],
-                        )
+                      ? MediaPlayerView(key: ValueKey(item.id), url: item.url)
                       : InteractiveViewer(
                           child: CachedNetworkImage(
                             imageUrl: item.url,

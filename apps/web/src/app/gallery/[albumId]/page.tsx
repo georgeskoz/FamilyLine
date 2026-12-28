@@ -12,10 +12,10 @@ import {
   updateDoc,
   increment,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   getDb,
-  getStorageInstance,
+  describeMediaFile,
+  uploadMedia,
   useAlbumMedia,
   Album,
 } from '@familyline/shared';
@@ -68,23 +68,28 @@ export default function AlbumPage() {
     e.target.value = '';
     if (!file || !firebaseUser || !album) return;
 
-    const isVideo = file.type.startsWith('video/');
+    const picked = describeMediaFile(file);
+    if (!picked) {
+      alert('Please choose a photo or video.');
+      return;
+    }
+    const isPhoto = picked.kind === 'photo';
     setUploading(true);
     try {
-      const ext = file.name.split('.').pop() ?? (isVideo ? 'mp4' : 'jpg');
-      const path = `gallery/${album.groupId}/${albumId}/${Date.now()}.${ext}`;
-      const storageRef = ref(getStorageInstance(), path);
-      await uploadBytes(storageRef, file);
-      const url = await getDownloadURL(storageRef);
+      const url = await uploadMedia(
+        `gallery/${album.groupId}/${albumId}/${crypto.randomUUID()}`,
+        file,
+        picked.contentType
+      );
 
       await addDoc(collection(getDb(), 'media'), {
         albumId,
         groupId: album.groupId,
         uploaderUid: firebaseUser.uid,
         uploaderName: userProfile?.displayName ?? 'You',
-        type: isVideo ? 'video' : 'photo',
+        type: picked.kind,
         url,
-        thumbnailUrl: url,
+        thumbnailUrl: isPhoto ? url : '',
         caption: caption.trim(),
         uploadedAt: Date.now(),
         flagged: false,
@@ -92,7 +97,7 @@ export default function AlbumPage() {
 
       const albumRef = doc(getDb(), 'albums', albumId);
       const updates: Record<string, unknown> = { mediaCount: increment(1) };
-      if (!album.coverUrl) {
+      if (!album.coverUrl && isPhoto) {
         updates.coverUrl = url;
       }
       await updateDoc(albumRef, updates);
@@ -103,7 +108,7 @@ export default function AlbumPage() {
           ? {
               ...prev,
               mediaCount: (prev.mediaCount ?? 0) + 1,
-              coverUrl: prev.coverUrl || url,
+              coverUrl: prev.coverUrl || (isPhoto ? url : ''),
             }
           : prev
       );
