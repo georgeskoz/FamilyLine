@@ -19,6 +19,19 @@ final familyPeopleProvider =
   return ref.watch(firestoreServiceProvider).watchMembers(groupId);
 });
 
+/// Everyone else in any of the families this person belongs to. A family that
+/// hasn't loaded is left out until it has.
+final relativesProvider = Provider.autoDispose<List<FamilyMemberModel>>((ref) {
+  final selfUid = ref.watch(authStateProvider).valueOrNull?.uid;
+  final groups = ref.watch(userGroupsProvider).valueOrNull ?? [];
+  return [
+    for (final group in groups)
+      for (final member in ref.watch(familyPeopleProvider(group.id)).valueOrNull ??
+          const <FamilyMemberModel>[])
+        if (member.uid != selfUid) member,
+  ];
+});
+
 typedef GroupedMembers = Map<String, List<FamilyMemberModel>>;
 
 final groupedMembersProvider = Provider<GroupedMembers>((ref) {

@@ -8,6 +8,21 @@ import '../../../providers/call_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../services/call_permissions.dart';
 
+/// Something to do on the screen behind a sheet, once the sheet has closed.
+typedef SheetAction = void Function(BuildContext screen);
+
+/// Shows a sheet that may close with a [SheetAction], then runs it.
+Future<void> showSheetThenAct(BuildContext context, WidgetBuilder builder) async {
+  // The widget that opened this may be gone once the sheet closes.
+  final screen = Navigator.of(context).context;
+  final action = await showModalBottomSheet<SheetAction>(
+    context: context,
+    isScrollControlled: true,
+    builder: builder,
+  );
+  if (action != null && screen.mounted) action(screen);
+}
+
 /// Calls a relative and shows the calling screen.
 Future<void> callMember(
   BuildContext context,

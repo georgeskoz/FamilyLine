@@ -43,22 +43,22 @@ String inviteMessage(String groupName, String inviteCode) {
       '2. Open it, tap “I have a code” and type $inviteCode';
 }
 
-/// What someone chose to do with a relative they found in their contacts.
-typedef _RelativeAction = void Function(BuildContext context);
+/// The invite to send to someone new: to [family], or only to the app for
+/// someone who isn't in a family yet.
+String tellAboutAppMessage(FamilyGroupModel? family) => family != null
+    ? inviteMessage(family.name, family.inviteCode)
+    : 'I’m on FamilyLine, where families call and message each other for free.\n'
+        'Get the app: $appInstallUrl';
 
 Future<void> showInviteFamilySheet(
   BuildContext context, {
   required String groupName,
   required String inviteCode,
-}) async {
-  // The widget that opened this may be gone once the sheet closes.
-  final screen = Navigator.of(context).context;
-  final action = await showModalBottomSheet<_RelativeAction>(
-    context: context,
-    isScrollControlled: true,
-    builder: (_) => _InviteFamilySheet(groupName: groupName, inviteCode: inviteCode),
+}) {
+  return showSheetThenAct(
+    context,
+    (_) => _InviteFamilySheet(groupName: groupName, inviteCode: inviteCode),
   );
-  if (action != null && screen.mounted) action(screen);
 }
 
 Future<void> _sendInvite(Uri uri, String fallbackMessage) async {
@@ -250,7 +250,7 @@ class _InviteFamilySheetState extends ConsumerState<_InviteFamilySheet> {
       (ref.read(userGroupsProvider).valueOrNull ?? [])
           .any((group) => group.id == relative.groupId && _isThisFamily(group));
 
-  void _finish(_RelativeAction action) => Navigator.pop(context, action);
+  void _finish(SheetAction action) => Navigator.pop(context, action);
 
   @override
   Widget build(BuildContext context) {

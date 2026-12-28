@@ -15,6 +15,7 @@ import '../../services/auth_service.dart';
 import '../../services/call_permissions.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
 import '../dashboard/widgets/member_card.dart';
+import 'contacts_tab.dart';
 
 class CallHistoryScreen extends ConsumerStatefulWidget {
   const CallHistoryScreen({super.key});
@@ -48,6 +49,13 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: const Text('Calls')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push('/keypad'),
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.dialpad),
+        label: const Text('Keypad'),
+      ),
       body: Column(
         children: [
           Padding(
@@ -68,7 +76,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
             child: SegmentedButton<int>(
               showSelectedIcon: false,
               segments: const [
-                ButtonSegment(value: 0, label: Text('People')),
+                ButtonSegment(value: 0, label: Text('Family')),
+                ButtonSegment(value: 2, label: Text('Contacts')),
                 ButtonSegment(value: 1, label: Text('Recent')),
               ],
               selected: {_tab},
@@ -77,9 +86,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           ),
           const SizedBox(height: 8),
           Expanded(
-            child: _tab == 1
-                ? _recent(historyAsync, contacts, selfUid)
-                : _people(groups, selected, visible),
+            child: switch (_tab) {
+              1 => _recent(historyAsync, contacts, selfUid),
+              2 => ContactsTab(query: _query),
+              _ => _people(groups, selected, visible),
+            },
           ),
         ],
       ),
@@ -103,7 +114,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     List<FamilyMemberModel> contacts,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
       children: [
         if (groups.length > 1) ...[
           Wrap(
@@ -163,7 +174,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     return historyAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (_, __) => const _EmptyNote(
-        'We couldn’t load your recent calls. You can still call someone from People.',
+        'We couldn’t load your recent calls. You can still call someone from Family.',
       ),
       data: (calls) {
         final filtered = _query.isEmpty
@@ -176,13 +187,13 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         if (filtered.isEmpty) {
           return _EmptyNote(
             _query.isEmpty
-                ? 'No calls yet. Choose People to call someone.'
+                ? 'No calls yet. Choose Family to call someone.'
                 : 'No recent calls match “$_query”.',
           );
         }
         final grouped = _groupCalls(filtered);
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
             for (final entry in grouped)
               if (entry.isFamilyQueue)
@@ -215,7 +226,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'They’re in another family. Choose that family under People, then call.',
+            'They’re in another family. Choose that family under Family, then call.',
           ),
         ),
       );

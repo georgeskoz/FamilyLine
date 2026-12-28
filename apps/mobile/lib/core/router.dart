@@ -8,6 +8,7 @@ import '../screens/call/call_queue_screen.dart';
 import '../screens/call/call_screen.dart';
 import '../screens/call/incoming_call_screen.dart';
 import '../screens/calls/call_history_screen.dart';
+import '../screens/calls/keypad_screen.dart';
 import '../screens/chat/chat_inbox_screen.dart';
 import '../screens/chat/chat_thread_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
@@ -375,6 +376,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/call-queue',
         builder: (_, __) => const CallQueueScreen(),
+      ),
+      GoRoute(
+        path: '/keypad',
+        builder: (_, __) => const KeypadScreen(),
       ),
       GoRoute(
         path: '/conversation/:peerUid',
