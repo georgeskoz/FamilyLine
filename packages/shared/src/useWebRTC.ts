@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import Peer from 'simple-peer';
 import { ref, set, onValue, push, remove, update } from 'firebase/database';
 import { getRtdb } from './firebaseConfig';
-import { STUN_SERVERS } from './constants';
+import { getIceServers } from './iceServers';
 import { CallStatus, CallType } from './types';
 import { decodeCallSignal, flattenIceCandidate, toSimplePeerIceSignal } from './callSignaling';
 
@@ -162,12 +162,12 @@ export function useWebRTC({
   );
 
   const createPeer = useCallback(
-    (initiator: boolean, stream: MediaStream): Peer.Instance => {
+    (initiator: boolean, stream: MediaStream, iceServers: RTCIceServer[]): Peer.Instance => {
       const peer = new Peer({
         initiator,
         trickle: true,
         stream,
-        config: { iceServers: STUN_SERVERS, iceCandidatePoolSize: 10 },
+        config: { iceServers, iceCandidatePoolSize: 10 },
       });
 
       if (initiator) {
@@ -267,12 +267,17 @@ export function useWebRTC({
     try {
       setError(null);
       setCallStatus('ringing');
+      // Asked for while the microphone starts, so it rarely adds a wait.
+      const relay = getIceServers(callId);
       const stream = await getMediaStream();
       localStreamRef.current = stream;
       setLocalStream(stream);
       updateCameraOn(stream.getVideoTracks().length > 0);
 
-      const peer = createPeer(true, stream);
+      const iceServers = await relay;
+      // The call ended while it was starting.
+      if (localStreamRef.current !== stream) return;
+      const peer = createPeer(true, stream, iceServers);
       peerRef.current = peer;
       const pending = pendingSignalsRef.current;
       pendingSignalsRef.current = [];
@@ -307,12 +312,17 @@ export function useWebRTC({
     try {
       setError(null);
       setCallStatus('ringing');
+      // Asked for while the microphone starts, so it rarely adds a wait.
+      const relay = getIceServers(callId);
       const stream = await getMediaStream();
       localStreamRef.current = stream;
       setLocalStream(stream);
       updateCameraOn(stream.getVideoTracks().length > 0);
 
-      const peer = createPeer(false, stream);
+      const iceServers = await relay;
+      // The call ended while it was starting.
+      if (localStreamRef.current !== stream) return;
+      const peer = createPeer(false, stream, iceServers);
       peerRef.current = peer;
 
       const offerUnsub = onValue(offerRef, (snapshot) => {

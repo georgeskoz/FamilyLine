@@ -3,6 +3,7 @@ import { getAuth, Auth } from 'firebase/auth';
 import { getFirestore, Firestore } from 'firebase/firestore';
 import { getDatabase, Database } from 'firebase/database';
 import { getStorage, FirebaseStorage } from 'firebase/storage';
+import { getFunctions, Functions } from 'firebase/functions';
 import { getAnalytics, Analytics } from 'firebase/analytics';
 import { getFirebasePublicEnv, isFirebaseConfigured } from './firebaseEnv';
 
@@ -74,6 +75,10 @@ export function getStorageInstance(): FirebaseStorage {
     storageInstance = getStorage(appInstance);
   }
   return storageInstance;
+}
+
+export function getFunctionsInstance(): Functions {
+  return getFunctions(getAppInstance());
 }
 
 export function getAnalyticsInstance(): Analytics | null {

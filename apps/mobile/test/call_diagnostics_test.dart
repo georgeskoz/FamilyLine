@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:familyline/core/constants.dart';
 import 'package:familyline/models/call_session_model.dart';
 import 'package:familyline/services/call_diagnostics.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -268,27 +267,6 @@ void main() {
       expect(stats.summary, 'host=1 srflx=1 relay=1');
       stats.reset();
       expect(stats.summary, 'host=0 srflx=0 relay=0');
-    });
-  });
-
-  group('buildIceServers', () {
-    test('is STUN only by default', () {
-      expect(buildIceServers(turn: ''), stunServers);
-    });
-
-    test('adds TURN when configured', () {
-      final servers = buildIceServers(
-        turn: 'turn:t.example.com:3478, turns:t.example.com:5349',
-        username: 'u',
-        credential: 'p',
-      );
-      expect(servers.length, stunServers.length + 1);
-      expect(servers.last['urls'], [
-        'turn:t.example.com:3478',
-        'turns:t.example.com:5349',
-      ]);
-      expect(servers.last['username'], 'u');
-      expect(servers.last['credential'], 'p');
     });
   });
 

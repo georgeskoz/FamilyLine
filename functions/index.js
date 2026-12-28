@@ -5,7 +5,9 @@ import { logger } from 'firebase-functions';
 import { defineSecret, defineString } from 'firebase-functions/params';
 import * as functionsV1 from 'firebase-functions/v1';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { reusableProviderToken, sendVoipPush } from './apns.js';
+import { createRelayServers, isInCall } from './callRelay.js';
 import { eraseAccount } from './eraseAccount.js';
 import { ringReceiver } from './incomingCall.js';
 
@@ -19,6 +21,10 @@ const apnsKeyId = defineString('APNS_KEY_ID', {
 });
 const appleTeamId = defineString('APPLE_TEAM_ID', { default: 'JJ74YDGCFK' });
 const bundleId = defineString('IOS_BUNDLE_ID', { default: 'com.ezetech.familyline' });
+const relayToken = defineSecret('TURN_KEY_API_TOKEN');
+const relayKeyId = defineString('TURN_KEY_ID', {
+  description: 'The Turn Token ID of the Cloudflare Realtime TURN key',
+});
 
 /** Rings the other person's iPhone when a call starts, even if the app is closed. */
 export const ringIncomingCall = onDocumentCreated(
@@ -46,6 +52,29 @@ export const ringIncomingCall = onDocumentCreated(
       log: (message) => logger.warn(message),
     });
     logger.info(`call ${callId}: ${outcome}`);
+  }
+);
+
+/** Gives someone in a call a temporary password for the call relay. */
+export const getCallRelay = onCall(
+  { secrets: [relayToken], timeoutSeconds: 10, memory: '256MiB', maxInstances: 10 },
+  async ({ auth, data }) => {
+    const uid = auth?.uid;
+    if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+    if (!(await isInCall({ db: getFirestore(), callId: data?.callId, uid }))) {
+      throw new HttpsError('permission-denied', 'Only for people in a call.');
+    }
+    try {
+      return {
+        iceServers: await createRelayServers({
+          keyId: relayKeyId.value(),
+          apiToken: relayToken.value(),
+        }),
+      };
+    } catch (error) {
+      logger.error(`no call relay: ${error.message}`);
+      throw new HttpsError('unavailable', 'The call relay is not available.');
+    }
   }
 );
 
