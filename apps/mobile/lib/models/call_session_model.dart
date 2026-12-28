@@ -23,6 +23,8 @@ class CallSessionModel {
     this.queueSessionId,
     this.receiverUid,
     this.receiverName,
+    this.callerNumber,
+    this.receiverNumber,
     this.deliveredAt,
     this.answeredAt,
     this.endedAt,
@@ -33,11 +35,17 @@ class CallSessionModel {
 
   final String id;
   final String? queueSessionId;
+
+  /// Empty for a call to someone's number from outside their families.
   final String groupId;
   final String callerUid;
   final String callerName;
   final String? receiverUid;
   final String? receiverName;
+
+  /// How to call each other back. Only set outside the family.
+  final String? callerNumber;
+  final String? receiverNumber;
   final List<String> receiverUids;
   final CallType type;
   final CallSessionStatus status;
@@ -49,6 +57,8 @@ class CallSessionModel {
   final int? queuePosition;
   final int? queueSize;
 
+  bool get isOutsideFamily => groupId.isEmpty;
+
   factory CallSessionModel.fromFirestore(Map<String, dynamic> data, String id) {
     return CallSessionModel(
       id: id,
@@ -58,6 +68,8 @@ class CallSessionModel {
       callerName: data['callerName'] as String? ?? '',
       receiverUid: data['receiverUid'] as String?,
       receiverName: data['receiverName'] as String?,
+      callerNumber: data['callerNumber'] as String?,
+      receiverNumber: data['receiverNumber'] as String?,
       receiverUids: List<String>.from(data['receiverUids'] as List? ?? []),
       type: data['type'] == 'video' ? CallType.video : CallType.voice,
       status: _parseStatus(data['status'] as String?),
@@ -78,6 +90,8 @@ class CallSessionModel {
         'callerName': callerName,
         if (receiverUid != null) 'receiverUid': receiverUid,
         if (receiverName != null) 'receiverName': receiverName,
+        if (callerNumber != null) 'callerNumber': callerNumber,
+        if (receiverNumber != null) 'receiverNumber': receiverNumber,
         'receiverUids': receiverUids,
         'type': type == CallType.video ? 'video' : 'voice',
         'status': _statusToString(status),

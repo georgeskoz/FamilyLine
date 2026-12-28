@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/call_history.dart';
@@ -17,6 +18,7 @@ import '../models/moment_model.dart';
 import '../models/report_model.dart';
 import '../models/user_model.dart';
 import 'call_signaling.dart';
+import 'phone_directory.dart';
 
 class InviteLookup {
   const InviteLookup({
@@ -63,6 +65,11 @@ class FirestoreService {
       _db.collection('doorbellEvents');
   CollectionReference<Map<String, dynamic>> get _announcements =>
       _db.collection('announcements');
+
+  /// One document per phone number, so a number can be looked up but the
+  /// people in it can't be listed.
+  CollectionReference<Map<String, dynamic>> get _phoneDirectory =>
+      _db.collection('phoneDirectory');
 
   CollectionReference<Map<String, dynamic>> get _voipTokens =>
       _db.collection('voipTokens');
@@ -125,6 +132,53 @@ class FirestoreService {
       batch.update(member.reference, {'photoURL': photoURL});
     }
     await batch.commit();
+  }
+
+  /// Lets anyone who knows [number] find [profile] by it, or nobody if it is
+  /// null. False if someone else already uses that number.
+  Future<bool> listPhoneNumber(UserModel profile, String? number) async {
+    final uid = profile.uid;
+    final old = profile.directoryNumber;
+    final entry = {'uid': uid, 'displayName': profile.displayName};
+
+    final batch = _db.batch();
+    var changed = false;
+    if (old.isNotEmpty && old != number) {
+      final oldEntry = await _phoneDirectory.doc(old).get();
+      if (oldEntry.data()?['uid'] == uid) batch.delete(oldEntry.reference);
+      changed = true;
+    }
+    String? holder;
+    if (number != null) {
+      final current = (await _phoneDirectory.doc(number).get()).data();
+      holder = current?['uid'] as String?;
+      if (old != number || !mapEquals(current, entry)) {
+        batch.set(_phoneDirectory.doc(number), entry);
+        changed = true;
+      }
+    }
+    if (!changed) return true;
+    batch.update(_users.doc(uid), {'directoryNumber': number ?? ''});
+    try {
+      await batch.commit();
+      return true;
+    } on FirebaseException catch (e) {
+      // The rules let go of a number once its holder has stopped using it.
+      if (e.code != 'permission-denied' || holder == null || holder == uid) rethrow;
+      if (old.isNotEmpty) await listPhoneNumber(profile, null);
+      return false;
+    }
+  }
+
+  Future<DirectoryPerson?> findByPhoneNumber(String number) async {
+    final data =
+        (await _phoneDirectory.doc(number).get(const GetOptions(source: Source.server))).data();
+    if (data == null) return null;
+    return DirectoryPerson(
+      uid: data['uid'] as String,
+      displayName: data['displayName'] as String? ?? '',
+      number: number,
+    );
   }
 
   /// Stops [otherUid] calling and messaging [uid]. The security rules and the

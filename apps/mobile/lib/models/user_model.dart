@@ -16,6 +16,7 @@ class UserModel {
     this.status,
     this.suspended,
     this.notificationsEnabled,
+    this.directoryNumber = '',
     this.blockedPeople = const {},
     this.hiddenContent = const {},
   });
@@ -32,6 +33,9 @@ class UserModel {
   final UserStatus? status;
   final bool? suspended;
   final bool? notificationsEnabled;
+
+  /// The number people outside the family can find them by, if any.
+  final String directoryNumber;
 
   /// The people this person blocked: their uid and the name they had then.
   final Map<String, String> blockedPeople;
@@ -52,6 +56,7 @@ class UserModel {
       createdAt: (data['createdAt'] as num?)?.toInt() ?? 0,
       dateOfBirth: data['dateOfBirth'] as String?,
       isMinor: data['isMinor'] as bool?,
+      directoryNumber: data['directoryNumber'] as String? ?? '',
       blockedPeople: {
         for (final entry in (data['blockedPeople'] as Map? ?? const {}).entries)
           entry.key.toString(): entry.value.toString(),
@@ -100,6 +105,7 @@ class UserModel {
       status: status,
       suspended: suspended,
       notificationsEnabled: notificationsEnabled,
+      directoryNumber: directoryNumber,
       blockedPeople: blockedPeople,
       hiddenContent: hiddenContent,
     );

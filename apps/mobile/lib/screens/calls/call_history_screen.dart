@@ -8,12 +8,16 @@ import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../models/family_group_model.dart';
 import '../../models/family_member_model.dart';
+import '../../models/report_model.dart';
 import '../../providers/call_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/call_permissions.dart';
+import '../../services/phone_directory.dart';
+import '../../widgets/safety_actions.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
+import '../dashboard/widgets/member_actions.dart';
 import '../dashboard/widgets/member_card.dart';
 import 'contacts_tab.dart';
 
@@ -222,6 +226,32 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         break;
       }
     }
+    if (member == null && session.isOutsideFamily) {
+      final outgoing = session.receiverUid != ref.read(authStateProvider).valueOrNull?.uid;
+      final name = (outgoing ? session.receiverName : session.callerName) ?? '';
+      final number = outgoing ? session.receiverNumber : session.callerNumber;
+      if (number == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${name.isEmpty ? 'They' : name} can’t be called back here, because their '
+              'phone number isn’t on FamilyLine.',
+            ),
+          ),
+        );
+        return;
+      }
+      await callPerson(
+        context,
+        DirectoryPerson(
+          uid: outgoing ? session.receiverUid! : session.callerUid,
+          displayName: name,
+          number: number,
+        ),
+        session.type,
+      );
+      return;
+    }
     if (member == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -352,12 +382,24 @@ class _CallTile extends StatelessWidget {
         contentPadding: const EdgeInsets.only(left: 16, right: 4),
         title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(
-          '$what · $when',
+          '$what · $when${session.isOutsideFamily ? '\nNot in your family' : ''}',
           style: TextStyle(
             color: unanswered && !outgoing ? AppColors.dangerText : AppColors.textSecondary,
           ),
         ),
-        trailing: _CallBackButton(name: name, type: session.type, onPressed: onCallBack),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CallBackButton(name: name, type: session.type, onPressed: onCallBack),
+            if (session.isOutsideFamily)
+              SafetyMenu(
+                target: ReportTarget.person(
+                  uid: outgoing ? session.receiverUid ?? '' : session.callerUid,
+                  name: name,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

@@ -58,6 +58,7 @@ const docs = {
   'callSessions/c1': { callerUid: 'bob', receiverUids: ['ann'] },
   'callSessions/c2': { callerUid: 'bob', receiverUids: ['cy'] },
   'voipTokens/t': { uid: 'ann' },
+  'phoneDirectory/+15145550142': { uid: 'ann', displayName: 'Ann' },
   'reports/r1': { reporterUid: 'ann', reportedUid: 'cy' },
   'reports/r2': { reporterUid: 'cy', reportedUid: 'ann' },
 };
@@ -96,6 +97,7 @@ test('her things are gone and everyone else’s stay', async () => {
     'conversations/ann__bob/messages/m',
     'callSessions/c1',
     'voipTokens/t',
+    'phoneDirectory/+15145550142',
   ];
   for (const path of gone) assert.equal(await read(path), undefined, path);
   const kept = [

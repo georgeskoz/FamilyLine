@@ -17,6 +17,7 @@ import '../../services/auth_service.dart';
 import '../../services/callkit_coordinator.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/phone_directory.dart';
 import '../../services/storage_service.dart';
 import 'family_people_screen.dart';
 
@@ -118,6 +119,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (mounted) setState(() => _saving = false);
     }
   }
+
+  String _phoneHelp(DirectoryListing? listing) => switch (listing) {
+        DirectoryListing.listed =>
+          'Any adult on FamilyLine who knows this number can call you for free. Remove it '
+              'to only get calls from your family.',
+        DirectoryListing.noNumber =>
+          'Add it so that people on FamilyLine who know your number can call you for free.',
+        DirectoryListing.unclearNumber =>
+          'Add your country code, such as +1, so that people who know this number can call '
+              'you for free.',
+        DirectoryListing.taken =>
+          'Someone else on FamilyLine already uses this number, so calls to it won’t reach '
+              'you. Please contact support.',
+        DirectoryListing.minor || null => 'Your family sees this number.',
+      };
 
   void _tell(String message) {
     if (!mounted) return;
@@ -281,7 +297,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   TextField(
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(labelText: 'Phone number (optional)'),
+                    decoration: InputDecoration(
+                      labelText: 'Phone number (optional)',
+                      helperText: _phoneHelp(ref.watch(directoryListingProvider).valueOrNull),
+                      helperMaxLines: 4,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   DateOfBirthField(

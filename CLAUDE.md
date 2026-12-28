@@ -59,6 +59,7 @@ All apps share a single Firebase project:
 | `conversations` | participantUids[], groupId, lastMessageText, lastMessageAt, unreadCounts |
 | `conversations/{id}/messages` | senderUid, recipientUid, text, createdAt, read |
 | `voipTokens` | {pushToken}: uid, environment (iPhones that ring; server-read only) |
+| `phoneDirectory` | {+number}: uid, displayName (look up one number; can't be listed) |
 | `doorbellEvents` | groupId, ringerUid, ringerName, createdAt, status |
 | `announcements` | groupId, title, body, category, media[], pinned, originAnnouncementId, visibility (`everyone` = public, else family) |
 | `adminLogs` | action, adminUid, targetId, timestamp |
@@ -83,6 +84,10 @@ Signaling happens once per call, so every offer includes a video line even for a
 ## Ringing a closed iPhone
 
 A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes. Android does not ring when closed yet.
+
+## Calling people outside the family
+
+Any adult can call any other adult on FamilyLine whose number they know, free and with no request to accept. `phone_directory.dart` lists each adult under the number in their profile (`users.directoryNumber` names the entry that counts) and looks up only the number being dialled or the one contact opened; never send the contact list. Such a call has `groupId: ''` and a `receiverNumber`, which `firestore.rules` checks along with blocking and age. People under 18 only call and get calls within their families. Numbers are typed in, not verified, so screens say a caller is "Not in your family" and show the name as one the person chose. The website rings for these calls but can't make them.
 
 ## Running a family
 

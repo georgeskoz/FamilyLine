@@ -295,6 +295,58 @@ service cloud.firestore {
       );
     }
 
+    // Outside a family, adults can call each other if they know the number the
+    // other person is listed under. A caller's own number must be theirs.
+    function isCallToNumber(data) {
+      return data.receiverUid != request.auth.uid &&
+        isAdult() &&
+        exists(userPath(data.receiverUid)) &&
+        !isMinorProfile(get(userPath(data.receiverUid)).data) &&
+        isListedUnder(data.receiverUid, data.receiverNumber) &&
+        (!('callerNumber' in data) || isListedUnder(request.auth.uid, data.callerNumber));
+    }
+
+    function numberPath(number) {
+      return /databases/$(database)/documents/phoneDirectory/$(number);
+    }
+
+    // Someone is only listed under the one number their profile names.
+    function isListedUnder(uid, number) {
+      return get(numberPath(number)).data.uid == uid &&
+        get(userPath(uid)).data.get('directoryNumber', '') == number;
+    }
+
+    // One document per phone number: whoever knows a number can look it up, but
+    // nobody can list the people in here. Numbers are not verified, so the
+    // first person to add one keeps it until they stop using it or someone
+    // proves it is theirs by signing in with it.
+    match /phoneDirectory/{number} {
+      function isFree() {
+        let holder = userPath(resource.data.uid);
+        return !exists(holder) ||
+          get(holder).data.get('directoryNumber', '') != number;
+      }
+
+      allow get: if isSignedIn() && (isAdult() || resource.data.uid == request.auth.uid);
+      allow list: if isSuperAdmin();
+      allow create, update: if isSignedIn() &&
+        isAdult() &&
+        number.matches('^[+][1-9][0-9]{6,14}$') &&
+        request.resource.data.keys().hasOnly(['uid', 'displayName']) &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.displayName is string &&
+        request.resource.data.displayName.size() <= 100 &&
+        getAfter(userPath(request.auth.uid)).data.directoryNumber == number &&
+        (
+          resource == null ||
+          resource.data.uid == request.auth.uid ||
+          request.auth.token.get('phone_number', '') == number ||
+          isFree()
+        );
+      allow delete: if isSignedIn() &&
+        (resource.data.uid == request.auth.uid || isSuperAdmin());
+    }
+
     match /callSessions/{callId} {
       allow read: if isSignedIn() && (
         resource.data.callerUid == request.auth.uid ||
@@ -306,8 +358,10 @@ service cloud.firestore {
       allow create: if isSignedIn() &&
         request.resource.data.callerUid == request.auth.uid &&
         request.resource.data.receiverUids == [request.resource.data.receiverUid] &&
-        isGroupMember(request.resource.data.groupId, request.auth.uid) &&
-        isGroupMember(request.resource.data.groupId, request.resource.data.receiverUid) &&
+        (request.resource.data.groupId == ''
+          ? isCallToNumber(request.resource.data)
+          : (isGroupMember(request.resource.data.groupId, request.auth.uid) &&
+             isGroupMember(request.resource.data.groupId, request.resource.data.receiverUid))) &&
         !isBlockedBy(request.resource.data.receiverUid);
       allow update: if isSuperAdmin() || (
         isSignedIn() &&

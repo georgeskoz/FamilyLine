@@ -137,7 +137,21 @@ class AuthService {
         EmailAuthProvider.credential(email: user.email!, password: password),
       );
     }
+    await _unlistPhoneNumber(user.uid);
     await user.delete();
+  }
+
+  /// The server also does this, but nobody should reach a deleted account in
+  /// the meantime. It must not keep anyone from deleting theirs.
+  Future<void> _unlistPhoneNumber(String uid) async {
+    try {
+      final profile = await _firestore.getUser(uid).timeout(const Duration(seconds: 5));
+      if (profile == null) return;
+      await _firestore.listPhoneNumber(profile, null).timeout(const Duration(seconds: 5));
+    } catch (e) {
+      // ignore: avoid_print
+      print('[Auth] could not unlist the phone number: $e');
+    }
   }
 
   Future<void> signOut() async {

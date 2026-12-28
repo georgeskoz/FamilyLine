@@ -118,6 +118,7 @@ describe('ringing the receiver', () => {
   };
   const call = {
     status: 'ringing',
+    groupId: 'A',
     callerUid: 'ann',
     callerName: 'Ann',
     receiverUid: 'bob',
@@ -166,6 +167,10 @@ describe('ringing the receiver', () => {
       type: 'video',
       startedAt: NOW,
     });
+  });
+  test('says when the caller is not family', async () => {
+    await ring({ call: { ...call, groupId: '' } });
+    assert.equal(sent[0].payload.callerName, 'Ann (not in your family)');
   });
   test('does not ring for a call that is over or too old', async () => {
     docs['callSessions/c'] = { ...call, status: 'ended' };

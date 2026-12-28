@@ -662,6 +662,85 @@ describe('calls', () => {
     await assertFails(updateDoc(at('connie', 'callSessions/c'), { status: 'ended' }));
     await assertFails(updateDoc(at('bob', 'callSessions/c'), { callerUid: 'bob' }));
   });
+  describe('to someone outside the family', () => {
+    const ANN = '+15145550142';
+    const CAT = '+15145550177';
+    const list = (uid, number, extra = {}, token) => {
+      const f = env.authenticatedContext(uid, token).firestore();
+      const batch = writeBatch(f);
+      batch.set(doc(f, `phoneDirectory/${number}`), { uid, displayName: uid, ...extra });
+      batch.update(doc(f, `users/${uid}`), { directoryNumber: number });
+      return batch.commit();
+    };
+    const dial = (uid, receiverUid, receiverNumber, extra = {}) =>
+      addDoc(collection(db(uid), 'callSessions'), {
+        groupId: '',
+        callerUid: uid,
+        receiverUid,
+        receiverUids: [receiverUid],
+        receiverNumber,
+        status: 'ringing',
+        ...extra,
+      });
+
+    test('anyone who knows an adult’s number can call it', async () => {
+      await assertSucceeds(list('cat', CAT));
+      await assertSucceeds(getDoc(at('ann', `phoneDirectory/${CAT}`)));
+      const call = await assertSucceeds(dial('ann', 'cat', CAT));
+      await assertSucceeds(updateDoc(at('cat', call.path), { status: 'active' }));
+      await assertFails(getDoc(at('eve', call.path)));
+      // Knowing who they are is not enough.
+      await assertFails(dial('ann', 'cat', ANN));
+      await assertFails(dial('ann', 'eve', CAT));
+      await assertFails(dial('cat', 'cat', CAT));
+    });
+    test('the number a caller shows is their own', async () => {
+      await list('cat', CAT);
+      await assertFails(dial('ann', 'cat', CAT, { callerNumber: CAT }));
+      await list('ann', ANN);
+      await assertSucceeds(dial('ann', 'cat', CAT, { callerNumber: ANN }));
+    });
+    test('blocked and suspended people cannot call', async () => {
+      await list('cat', CAT);
+      await assertFails(dial('bad', 'cat', CAT));
+      await updateDoc(at('cat', 'users/cat'), { 'blockedPeople.ann': 'Ann' });
+      await assertFails(dial('ann', 'cat', CAT));
+    });
+    test('children are left out', async () => {
+      await list('cat', CAT);
+      for (const child of ['kid', 'teen']) {
+        await assertFails(list(child, ANN));
+        await assertFails(getDoc(at(child, `phoneDirectory/${CAT}`)));
+        await assertFails(dial(child, 'cat', CAT));
+      }
+      // Even one listed before their age was known.
+      await updateDoc(at('cat', 'users/cat'), { isMinor: true });
+      await assertFails(dial('ann', 'cat', CAT));
+    });
+    test('the directory cannot be listed or filled in for others', async () => {
+      await list('cat', CAT);
+      await assertFails(getDocs(collection(db('ann'), 'phoneDirectory')));
+      await assertFails(getDoc(at(null, `phoneDirectory/${CAT}`)));
+      await assertFails(list('ann', ANN, { uid: 'bob' }));
+      await assertFails(list('ann', '5145550142'));
+      await assertFails(
+        setDoc(at('ann', `phoneDirectory/${ANN}`), { uid: 'ann', displayName: 'Ann' })
+      );
+      await assertFails(deleteDoc(at('ann', `phoneDirectory/${CAT}`)));
+    });
+    test('a number belongs to one person until they stop using it', async () => {
+      await list('cat', CAT);
+      await assertFails(list('ann', CAT));
+      await assertSucceeds(list('cat', CAT, { displayName: 'Cat' }));
+      // Signing in with the number proves whose it is.
+      await assertSucceeds(list('eve', CAT, {}, { phone_number: CAT }));
+      await assertFails(dial('ann', 'cat', CAT));
+      await updateDoc(at('eve', 'users/eve'), { directoryNumber: '' });
+      await assertFails(dial('ann', 'eve', CAT));
+      await assertSucceeds(list('ann', CAT));
+      await assertSucceeds(deleteDoc(at('ann', `phoneDirectory/${CAT}`)));
+    });
+  });
   test('only the two callers can use the call signals', async () => {
     const r = (uid, path) => dbRef(as(uid).database(), path);
     await assertFails(set(r('eve', 'calls/1/offer'), 'x'));

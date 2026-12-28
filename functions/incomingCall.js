@@ -27,7 +27,9 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
 
   const payload = {
     callId,
-    callerName: String(call.callerName ?? '').slice(0, 60),
+    // Anyone can choose any name, so a caller from outside the family is marked.
+    callerName:
+      String(call.callerName ?? '').slice(0, 60) + (call.groupId ? '' : ' (not in your family)'),
     type: call.type === 'video' ? 'video' : 'voice',
     startedAt: createdAtMs,
   };

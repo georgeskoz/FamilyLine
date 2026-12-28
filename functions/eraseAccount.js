@@ -16,7 +16,7 @@ export async function eraseAccount({ db, bucket, uid }) {
 
   await leaveFamilies({ db, bucket, uid, find });
 
-  const [moments, media, albums, news, chats, made, received, bells, links, asks, tokens, reports] =
+  const [moments, media, albums, news, chats, made, received, bells, links, asks, tokens, numbers, reports] =
     await Promise.all([
       find('moments', 'senderUid', '==', uid),
       find('media', 'uploaderUid', '==', uid),
@@ -29,6 +29,7 @@ export async function eraseAccount({ db, bucket, uid }) {
       find('connectRequests', 'requestedByUid', '==', uid),
       find('minorJoinRequests', 'userUid', '==', uid),
       find('voipTokens', 'uid', '==', uid),
+      find('phoneDirectory', 'uid', '==', uid),
       find('reports', 'reporterUid', '==', uid),
     ]);
 
@@ -46,7 +47,7 @@ export async function eraseAccount({ db, bucket, uid }) {
   for (const doc of [...chats, ...news]) await db.recursiveDelete(doc.ref);
   await write(
     db,
-    [...moments, ...media, ...made, ...received, ...bells, ...asks, ...tokens],
+    [...moments, ...media, ...made, ...received, ...bells, ...asks, ...tokens, ...numbers],
     (batch, doc) => batch.delete(doc.ref)
   );
 
