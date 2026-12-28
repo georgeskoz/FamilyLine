@@ -25,11 +25,11 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
   if (latest.data()?.status !== 'ringing') return 'already-over';
   if (tokens.empty) return 'no-iphone';
 
+  const name = String(call.callerName ?? '').slice(0, 60);
   const payload = {
     callId,
     // Anyone can choose any name, so a caller from outside the family is marked.
-    callerName:
-      String(call.callerName ?? '').slice(0, 60) + (call.groupId ? '' : ' (not in your family)'),
+    callerName: call.groupId ? name : `${name || 'Someone'} (not in your family)`,
     type: call.type === 'video' ? 'video' : 'voice',
     startedAt: createdAtMs,
   };

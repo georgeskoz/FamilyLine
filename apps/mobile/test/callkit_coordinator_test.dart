@@ -289,6 +289,32 @@ void main() {
     expect(webrtc.log, ['mute true']);
   });
 
+  test('someone outside the family rings too, marked as such', () async {
+    await startSignedIn();
+    String? name;
+    messenger.setMockMethodCallHandler(_channel, (call) async {
+      name = (call.arguments as Map)['callerName'] as String?;
+      return 'ringing';
+    });
+    const stranger = CallSessionModel(
+      id: 'c1',
+      groupId: '',
+      callerUid: 'eve',
+      callerName: 'Mom',
+      receiverUid: 'bob',
+      receiverUids: ['bob'],
+      type: CallType.voice,
+      status: CallSessionStatus.ringing,
+      startedAt: 1,
+    );
+    firestore.latest = stranger;
+    expect(await coordinator.ring(stranger), isTrue);
+    expect(name, 'Mom (not in your family)');
+    await send('answer');
+    await settle();
+    expect(webrtc.log, ['answer c1 as bob']);
+  });
+
   test('the open app rings through iOS, or by itself if iOS cannot', () async {
     await startSignedIn();
     expect(await coordinator.ring(_call()), isTrue);
