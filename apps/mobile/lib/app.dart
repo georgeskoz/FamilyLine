@@ -18,6 +18,7 @@ import 'services/firestore_service.dart';
 import 'services/incoming_call_ringer.dart';
 import 'services/notification_service.dart';
 import 'widgets/account_paused_screen.dart';
+import 'widgets/keyboard_closer.dart';
 
 class FamilyLineApp extends ConsumerStatefulWidget {
   const FamilyLineApp({super.key});
@@ -189,7 +190,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
       routerConfig: router,
       builder: (_, child) => paused
           ? AccountPausedScreen(onSignOut: () => ref.read(authServiceProvider).signOut())
-          : child!,
+          : KeyboardCloser(child: child!),
     );
   }
 }
