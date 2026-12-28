@@ -51,7 +51,7 @@
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>FamilyLine needs to save photos to your library</string>
 	<key>NSContactsUsageDescription</key>
-	<string>FamilyLine lets you pick a relative from your contacts to invite or message them. Your contacts are not uploaded.</string>
+	<string>FamilyLine shows your contacts so you can call, message or invite someone. Your contacts stay on your phone and are not uploaded.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -1,15 +1,20 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_contacts/flutter_contacts.dart' as fc;
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/family_member_model.dart';
 
-/// One person chosen from the phone's contact list.
+/// One person from the phone's contact list.
 class PhoneContact {
   const PhoneContact({required this.name, required this.numbers});
 
   final String name;
   final List<String> numbers;
+
+  /// Their name, or their number if they were saved without one.
+  String get label => name.isNotEmpty ? name : (numbers.firstOrNull ?? '');
 }
 
 /// Opens the phone's own contact list and returns the person chosen, or null
@@ -69,6 +74,88 @@ FamilyMemberModel? findRelative(
 /// in. iPhone and Android expect a different character before the message.
 Uri textMessageUri(String message, {String number = ''}) {
   final to = number.replaceAll(RegExp(r'[^\d+]'), '');
+  if (message.isEmpty) return Uri.parse('sms:$to');
   final separator = defaultTargetPlatform == TargetPlatform.iOS ? '&' : '?';
   return Uri.parse('sms:$to${separator}body=${Uri.encodeComponent(message)}');
 }
+
+/// Whether iPhone lets FamilyLine show the contact list.
+enum ContactsAccess {
+  notAsked,
+  denied,
+
+  /// Only the contacts the person ticked (iOS 18 and later).
+  some,
+  all;
+
+  bool get canRead => this == some || this == all;
+}
+
+/// The phone's whole contact list. It is read when needed and only ever held
+/// in memory: never saved by FamilyLine and never sent anywhere.
+abstract class PhoneBook {
+  Future<ContactsAccess> access();
+  Future<ContactsAccess> askForAccess();
+  Future<void> openSettings();
+
+  /// Everyone who has a phone number.
+  Future<List<PhoneContact>> people();
+}
+
+class DevicePhoneBook implements PhoneBook {
+  const DevicePhoneBook();
+
+  static ContactsAccess _toAccess(fc.PermissionStatus status) => switch (status) {
+        fc.PermissionStatus.granted => ContactsAccess.all,
+        fc.PermissionStatus.limited => ContactsAccess.some,
+        fc.PermissionStatus.denied ||
+        fc.PermissionStatus.notDetermined =>
+          ContactsAccess.notAsked,
+        fc.PermissionStatus.permanentlyDenied ||
+        fc.PermissionStatus.restricted =>
+          ContactsAccess.denied,
+      };
+
+  @override
+  Future<ContactsAccess> access() async =>
+      _toAccess(await fc.FlutterContacts.permissions.check(fc.PermissionType.read));
+
+  @override
+  Future<ContactsAccess> askForAccess() async =>
+      _toAccess(await fc.FlutterContacts.permissions.request(fc.PermissionType.read));
+
+  @override
+  Future<void> openSettings() => fc.FlutterContacts.permissions.openSettings();
+
+  @override
+  Future<List<PhoneContact>> people() async {
+    final contacts = await fc.FlutterContacts.getAll(
+      properties: {fc.ContactProperty.phone},
+    );
+    return [
+      for (final contact in contacts)
+        if (contact.phones.isNotEmpty)
+          PhoneContact(
+            name: (contact.displayName ?? '').trim(),
+            numbers: {for (final phone in contact.phones) phone.number}.toList(),
+          ),
+    ];
+  }
+}
+
+final phoneBookProvider = Provider<PhoneBook>((ref) => const DevicePhoneBook());
+
+/// Opens the Phone or Messages app. False if the phone has no app for it.
+final openUriProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) => (uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      return false;
+    }
+  },
+);
+
+/// A normal phone call, made by the Phone app.
+Uri phoneCallUri(String number) =>
+    Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^\d+*#]'), ''));
