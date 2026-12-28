@@ -7,8 +7,8 @@ Private family communication platform — consumer website, admin panel, iOS app
 ```
 familyline/
 ├── apps/
-│   ├── web/          # Consumer website (Next.js 14) — port 3000
-│   ├── admin/        # Admin panel (Next.js 14) — port 3001
+│   ├── web/          # Consumer website (Next.js 16) — port 3000
+│   ├── admin/        # Admin panel (Next.js 16) — port 3001
 │   └── mobile/       # Flutter iOS app (FamilyLine)
 ├── packages/
 │   └── shared/       # Firebase config, types, WebRTC hook
@@ -83,7 +83,7 @@ Wait until you see `✓ Ready` for both web and admin before opening the browser
 ## Tech Stack
 
 - **Monorepo**: Turborepo + npm workspaces
-- **Frontend**: Next.js 14 (App Router), Tailwind CSS, TypeScript
+- **Frontend**: Next.js 16 (App Router), Tailwind CSS, TypeScript
 - **Mobile**: Flutter (iOS), Riverpod, GoRouter, Firebase
 - **Backend**: Firebase v10 (Auth, Firestore, RTDB, Storage)
 - **Calling**: WebRTC via simple-peer / flutter_webrtc with Firebase RTDB signaling

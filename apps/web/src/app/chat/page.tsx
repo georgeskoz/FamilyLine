@@ -25,6 +25,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
+import { useHiddenFromMe } from '@/components/Safety';
 import { Avatar } from '@/components/Avatar';
 
 function peerUidOf(conversation: Conversation, selfUid: string) {
@@ -61,7 +62,12 @@ export default function ChatInboxPage() {
   const [activeGroupId, setActiveGroupId] = useState('');
   const { members } = useFamilyMembers(activeGroupId || undefined);
 
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const { isBlocked, isHidden } = useHiddenFromMe();
+  const [allConversations, setConversations] = useState<Conversation[]>([]);
+  const conversations = useMemo(
+    () => allConversations.filter((c) => !c.participantUids.some(isBlocked)),
+    [allConversations, isBlocked]
+  );
   const [loading, setLoading] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -193,7 +199,7 @@ export default function ChatInboxPage() {
               read: Boolean(data.read),
             } satisfies ChatMessage;
             const haystack = `${message.text} ${messagePreview(message)}`.toLowerCase();
-            if (haystack.includes(q)) {
+            if (haystack.includes(q) && !isHidden(message.id)) {
               hits.push({ conversation, message });
             }
           }
@@ -212,7 +218,7 @@ export default function ChatInboxPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery, searchOpen, conversations]);
+  }, [searchQuery, searchOpen, conversations, isHidden]);
 
   const setArchived = useCallback(
     async (conversationId: string, value: boolean) => {
@@ -226,7 +232,7 @@ export default function ChatInboxPage() {
     [uid]
   );
 
-  const otherMembers = members.filter((m) => m.uid !== uid);
+  const otherMembers = members.filter((m) => m.uid !== uid && !isBlocked(m.uid));
 
   return (
     <AuthGuard>

@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   Camera,
+  Flag,
   Image as ImageIcon,
   Mic,
   Paperclip,
@@ -50,6 +51,8 @@ import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
 import { Avatar } from '@/components/Avatar';
+import { SafetyMenu, useHiddenFromMe, useSafetyActions } from '@/components/Safety';
+import { refuseOffensiveText } from '@/lib/contentFilter';
 import { friendlyError } from '@/lib/friendlyError';
 
 function previewForType(type: ChatMessageType, text: string) {
@@ -91,7 +94,9 @@ function ChatThreadInner() {
   const { members } = useFamilyMembers(activeGroupId || undefined);
 
   const conversationId = uid && peerUid ? conversationIdFor(uid, peerUid) : '';
+  const { isBlocked, isHidden } = useHiddenFromMe();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const visibleMessages = messages.filter((m) => !isHidden(m.id));
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -287,6 +292,8 @@ function ChatThreadInner() {
     if (trimmed.length > MAX_CHAT_MESSAGE_LENGTH) {
       throw new Error(`Messages can be at most ${MAX_CHAT_MESSAGE_LENGTH} characters.`);
     }
+
+    refuseOffensiveText(trimmed);
 
     setSending(true);
     try {
@@ -503,15 +510,24 @@ function ChatThreadInner() {
             <div className="min-w-0 flex-1">
               <p className="truncate font-semibold text-navy">{peerName}</p>
             </div>
+            <SafetyMenu
+              target={{
+                targetType: 'person',
+                targetId: peerUid,
+                reportedUid: peerUid,
+                reportedName: peerName,
+                groupId: activeGroupId,
+              }}
+            />
           </header>
 
           <div className="flex-1 space-y-2 overflow-y-auto px-3 py-3">
             {loading ? (
               <p className="py-12 text-center text-navy/50">Loading…</p>
-            ) : messages.length === 0 ? (
+            ) : visibleMessages.length === 0 ? (
               <p className="py-12 text-center text-navy/50">Say hello to {peerName}.</p>
             ) : (
-              messages.map((message) => {
+              visibleMessages.map((message) => {
                 const mine = message.senderUid === uid;
                 return (
                   <MessageBubble
@@ -532,6 +548,8 @@ function ChatThreadInner() {
                       })
                     }
                     onOpenPhoto={(url) => setFullscreenUrl(url)}
+                    peerName={peerName}
+                    groupId={activeGroupId}
                   />
                 );
               })
@@ -557,7 +575,7 @@ function ChatThreadInner() {
             </div>
           )}
 
-          {sendError && (
+          {sendError && !isBlocked(peerUid) && (
             <p
               className="mx-3 mb-2 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700"
               role="alert"
@@ -566,108 +584,112 @@ function ChatThreadInner() {
             </p>
           )}
 
-          <form
-            onSubmit={handleSendText}
-            className="sticky bottom-0 border-t border-navy/10 bg-white/95 px-3 py-2 backdrop-blur-sm safe-area-bottom"
-          >
-            {recording ? (
-              <div className="flex items-center gap-3 py-1">
-                <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
-                <span className="flex-1 font-medium text-navy">
-                  Recording {formatDuration(recordSeconds)}
-                </span>
-                <button
-                  type="button"
-                  className="min-h-touch px-3 font-semibold text-navy/70 hover:text-navy"
-                  onClick={cancelRecording}
-                >
-                  Cancel
-                </button>
-                <button type="button" className="btn-navy !px-4" onClick={stopRecording}>
-                  <Send className="h-4 w-4" />
-                  Send
-                </button>
-              </div>
-            ) : (
-              <div className="relative flex items-end gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,video/*"
-                  className="hidden"
-                  onChange={handleAttach}
-                />
-                {attachOpen && (
-                  <div className="absolute bottom-16 left-3 z-10 w-52 rounded-xl bg-white p-1 shadow-lg ring-1 ring-navy/10">
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
-                      onClick={() => openAttach('image/*', 'user')}
-                    >
-                      <Camera className="h-4 w-4" /> Take a photo
-                    </button>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
-                      onClick={() => openAttach('image/*')}
-                    >
-                      <ImageIcon className="h-4 w-4" /> Choose a photo
-                    </button>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
-                      onClick={() => openAttach('video/*', 'user')}
-                    >
-                      <Video className="h-4 w-4" /> Record a video
-                    </button>
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
-                      onClick={() => openAttach('video/*')}
-                    >
-                      <Video className="h-4 w-4" /> Choose a video
-                    </button>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="flex min-h-touch min-w-touch items-center justify-center rounded-full text-navy/60 hover:bg-navy/5 hover:text-navy disabled:opacity-40"
-                  aria-label="Send a photo or video"
-                  disabled={sending}
-                  onClick={() => setAttachOpen((open) => !open)}
-                >
-                  <Paperclip className="h-5 w-5" />
-                </button>
-                <input
-                  value={text}
-                  onChange={(e) => setText(e.target.value.slice(0, MAX_CHAT_MESSAGE_LENGTH))}
-                  placeholder="Message"
-                  className="input-field !min-h-11 flex-1 !rounded-2xl !py-2.5"
-                  disabled={sending}
-                />
-                {text.trim() ? (
+          {isBlocked(peerUid) ? (
+            <BlockedBar uid={peerUid} name={peerName} />
+          ) : (
+            <form
+              onSubmit={handleSendText}
+              className="sticky bottom-0 border-t border-navy/10 bg-white/95 px-3 py-2 backdrop-blur-sm safe-area-bottom"
+            >
+              {recording ? (
+                <div className="flex items-center gap-3 py-1">
+                  <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
+                  <span className="flex-1 font-medium text-navy">
+                    Recording {formatDuration(recordSeconds)}
+                  </span>
                   <button
-                    type="submit"
-                    className="flex min-h-touch min-w-touch items-center justify-center rounded-full bg-brand text-white disabled:opacity-40"
-                    disabled={sending}
-                    aria-label="Send"
+                    type="button"
+                    className="min-h-touch px-3 font-semibold text-navy/70 hover:text-navy"
+                    onClick={cancelRecording}
                   >
-                    <Send className="h-5 w-5" />
+                    Cancel
                   </button>
-                ) : (
+                  <button type="button" className="btn-navy !px-4" onClick={stopRecording}>
+                    <Send className="h-4 w-4" />
+                    Send
+                  </button>
+                </div>
+              ) : (
+                <div className="relative flex items-end gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*,video/*"
+                    className="hidden"
+                    onChange={handleAttach}
+                  />
+                  {attachOpen && (
+                    <div className="absolute bottom-16 left-3 z-10 w-52 rounded-xl bg-white p-1 shadow-lg ring-1 ring-navy/10">
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                        onClick={() => openAttach('image/*', 'user')}
+                      >
+                        <Camera className="h-4 w-4" /> Take a photo
+                      </button>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                        onClick={() => openAttach('image/*')}
+                      >
+                        <ImageIcon className="h-4 w-4" /> Choose a photo
+                      </button>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                        onClick={() => openAttach('video/*', 'user')}
+                      >
+                        <Video className="h-4 w-4" /> Record a video
+                      </button>
+                      <button
+                        type="button"
+                        className="flex w-full items-center gap-2 rounded-lg px-3 min-h-touch text-left hover:bg-navy/5"
+                        onClick={() => openAttach('video/*')}
+                      >
+                        <Video className="h-4 w-4" /> Choose a video
+                      </button>
+                    </div>
+                  )}
                   <button
                     type="button"
                     className="flex min-h-touch min-w-touch items-center justify-center rounded-full text-navy/60 hover:bg-navy/5 hover:text-navy disabled:opacity-40"
-                    aria-label="Record voice message"
+                    aria-label="Send a photo or video"
                     disabled={sending}
-                    onClick={startRecording}
+                    onClick={() => setAttachOpen((open) => !open)}
                   >
-                    <Mic className="h-5 w-5" />
+                    <Paperclip className="h-5 w-5" />
                   </button>
-                )}
-              </div>
-            )}
-          </form>
+                  <input
+                    value={text}
+                    onChange={(e) => setText(e.target.value.slice(0, MAX_CHAT_MESSAGE_LENGTH))}
+                    placeholder="Message"
+                    className="input-field !min-h-11 flex-1 !rounded-2xl !py-2.5"
+                    disabled={sending}
+                  />
+                  {text.trim() ? (
+                    <button
+                      type="submit"
+                      className="flex min-h-touch min-w-touch items-center justify-center rounded-full bg-brand text-white disabled:opacity-40"
+                      disabled={sending}
+                      aria-label="Send"
+                    >
+                      <Send className="h-5 w-5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="flex min-h-touch min-w-touch items-center justify-center rounded-full text-navy/60 hover:bg-navy/5 hover:text-navy disabled:opacity-40"
+                      aria-label="Record voice message"
+                      disabled={sending}
+                      onClick={startRecording}
+                    >
+                      <Mic className="h-5 w-5" />
+                    </button>
+                  )}
+                </div>
+              )}
+            </form>
+          )}
         </div>
 
         {fullscreenUrl && (
@@ -697,6 +719,18 @@ function ChatThreadInner() {
   );
 }
 
+function BlockedBar({ uid, name }: { uid: string; name: string }) {
+  const { unblock } = useSafetyActions();
+  return (
+    <div className="sticky bottom-0 flex items-center gap-3 border-t border-navy/10 bg-white px-4 py-3">
+      <p className="flex-1 text-navy/70">You blocked {name}.</p>
+      <button type="button" className="btn-secondary !px-5" onClick={() => void unblock(uid, name)}>
+        Unblock
+      </button>
+    </div>
+  );
+}
+
 function MessageBubble({
   message,
   mine,
@@ -706,6 +740,8 @@ function MessageBubble({
   onReact,
   onReply,
   onOpenPhoto,
+  peerName,
+  groupId,
 }: {
   message: ChatMessage;
   mine: boolean;
@@ -715,7 +751,10 @@ function MessageBubble({
   onReact: (emoji: string) => void;
   onReply: () => void;
   onOpenPhoto: (url: string) => void;
+  peerName: string;
+  groupId: string;
 }) {
+  const { report } = useSafetyActions();
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reactionEntries = Object.entries(message.reactions ?? {}).filter(
     ([, uids]) => uids.length > 0
@@ -839,6 +878,27 @@ function MessageBubble({
             <SmilePlus className="h-4 w-4" />
             React
           </button>
+          {!mine && (
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-navy/70 shadow-sm hover:text-navy"
+              onClick={() =>
+                report({
+                  targetType: 'message',
+                  targetId: message.id,
+                  reportedUid: message.senderUid,
+                  reportedName: peerName,
+                  groupId,
+                  text: message.text,
+                  mediaUrl: message.url,
+                  mediaType: message.url && message.type !== 'text' ? message.type : '',
+                })
+              }
+            >
+              <Flag className="h-4 w-4" />
+              Report
+            </button>
+          )}
         </div>
 
         {reactionOpen && (

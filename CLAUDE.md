@@ -9,8 +9,8 @@ FamilyLine is a private, invite-only family communication platform. This monorep
 ```
 familyline/
 ├── apps/
-│   ├── web/          # Consumer PWA — family members (Next.js 14)
-│   └── admin/        # Super-admin dashboard (Next.js 14 + shadcn/ui)
+│   ├── web/          # Consumer PWA — family members (Next.js 16)
+│   └── admin/        # Super-admin dashboard (Next.js 16 + shadcn/ui)
 ├── packages/
 │   └── shared/       # Firebase init, TypeScript types, WebRTC hook
 ├── functions/             # Cloud Functions: ring iPhones, erase deleted accounts (own npm install)
@@ -29,7 +29,7 @@ All apps share a single Firebase project:
 ## Key Technical Decisions
 
 1. **Turborepo + npm workspaces** — independent deployable apps with shared types and Firebase config.
-2. **Next.js 14 App Router** — server components for layouts, client components for Firebase/WebRTC interactivity.
+2. **Next.js 16 App Router** (React 19, Turbopack, Node 20.9+) — server components for layouts, client components for Firebase/WebRTC interactivity.
 3. **WebRTC via simple-peer** — signaling over Firebase RTDB at `/calls/{callId}/`.
 4. **STUN only (Phase 1)** — `stun:stun.l.google.com:19302`. Add TURN servers for production reliability behind strict NATs.
 5. **Role-based admin access** — Firestore `users.role === 'super_admin'` gates admin panel access.
@@ -91,11 +91,11 @@ Any adult can call any other adult on FamilyLine whose number they know, free an
 
 ## Running a family
 
-Each family has one admin (`familyGroups.adminUid`). An admin who leaves must name a successor in the same write. If nobody else is left, the family gets `archived: true` and its invite code is deleted; nothing else is. Removing someone also replaces the invite code, because they know the old one. Code: `transferFamilyAdmin`, `removeFamilyMember` and `leaveFamilyGroup` in the app's `firestore_service.dart`; `familyGroupActions.ts` for the website, which cannot remove people.
+Each family has one admin (`familyGroups.adminUid`). An admin who leaves must name a successor in the same write. If nobody else is left, the family gets `archived: true` and its invite code is deleted; nothing else is. Removing someone also replaces the invite code, because they know the old one. Code: `transferFamilyAdmin`, `removeFamilyMember` and `leaveFamilyGroup` in the app's `firestore_service.dart`; the same steps in `familyGroupActions.ts` for the website. Keep the two together.
 
 ## Reporting, blocking and deleting an account
 
-Apple requires all three (guidelines 1.2 and 5.1.1(v)). Blocking is `users.blockedPeople`; the app hides that person and `firestore.rules` refuses their calls and messages. Reports go to `reports` and are handled on the admin panel's Reports page; the app promises a look within 24 hours. `core/content_filter.dart` refuses the worst words before they are saved. Deleting an account deletes the sign-in, and `eraseDeletedAccount` in `functions/` erases the rest, so deletion is only complete once functions are deployed. Any new collection that holds someone's data must be added to `functions/eraseAccount.js` and to `site/privacy.html`.
+Apple requires all three (guidelines 1.2 and 5.1.1(v)). Blocking is `users.blockedPeople`; the app and the website hide that person and `firestore.rules` refuses their calls and messages. Reports go to `reports` and are handled on the admin panel's Reports page; both promise a look within 24 hours. On the website, `components/Safety.tsx` holds the menu and the report form; it only works inside `AppShell`. `core/content_filter.dart` (`contentFilter.ts` on the website) refuses the worst words before they are saved. Deleting an account deletes the sign-in, and `eraseDeletedAccount` in `functions/` erases the rest, so deletion is only complete once functions are deployed. Any new collection that holds someone's data must be added to `functions/eraseAccount.js` and to `site/privacy.html`.
 
 The app links to `https://familyline-51af8.web.app` for privacy, terms, support and invites (`/get`). Deploy hosting before a build with those links reaches people. Google sign-in is hidden on iPhone: it needs an iOS OAuth client, and Apple would then also require Sign in with Apple.
 

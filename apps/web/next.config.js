@@ -14,15 +14,6 @@ const nextConfig = {
   env: firebasePublicEnv,
   transpilePackages: ['@familyline/shared', 'simple-peer'],
   reactStrictMode: true,
-  webpack: (config) => {
-    config.resolve.fallback = {
-      ...config.resolve.fallback,
-      fs: false,
-      net: false,
-      tls: false,
-    };
-    return config;
-  },
 };
 
 module.exports = nextConfig;
