@@ -7,6 +7,7 @@ import '../../../models/family_member_model.dart';
 import '../../../providers/call_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../services/call_permissions.dart';
+import '../../../services/phone_directory.dart';
 
 /// Something to do on the screen behind a sheet, once the sheet has closed.
 typedef SheetAction = void Function(BuildContext screen);
@@ -24,14 +25,35 @@ Future<void> showSheetThenAct(BuildContext context, WidgetBuilder builder) async
 }
 
 /// Calls a relative and shows the calling screen.
-Future<void> callMember(
+Future<void> callMember(BuildContext context, FamilyMemberModel member, CallType type) {
+  return _call(context, type, (container) {
+    // A call belongs to the family being shown, so show the one they share.
+    if (container.read(selectedGroupProvider)?.id != member.groupId) {
+      container.read(selectedGroupIdProvider.notifier).state = member.groupId;
+    }
+    return container
+        .read(callQueueProvider.notifier)
+        .startDirectCall(member: member, type: type);
+  });
+}
+
+/// Calls someone outside the family and shows the calling screen.
+Future<void> callPerson(BuildContext context, DirectoryPerson person, CallType type) {
+  return _call(
+    context,
+    type,
+    (container) => container.read(callQueueProvider.notifier).startNumberCall(person, type),
+  );
+}
+
+Future<void> _call(
   BuildContext context,
-  FamilyMemberModel member,
   CallType type,
+  Future<void> Function(ProviderContainer container) start,
 ) async {
   final container = ProviderScope.containerOf(context, listen: false);
   // ignore: avoid_print
-  print('[MemberActions] call tapped type=${type.name} peer=${member.uid}');
+  print('[MemberActions] call tapped type=${type.name}');
   try {
     final granted = await requestCallMediaPermissions(
       video: type == CallType.video,
@@ -44,14 +66,7 @@ Future<void> callMember(
       return;
     }
 
-    // A call belongs to the family being shown, so show the one they share.
-    if (container.read(selectedGroupProvider)?.id != member.groupId) {
-      container.read(selectedGroupIdProvider.notifier).state = member.groupId;
-    }
-    await container.read(callQueueProvider.notifier).startDirectCall(
-          member: member,
-          type: type,
-        );
+    await start(container);
     final active = container.read(activeCallProvider);
     if (active != null && context.mounted) {
       // Show Calling screen immediately; WebRTC starts there.

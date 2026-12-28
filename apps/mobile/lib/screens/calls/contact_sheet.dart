@@ -6,7 +6,11 @@ import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../models/family_member_model.dart';
 import '../../providers/groups_provider.dart';
+import '../../providers/members_provider.dart';
+import '../../providers/safety_provider.dart';
+import '../../services/auth_service.dart';
 import '../../services/phone_contacts.dart';
+import '../../services/phone_directory.dart';
 import '../dashboard/widgets/group_action_sheets.dart';
 import '../dashboard/widgets/member_actions.dart';
 import '../dashboard/widgets/member_card.dart';
@@ -80,6 +84,100 @@ class ReachOutButtons extends ConsumerWidget {
   }
 }
 
+/// Every way to reach a number that isn't a relative's: free on FamilyLine if
+/// someone uses it there, else [ReachOutButtons].
+class NumberActions extends ConsumerWidget {
+  const NumberActions({super.key, required this.number, required this.who, this.act});
+
+  final String number;
+
+  /// Who this phone knows the number as.
+  final String who;
+
+  /// Runs a call. A sheet closes first; by default it runs on this screen.
+  final void Function(SheetAction action)? act;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lookup = ref.watch(numberLookupProvider(number));
+    if (lookup.isLoading) {
+      return const SizedBox(
+        height: 96,
+        child: Center(child: CircularProgressIndicator(semanticsLabel: 'Checking FamilyLine')),
+      );
+    }
+    final person = lookup.valueOrNull;
+    if (person == null) {
+      final code =
+          ref.watch(selectedGroupProvider) == null ? '' : ' and your family code';
+      return _column([
+        _note(
+          lookup.hasError
+              ? 'We couldn’t check whether $who is on FamilyLine. Call with your phone '
+                  'plan, or text them the download link$code.'
+              : 'We couldn’t find $who on FamilyLine. Call with your phone plan, or text '
+                  'them the download link$code.',
+        ),
+        ReachOutButtons(number: number),
+      ]);
+    }
+
+    if (person.uid == ref.watch(authStateProvider).valueOrNull?.uid) {
+      return _note('This is your own number.');
+    }
+    final name = person.displayName.isEmpty ? 'Someone' : person.displayName;
+    final planCall = TextButton(
+      onPressed: () => openPhoneApp(context, phoneCallUri(number)),
+      child: const Text('Use my phone plan instead'),
+    );
+    if (ref.watch(blockedUidsProvider).contains(person.uid)) {
+      return _column([
+        _note('You blocked $name. To call them on FamilyLine, unblock them in Settings.'),
+        planCall,
+      ]);
+    }
+
+    final relative = ref
+        .watch(relativesProvider)
+        .where((member) => member.uid == person.uid)
+        .firstOrNull;
+    void call(CallType type) {
+      void action(BuildContext screen) => relative != null
+          ? callMember(screen, relative, type)
+          : callPerson(screen, person, type);
+      act != null ? act!(action) : action(context);
+    }
+
+    return _column([
+      _note('$name uses this number on FamilyLine, so this call is free.'),
+      ElevatedButton.icon(
+        onPressed: () => call(CallType.voice),
+        icon: const Icon(Icons.phone),
+        label: const Text('Free call'),
+      ),
+      OutlinedButton.icon(
+        onPressed: () => call(CallType.video),
+        icon: const Icon(Icons.videocam),
+        label: const Text('Free video call'),
+      ),
+      planCall,
+    ]);
+  }
+
+  Widget _note(String text) => Text(
+        text,
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: AppColors.textSecondary),
+      );
+
+  Widget _column(List<Widget> children) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final child in children) ...[child, const SizedBox(height: 8)],
+        ],
+      );
+}
+
 class _ContactSheet extends ConsumerWidget {
   const _ContactSheet({required this.contact, required this.relative});
 
@@ -112,19 +210,18 @@ class _ContactSheet extends ConsumerWidget {
               onVideoCall: () => finish((screen) => callMember(screen, relative, CallType.video)),
             ),
           ] else ...[
-            const Text(
-              'Not in your family on FamilyLine yet. Call them to tell them about it, '
-              'or text them the download link.',
-            ),
             for (final number in contact.numbers) ...[
               const SizedBox(height: 16),
               if (contact.name.isNotEmpty) ...[
                 Text(number, style: const TextStyle(fontSize: 17)),
                 const SizedBox(height: 8),
               ],
-              ReachOutButtons(number: number),
+              NumberActions(
+                number: number,
+                who: contact.name.isEmpty ? 'this number' : contact.name,
+                act: finish,
+              ),
             ],
-            const SizedBox(height: 8),
             TextButton.icon(
               onPressed: () => Share.share(tellAboutAppMessage(ref.read(selectedGroupProvider))),
               icon: const Icon(Icons.ios_share),

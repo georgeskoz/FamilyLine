@@ -1,12 +1,16 @@
 import 'package:familyline/models/family_group_model.dart';
 import 'package:familyline/models/family_member_model.dart';
+import 'package:familyline/models/call_session_model.dart';
+import 'package:familyline/models/user_model.dart';
 import 'package:familyline/providers/call_provider.dart';
 import 'package:familyline/providers/groups_provider.dart';
 import 'package:familyline/providers/members_provider.dart';
 import 'package:familyline/screens/calls/call_history_screen.dart';
 import 'package:familyline/screens/calls/keypad_screen.dart';
 import 'package:familyline/services/auth_service.dart';
+import 'package:familyline/services/firestore_service.dart';
 import 'package:familyline/services/phone_contacts.dart';
+import 'package:familyline/services/phone_directory.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +38,7 @@ class _FakePhoneBook implements PhoneBook {
     return const [
       PhoneContact(name: 'Samir', numbers: ['514-555-0142']),
       PhoneContact(name: 'maria Khoury', numbers: ['+1 514 555 0177']),
+      PhoneContact(name: 'Nadia', numbers: ['+1 514 555 0188']),
     ];
   }
 }
@@ -56,11 +61,39 @@ const _family = FamilyGroupModel(
   createdAt: 0,
 );
 
+const _me = UserModel(
+  uid: 'me',
+  displayName: 'Me',
+  phone: '+1 514 555 0100',
+  email: '',
+  photoURL: '',
+  role: UserRole.member,
+  createdAt: 0,
+);
+
+/// Maria is on FamilyLine, in another family.
+class _FakeDirectory extends Fake implements FirestoreService {
+  final asked = <String>[];
+  bool offline = false;
+
+  @override
+  Future<DirectoryPerson?> findByPhoneNumber(String number) async {
+    asked.add(number);
+    if (offline) throw Exception('offline');
+    return number == '+15145550177'
+        ? DirectoryPerson(uid: 'maria', displayName: 'Maria K', number: number)
+        : null;
+  }
+}
+
 Future<List<Uri>> _open(
   WidgetTester tester,
   _FakePhoneBook book, {
   String at = '/calls',
   bool inFamily = true,
+  _FakeDirectory? directory,
+  UserModel me = _me,
+  List<CallSessionModel> history = const [],
 }) async {
   // An iPhone SE, the smallest iPhone the app supports.
   tester.view.physicalSize = const Size(750, 1334);
@@ -85,7 +118,9 @@ Future<List<Uri>> _open(
       userGroupsProvider.overrideWith((_) => Stream.value([if (inFamily) _family])),
       groupMembersProvider.overrideWith((_) => Stream.value([if (inFamily) _samir])),
       relativesProvider.overrideWith((_) => [if (inFamily) _samir]),
-      callHistoryProvider.overrideWith((_) => Stream.value([])),
+      callHistoryProvider.overrideWith((_) => Stream.value(history)),
+      currentUserProfileProvider.overrideWith((_) => Stream.value(me)),
+      firestoreServiceProvider.overrideWithValue(directory ?? _FakeDirectory()),
       phoneBookProvider.overrideWithValue(book),
       openUriProvider.overrideWithValue((uri) async {
         opened.add(uri);
@@ -139,14 +174,14 @@ void main() {
     final opened = await _open(tester, _FakePhoneBook(ContactsAccess.all));
     await tester.tap(find.text('Contacts'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('maria Khoury'));
+    await tester.tap(find.text('Nadia'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Call'));
     await tester.tap(find.text('Text invite'));
     await tester.pumpAndSettle();
-    expect(opened.first.toString(), 'tel:+15145550177');
-    expect(opened.last.toString(), startsWith('sms:+15145550177'));
+    expect(opened.first.toString(), 'tel:+15145550188');
+    expect(opened.last.toString(), startsWith('sms:+15145550188'));
     expect(opened.last.toString(), contains('ABC234'));
     expect(opened.last.toString(), contains(Uri.encodeComponent('https://')));
   });
@@ -194,10 +229,116 @@ void main() {
       at: '/keypad',
       inFamily: false,
     );
-    await _dial(tester, '5145550177');
+    await _dial(tester, '5145550188');
     await tester.tap(find.text('Text invite'));
     await tester.pumpAndSettle();
     expect(opened.single.toString(), contains(Uri.encodeComponent('https://')));
     expect(opened.single.toString(), isNot(contains('code')));
+  });
+
+  testWidgets('someone in another family is a free call', (tester) async {
+    final directory = _FakeDirectory();
+    await _open(tester, _FakePhoneBook(ContactsAccess.all), directory: directory);
+    await tester.tap(find.text('Contacts'));
+    await tester.pumpAndSettle();
+    // Showing the list tells no one who is in it.
+    expect(directory.asked, isEmpty);
+
+    await tester.tap(find.text('maria Khoury'));
+    await tester.pumpAndSettle();
+    expect(directory.asked, ['+15145550177']);
+    expect(find.textContaining('Maria K uses this number'), findsOneWidget);
+    expect(find.text('Free call'), findsOneWidget);
+    expect(find.text('Text invite'), findsNothing);
+  });
+
+  testWidgets('the keypad only looks up complete numbers', (tester) async {
+    final directory = _FakeDirectory();
+    await _open(
+      tester,
+      _FakePhoneBook(ContactsAccess.notAsked),
+      at: '/keypad',
+      directory: directory,
+    );
+    await _dial(tester, '514555');
+    expect(directory.asked, isEmpty);
+    await _dial(tester, '0177');
+    expect(directory.asked, ['+15145550177']);
+    expect(find.text('Free call'), findsOneWidget);
+  });
+
+  testWidgets('a child never looks up strangers', (tester) async {
+    final directory = _FakeDirectory();
+    await _open(
+      tester,
+      _FakePhoneBook(ContactsAccess.notAsked),
+      at: '/keypad',
+      directory: directory,
+      me: const UserModel(
+        uid: 'me',
+        displayName: 'Me',
+        phone: '',
+        email: '',
+        photoURL: '',
+        role: UserRole.member,
+        createdAt: 0,
+        isMinor: true,
+      ),
+    );
+    await _dial(tester, '5145550177');
+    expect(directory.asked, isEmpty);
+    expect(find.text('Text invite'), findsOneWidget);
+  });
+
+  testWidgets('without internet the phone plan still works', (tester) async {
+    await _open(
+      tester,
+      _FakePhoneBook(ContactsAccess.notAsked),
+      at: '/keypad',
+      directory: _FakeDirectory()..offline = true,
+    );
+    await _dial(tester, '5145550177');
+    expect(find.textContaining('couldn’t check'), findsOneWidget);
+    expect(find.text('Call'), findsOneWidget);
+  });
+
+  testWidgets('a stranger in Recent is marked', (tester) async {
+    await _open(
+      tester,
+      _FakePhoneBook(ContactsAccess.notAsked),
+      history: const [
+        CallSessionModel(
+          id: 'c',
+          groupId: '',
+          callerUid: 'maria',
+          callerName: 'Mom',
+          receiverUids: ['me'],
+          type: CallType.voice,
+          status: CallSessionStatus.ended,
+          startedAt: 0,
+        ),
+      ],
+    );
+    await tester.tap(find.text('Recent'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Not in your family'), findsOneWidget);
+    await tester.tap(find.text('Call'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('can’t be called back'), findsOneWidget);
+  });
+
+  test('numbers are completed with the caller’s country', () {
+    expect(fullPhoneNumber('(514) 555-0142', country: 'CA'), '+15145550142');
+    expect(fullPhoneNumber('1 514 555 0142', country: 'US'), '+15145550142');
+    expect(fullPhoneNumber('514 555 0142', country: 'US'), '+15145550142');
+    expect(fullPhoneNumber('212 555 0142', country: 'CA'), '+12125550142');
+    expect(fullPhoneNumber('03 123 456', country: 'LB'), '+9613123456');
+    expect(fullPhoneNumber('00961 3 123 456', country: 'FR'), '+9613123456');
+    expect(fullPhoneNumber('011 961 3 123 456', country: 'CA'), '+9613123456');
+    expect(fullPhoneNumber('+44 (0)20 7946 0958', country: 'CA'), '+442079460958');
+    for (final incomplete in ['', '911', '514555', '*69', '#31#5145550142']) {
+      expect(fullPhoneNumber(incomplete, country: 'CA'), isNull, reason: incomplete);
+    }
+    expect(homeCountry('+961 3 123 456'), 'LB');
   });
 }

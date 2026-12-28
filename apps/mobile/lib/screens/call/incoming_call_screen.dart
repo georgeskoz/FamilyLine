@@ -209,6 +209,19 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                         : 'Incoming voice call',
                     style: const TextStyle(color: Colors.white70),
                   ),
+                  // Anyone can choose any name, so say what we know.
+                  if (call?.isOutsideFamily == true) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      'Not in your family\n${call!.callerNumber ?? ''}'.trim(),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const Spacer(),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,

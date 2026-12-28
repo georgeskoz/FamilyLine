@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/contacts_provider.dart';
-import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
 import '../../services/phone_contacts.dart';
 import '../dashboard/widgets/member_actions.dart';
@@ -18,7 +17,7 @@ const _keys = [
   ('*', ''), ('0', '+'), ('#', ''),
 ];
 
-/// Dials any number. A relative's number rings them on FamilyLine; any other
+/// Dials any number. It rings on FamilyLine if someone uses it there; any other
 /// can be called with the phone's own Phone app or texted an invite.
 class KeypadScreen extends ConsumerStatefulWidget {
   const KeypadScreen({super.key});
@@ -136,7 +135,7 @@ class _KeypadScreenState extends ConsumerState<KeypadScreen> {
       ]);
     }
 
-    var who = 'This number';
+    var who = 'this number';
     for (final (:contact, relative: _) in ref.watch(contactEntriesProvider)) {
       if (contact.name.isNotEmpty &&
           contact.numbers.any((number) => isSamePhone(number, _number))) {
@@ -144,11 +143,7 @@ class _KeypadScreenState extends ConsumerState<KeypadScreen> {
         break;
       }
     }
-    return _stack([
-      _note('$who isn’t in your family on FamilyLine. Call with your phone plan, or text them '
-          'the download link${ref.watch(selectedGroupProvider) == null ? '' : ' and your family code'}.'),
-      ReachOutButtons(number: _number),
-    ]);
+    return NumberActions(number: _number, who: who);
   }
 
   Widget _note(String text) => Text(

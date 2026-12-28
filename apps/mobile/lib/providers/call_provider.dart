@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -11,6 +12,7 @@ import '../providers/members_provider.dart';
 import '../providers/safety_provider.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
+import '../services/phone_directory.dart';
 import '../services/webrtc_service.dart';
 
 enum CallQueueMemberStatus {
@@ -178,6 +180,48 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await _callMemberAt(0, user.uid, user.displayName ?? 'Caller');
   }
 
+  /// Calls someone outside the family by the number they were found with.
+  Future<void> startNumberCall(DirectoryPerson person, CallType type) async {
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (user == null) return;
+    final profile = ref.read(currentUserProfileProvider).valueOrNull;
+    final listed =
+        ref.read(directoryListingProvider).valueOrNull == DirectoryListing.listed;
+    try {
+      await _ring(
+        CallSessionModel(
+          id: _uuid.v4(),
+          groupId: '',
+          callerUid: user.uid,
+          callerName: profile?.displayName ?? user.displayName ?? 'Caller',
+          callerNumber: listed ? profile?.directoryNumber : null,
+          receiverUid: person.uid,
+          receiverName: person.displayName,
+          receiverNumber: person.number,
+          receiverUids: [person.uid],
+          type: type,
+          status: CallSessionStatus.ringing,
+          startedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+    } on FirebaseException catch (e) {
+      // They changed their number, or don't take calls from this person.
+      if (e.code != 'permission-denied') rethrow;
+      throw Exception('You can’t call this person on FamilyLine right now.');
+    }
+  }
+
+  /// Creates the session only. WebRTC starts on CallScreen after permissions
+  /// and after the "Calling…" UI is visible, so native failures never crash
+  /// before the user sees an error dialog.
+  Future<void> _ring(CallSessionModel session) async {
+    await ref
+        .read(webRtcServiceProvider)
+        .registerParticipants(session.id, [session.callerUid, ...session.receiverUids]);
+    await ref.read(firestoreServiceProvider).createCallSession(session);
+    ref.read(activeCallProvider.notifier).state = session;
+  }
+
   Future<void> startDirectCall({
     required FamilyMemberModel member,
     required CallType type,
@@ -186,9 +230,6 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final user = ref.read(authStateProvider).valueOrNull;
     if (group == null || user == null) return;
 
-    // Create the session only — WebRTC starts on CallScreen after permissions
-    // and after the "Calling…" UI is visible, so native failures never crash
-    // before the user sees an error dialog.
     final callId = _uuid.v4();
     final session = CallSessionModel(
       id: callId,
@@ -203,11 +244,7 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       startedAt: DateTime.now().millisecondsSinceEpoch,
     );
 
-    await ref
-        .read(webRtcServiceProvider)
-        .registerParticipants(callId, [session.callerUid, member.uid]);
-    await ref.read(firestoreServiceProvider).createCallSession(session);
-    ref.read(activeCallProvider.notifier).state = session;
+    await _ring(session);
   }
 
   Future<void> _callMemberAt(
@@ -249,11 +286,7 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       queueSize: state.members.length,
     );
 
-    await ref
-        .read(webRtcServiceProvider)
-        .registerParticipants(callId, [session.callerUid, member.uid]);
-    await ref.read(firestoreServiceProvider).createCallSession(session);
-    ref.read(activeCallProvider.notifier).state = session;
+    await _ring(session);
 
     // WebRTC is started by CallScreen after permissions + Calling UI.
     // Queue screen can still navigate the user into /call/:id when needed.

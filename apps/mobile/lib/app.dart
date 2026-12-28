@@ -17,6 +17,7 @@ import 'services/callkit_coordinator.dart';
 import 'services/firestore_service.dart';
 import 'services/incoming_call_ringer.dart';
 import 'services/notification_service.dart';
+import 'services/phone_directory.dart';
 import 'widgets/account_paused_screen.dart';
 import 'widgets/keyboard_closer.dart';
 
@@ -29,6 +30,7 @@ class FamilyLineApp extends ConsumerStatefulWidget {
 
 class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     with WidgetsBindingObserver {
+  ProviderSubscription<AsyncValue<DirectoryListing?>>? _listingSub;
   ProviderSubscription<AsyncValue<Object?>>? _authSub;
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
   ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
@@ -51,6 +53,12 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
         (_, __) => unawaited(_prepareToAnswerCalls()),
         fireImmediately: true,
       );
+      _listingSub = ref.listenManual(directoryListingProvider, (_, next) {
+        if (next.hasError) {
+          // ignore: avoid_print
+          print('[PhoneDirectory] could not list the number: ${next.error}');
+        }
+      });
       _doorbellSub = ref.listenManual<DoorbellEventModel?>(
         incomingDoorbellProvider,
         (previous, next) {
@@ -123,6 +131,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _authSub?.close();
+    _listingSub?.close();
     _doorbellSub?.close();
     _incomingCallSub?.close();
     super.dispose();
