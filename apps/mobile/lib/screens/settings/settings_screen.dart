@@ -84,6 +84,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   }
 
   Future<void> _saveProfile() async {
+    // Otherwise the keyboard hides the message that it was saved.
+    FocusManager.instance.primaryFocus?.unfocus();
     final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
     if (_nameController.text.trim().isEmpty) {
