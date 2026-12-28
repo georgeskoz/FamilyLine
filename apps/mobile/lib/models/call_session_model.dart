@@ -59,6 +59,14 @@ class CallSessionModel {
 
   bool get isOutsideFamily => groupId.isEmpty;
 
+  /// The name for the iPhone's call screen. Anyone can choose any name, so a
+  /// caller from outside the family is marked. `functions/incomingCall.js`
+  /// does the same when the app is closed.
+  String get callerLabel {
+    if (!isOutsideFamily) return callerName;
+    return '${callerName.isEmpty ? 'Someone' : callerName} (not in your family)';
+  }
+
   factory CallSessionModel.fromFirestore(Map<String, dynamic> data, String id) {
     return CallSessionModel(
       id: id,

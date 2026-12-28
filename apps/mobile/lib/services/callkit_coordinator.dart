@@ -73,7 +73,7 @@ class CallKitCoordinator {
   Future<bool> ring(CallSessionModel call) async {
     final rang = await _bridge.reportIncoming(
       callId: call.id,
-      callerName: call.callerName,
+      callerName: call.callerLabel,
       video: call.type == CallType.video,
       startedAt: call.startedAt,
     );

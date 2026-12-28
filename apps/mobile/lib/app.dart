@@ -177,7 +177,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       await ref.read(notificationServiceProvider).showIncomingCallAlert(
             title: 'Incoming call',
-            body: '${call.callerName} is calling you on FamilyLine',
+            body: '${call.callerLabel} is calling you on FamilyLine',
             silent: inForeground,
           );
     }

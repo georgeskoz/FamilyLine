@@ -169,7 +169,11 @@ describe('ringing the receiver', () => {
     });
   });
   test('says when the caller is not family', async () => {
-    await ring({ call: { ...call, groupId: '' } });
+    assert.equal(await ring({ call: { ...call, groupId: '' } }), 'sent');
+    assert.deepEqual(
+      sent.map((p) => p.token),
+      ['t1', 't2']
+    );
     assert.equal(sent[0].payload.callerName, 'Ann (not in your family)');
   });
   test('does not ring for a call that is over or too old', async () => {
