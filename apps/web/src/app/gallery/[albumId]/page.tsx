@@ -9,13 +9,17 @@ import { getDb, describeMediaFile, uploadMedia, useAlbumMedia, Album } from '@fa
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
+import { useHiddenFromMe } from '@/components/Safety';
+import { refuseOffensiveText } from '@/lib/contentFilter';
 import { friendlyError } from '@/lib/friendlyError';
 
 export default function AlbumPage() {
   const params = useParams();
   const albumId = params.albumId as string;
   const { firebaseUser, userProfile } = useAuthContext();
-  const { media, loading, error } = useAlbumMedia(albumId);
+  const { media: all, loading, error } = useAlbumMedia(albumId);
+  const { isBlocked, isHidden } = useHiddenFromMe();
+  const media = all.filter((m) => !isBlocked(m.uploaderUid) && !isHidden(m.id));
   const [album, setAlbum] = useState<Album | null>(null);
   const [albumLoading, setAlbumLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -74,6 +78,7 @@ export default function AlbumPage() {
     const isPhoto = picked.kind === 'photo';
     setUploading(true);
     try {
+      refuseOffensiveText(caption);
       const url = await uploadMedia(
         `gallery/${album.groupId}/${albumId}/${crypto.randomUUID()}`,
         picked.file,

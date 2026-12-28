@@ -1,6 +1,7 @@
 'use client';
 
 import { useFamilyMembers, FamilyGroup, FamilyMember } from '@familyline/shared';
+import { useHiddenFromMe } from '@/components/Safety';
 import { ContactList } from '@/components/ContactList';
 
 interface ConnectedGroupPanelProps {
@@ -11,6 +12,7 @@ interface ConnectedGroupPanelProps {
 
 function ConnectedGroupPanel({ group, currentUid, onCall }: ConnectedGroupPanelProps) {
   const { members, loading } = useFamilyMembers(group.id);
+  const { isBlocked } = useHiddenFromMe();
 
   return (
     <div className="rounded-xl border border-navy/10 bg-warm-cream/40 p-4">
@@ -21,7 +23,7 @@ function ConnectedGroupPanel({ group, currentUid, onCall }: ConnectedGroupPanelP
         </div>
       ) : (
         <ContactList
-          members={members}
+          members={members.filter((m) => !isBlocked(m.uid))}
           groupAdminUid={group.adminUid}
           currentUid={currentUid}
           onCall={onCall}

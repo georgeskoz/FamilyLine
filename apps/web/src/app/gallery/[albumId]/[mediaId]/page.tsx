@@ -1,19 +1,25 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import { doc, getDoc } from 'firebase/firestore';
 import { getDb, useAlbumMedia, Media, Album, formatRelativeTime } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
+import { SafetyMenu, useHiddenFromMe } from '@/components/Safety';
 import { AuthGuard } from '@/components/AuthGuard';
 
 export default function MediaPage() {
   const params = useParams();
   const albumId = params.albumId as string;
   const mediaId = params.mediaId as string;
-  const { media, loading } = useAlbumMedia(albumId);
+  const { media: all, loading } = useAlbumMedia(albumId);
+  const { isBlocked, isHidden } = useHiddenFromMe();
+  const media = useMemo(
+    () => all.filter((m) => !isBlocked(m.uploaderUid) && !isHidden(m.id)),
+    [all, isBlocked, isHidden]
+  );
   const [album, setAlbum] = useState<Album | null>(null);
   const [item, setItem] = useState<Media | null>(null);
 
@@ -104,7 +110,7 @@ export default function MediaPage() {
           <div className="flex justify-center py-12">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-navy/20 border-t-navy" />
           </div>
-        ) : !item ? (
+        ) : !item || isBlocked(item.uploaderUid) || isHidden(item.id) ? (
           <div className="card py-10 text-center text-navy/60">This is no longer in the album.</div>
         ) : (
           <div className="space-y-4">
@@ -122,9 +128,23 @@ export default function MediaPage() {
             </div>
             <div className="card">
               {item.caption && <p className="mb-2 text-lg font-medium text-navy">{item.caption}</p>}
-              <p className="text-sm text-navy/60">
-                {item.uploaderName ?? 'Family member'} · {formatRelativeTime(item.uploadedAt)}
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm text-navy/60">
+                  {item.uploaderName || 'Family member'} · {formatRelativeTime(item.uploadedAt)}
+                </p>
+                <SafetyMenu
+                  target={{
+                    targetType: 'media',
+                    targetId: item.id,
+                    reportedUid: item.uploaderUid,
+                    reportedName: item.uploaderName ?? '',
+                    groupId: item.groupId,
+                    text: item.caption,
+                    mediaUrl: item.url,
+                    mediaType: item.type,
+                  }}
+                />
+              </div>
             </div>
           </div>
         )}

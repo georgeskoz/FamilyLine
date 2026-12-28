@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { Phone, Link2 } from 'lucide-react';
 import {
@@ -30,6 +30,7 @@ import { collection, doc, setDoc, writeBatch, getDoc, onSnapshot } from 'firebas
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { GroupSwitcher } from '@/components/GroupSwitcher';
+import { DoorbellCard } from '@/components/DoorbellCard';
 import { ContactList } from '@/components/ContactList';
 import { CallOverlay } from '@/components/CallOverlay';
 import { ConnectFamiliesModal } from '@/components/ConnectFamiliesModal';
@@ -41,8 +42,10 @@ import { InviteMemberModal } from '@/components/InviteMemberModal';
 import { FamilyCallQueue } from '@/components/FamilyCallQueue';
 import { FamilyCallPreflightModal } from '@/components/FamilyCallPreflightModal';
 import { MinorJoinPendingBanner } from '@/components/MinorJoinPendingBanner';
+import { useHiddenFromMe } from '@/components/Safety';
 import { Toast } from '@/components/Toast';
 import { useAuthContext } from '@/components/AuthProvider';
+import { refuseOffensiveText } from '@/lib/contentFilter';
 import { friendlyError } from '@/lib/friendlyError';
 
 export default function DashboardPage() {
@@ -54,7 +57,9 @@ export default function DashboardPage() {
     error: groupsError,
   } = useFamilyGroups(firebaseUser?.uid, authReady);
   const [activeGroupId, setActiveGroupId] = useState('');
-  const { members, loading: membersLoading } = useFamilyMembers(activeGroupId);
+  const { members: everyone, loading: membersLoading } = useFamilyMembers(activeGroupId);
+  const { isBlocked } = useHiddenFromMe();
+  const members = useMemo(() => everyone.filter((m) => !isBlocked(m.uid)), [everyone, isBlocked]);
   const [newGroupName, setNewGroupName] = useState('');
   const [creatingGroup, setCreatingGroup] = useState(false);
   const [joiningGroup, setJoiningGroup] = useState(false);
@@ -238,6 +243,7 @@ export default function DashboardPage() {
     setGroupActionError('');
 
     try {
+      refuseOffensiveText(name);
       const groupRef = doc(collection(getDb(), 'familyGroups'));
       const memberRef = doc(
         getDb(),
@@ -619,6 +625,17 @@ export default function DashboardPage() {
                   Rings each person in turn until someone answers.
                 </p>
               </div>
+            )}
+
+            {activeGroup && firebaseUser && (
+              <DoorbellCard
+                key={activeGroup.id}
+                groupId={activeGroup.id}
+                groupName={activeGroup.name}
+                uid={firebaseUser.uid}
+                name={userProfile?.displayName ?? ''}
+                onMessage={setNotice}
+              />
             )}
 
             <ConnectedGroupsSection

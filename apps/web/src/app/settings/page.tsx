@@ -14,11 +14,15 @@ import {
   calcAge,
 } from '@familyline/shared';
 import {
+  Ban,
   Bell,
   Camera,
   ChevronRight,
+  CircleHelp,
+  FileText,
   Image as ImageIcon,
   Images,
+  Lock,
   LogOut,
   Phone,
   User,
@@ -26,11 +30,20 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { Avatar } from '@/components/Avatar';
+import { BlockedPeople } from '@/components/BlockedPeople';
+import { DeleteAccount } from '@/components/DeleteAccount';
 import { MyGroupsSection } from '@/components/MyGroupsSection';
 import { InviteMemberModal } from '@/components/InviteMemberModal';
 import { Toast } from '@/components/Toast';
 import { useAuthContext } from '@/components/AuthProvider';
 import { friendlyError } from '@/lib/friendlyError';
+import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from '@/lib/site';
+
+const HELP_LINKS = [
+  { href: SUPPORT_URL, label: 'Get help', icon: CircleHelp },
+  { href: PRIVACY_URL, label: 'Privacy', icon: Lock },
+  { href: TERMS_URL, label: 'Terms', icon: FileText },
+];
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -305,6 +318,31 @@ export default function SettingsPage() {
           </Link>
         </section>
 
+        <p className="section-label mb-3 mt-6">Help and safety</p>
+        <section className="card mb-6 divide-y divide-navy/10 p-0">
+          <div className="flex items-start gap-3 px-4 py-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
+              <Ban className="h-5 w-5" />
+            </span>
+            <BlockedPeople people={userProfile?.blockedPeople ?? {}} />
+          </div>
+          {HELP_LINKS.map(({ href, label, icon: Icon }) => (
+            <a
+              key={href}
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-3 px-4 py-4 transition hover:bg-surface"
+            >
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand/10 text-brand">
+                <Icon className="h-5 w-5" />
+              </span>
+              <span className="flex-1 font-semibold text-navy">{label}</span>
+              <ChevronRight className="h-5 w-5 text-navy/30" />
+            </a>
+          ))}
+        </section>
+
         <button
           type="button"
           onClick={handleLogout}
@@ -313,6 +351,8 @@ export default function SettingsPage() {
           <LogOut className="h-5 w-5" />
           Sign out
         </button>
+
+        {firebaseUser && <DeleteAccount user={firebaseUser} />}
 
         {inviteGroup && (
           <InviteMemberModal

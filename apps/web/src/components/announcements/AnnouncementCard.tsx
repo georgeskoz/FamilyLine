@@ -1,5 +1,6 @@
 'use client';
 
+import { SafetyMenu } from '@/components/Safety';
 import { Announcement, announcementBadgeLabel, formatRelativeTime } from '@familyline/shared';
 
 interface AnnouncementCardProps {
@@ -39,7 +40,23 @@ export function AnnouncementCard({ announcement, canAnswer = true }: Announcemen
           <span className="text-xs font-semibold text-amber-800">Are you coming?</span>
         )}
       </div>
-      <h3 className="text-base font-extrabold text-navy">{announcement.title}</h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-base font-extrabold text-navy">{announcement.title}</h3>
+        <div className="-mr-2 -mt-2">
+          <SafetyMenu
+            target={{
+              targetType: 'announcement',
+              targetId: announcement.id,
+              reportedUid: announcement.authorUid,
+              reportedName: announcement.authorName,
+              groupId: announcement.groupId,
+              text: [announcement.title, announcement.body].filter(Boolean).join('\n\n'),
+              mediaUrl: announcement.media?.[0]?.url,
+              mediaType: announcement.media?.[0] ? 'photo' : '',
+            }}
+          />
+        </div>
+      </div>
       {details?.honoreeNames?.trim() && (
         <p className="mt-1 text-sm font-semibold text-navy/70">{details.honoreeNames}</p>
       )}

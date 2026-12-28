@@ -62,5 +62,15 @@ export {
   pickRecorderMimeType,
   MAX_MEDIA_BYTES,
 } from './mediaUpload';
-export { leaveFamilyGroup, transferGroupAdmin } from './familyGroupActions';
+export {
+  fetchFamilyPeople,
+  leaveFamilyGroup,
+  removeFamilyMember,
+  transferGroupAdmin,
+} from './familyGroupActions';
+export { blockPerson, unblockPerson, sendReport, REPORT_REASON_LABELS } from './safety';
+export type { ReportTarget } from './safety';
+export { ringDoorbell, acknowledgeDoorbell, cancelDoorbell, isDoorbellRinging } from './doorbell';
+export { useDoorbellEvents } from './hooks/useDoorbell';
+export { deleteAccount, hasPassword } from './deleteAccount';
 export { ensureUserProfile } from './ensureUserProfile';

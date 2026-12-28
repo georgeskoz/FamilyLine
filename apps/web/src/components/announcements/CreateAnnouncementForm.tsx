@@ -13,7 +13,7 @@ import {
   getDb,
 } from '@familyline/shared';
 import { friendlyError } from '@/lib/friendlyError';
-import { isOffensiveText } from '@/lib/contentFilter';
+import { refuseOffensiveText } from '@/lib/contentFilter';
 
 interface CreateAnnouncementFormProps {
   groupId: string;
@@ -107,17 +107,10 @@ export function CreateAnnouncementForm({
     }
 
     const eventDetails = buildEventDetails();
-    const texts = [trimmedTitle, body, trimmedCustom, ...Object.values(eventDetails ?? {})];
-    if (texts.some((text) => typeof text === 'string' && isOffensiveText(text))) {
-      setError(
-        'This has words that aren’t allowed on FamilyLine. Please change them and try again.'
-      );
-      return;
-    }
-
     setSaving(true);
     setError('');
     try {
+      refuseOffensiveText(trimmedTitle, body, trimmedCustom, ...Object.values(eventDetails ?? {}));
       await addDoc(collection(getDb(), 'announcements'), {
         groupId,
         groupName,

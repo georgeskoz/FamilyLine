@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { collection, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { Megaphone, Plus } from 'lucide-react';
 import { Announcement, getDb } from '@familyline/shared';
+import { useHiddenFromMe } from '@/components/Safety';
 import { AnnouncementCard } from './AnnouncementCard';
 import { AnnouncementRsvpForm } from './AnnouncementRsvpForm';
 import { CreateAnnouncementForm } from './CreateAnnouncementForm';
@@ -23,7 +24,9 @@ export function AnnouncementsSection({
   authorName,
   canPostPublicly,
 }: AnnouncementsSectionProps) {
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [all, setAnnouncements] = useState<Announcement[]>([]);
+  const { isBlocked, isHidden } = useHiddenFromMe();
+  const announcements = all.filter((item) => !isBlocked(item.authorUid) && !isHidden(item.id));
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
 

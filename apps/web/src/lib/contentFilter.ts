@@ -24,4 +24,11 @@ const REFUSED = [
 // leading edge is matched, not looked behind, for older versions of Safari.
 const PATTERN = new RegExp(`(?:^|[^a-zà-ÿ0-9])(?:${REFUSED.join('|')})(?![a-zà-ÿ0-9])`, 'i');
 
-export const isOffensiveText = (text: string) => PATTERN.test(text);
+/** Stops offensive `texts` before they are shared. */
+export function refuseOffensiveText(...texts: unknown[]): void {
+  if (texts.some((text) => typeof text === 'string' && PATTERN.test(text))) {
+    throw new Error(
+      'This has words that aren’t allowed on FamilyLine. Please change them and try again.'
+    );
+  }
+}

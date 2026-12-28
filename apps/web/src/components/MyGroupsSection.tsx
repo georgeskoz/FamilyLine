@@ -9,6 +9,7 @@ import {
   Relationship,
   assignMemberRelationship,
   familyMemberDocId,
+  fetchFamilyPeople,
   getDb,
   getFamilyMemberRole,
   leaveFamilyGroup,
@@ -17,7 +18,7 @@ import {
   GROUP_ROLE_LABELS,
 } from '@familyline/shared';
 import { Check, Copy, LogOut, UserPlus } from 'lucide-react';
-import { ManageGroupMembers } from '@/components/ManageGroupMembers';
+import { FamilyPeople } from '@/components/FamilyPeople';
 import { friendlyError } from '@/lib/friendlyError';
 import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
 
@@ -165,6 +166,9 @@ function GroupMembershipCard({
   const [loading, setLoading] = useState(true);
   const [savingRelationship, setSavingRelationship] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** Who could take over, once an admin has asked to leave. */
+  const [successors, setSuccessors] = useState<FamilyMember[] | null>(null);
+  const [successorUid, setSuccessorUid] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -212,26 +216,47 @@ function GroupMembershipCard({
     }
   };
 
-  const handleLeave = async () => {
-    if (isGroupAdmin) return;
-    if (
-      !window.confirm(
-        `Leave ${group.name}? You’ll need the family code to come back.`
-      )
-    ) {
-      return;
-    }
-
+  const leave = async (question: string, newAdminUid?: string) => {
+    if (!window.confirm(question)) return;
     setLeaving(true);
     setError('');
     try {
-      await leaveFamilyGroup(uid, group.id);
-      onToast(`Left ${group.name}`);
+      await leaveFamilyGroup(uid, group, newAdminUid);
+      onToast(`You left ${group.name}`);
     } catch (err) {
       setError(friendlyError(err, 'We couldn’t take you out of the family. Please try again.'));
     } finally {
       setLeaving(false);
     }
+  };
+
+  const startLeaving = async () => {
+    if (!isGroupAdmin) {
+      await leave(
+        `Leave ${group.name}?\n\nYou won’t see its moments, albums and news any more. What you shared stays. You’ll need the family code to come back.`
+      );
+      return;
+    }
+    setLeaving(true);
+    setError('');
+    let others: FamilyMember[];
+    try {
+      others = (await fetchFamilyPeople(group.id)).filter((m) => m.uid !== uid);
+    } catch (err) {
+      setError(
+        friendlyError(err, 'We couldn’t load the people in this family. Please try again.')
+      );
+      return;
+    } finally {
+      setLeaving(false);
+    }
+    if (others.length > 0) {
+      setSuccessors(others.sort((a, b) => a.displayName.localeCompare(b.displayName)));
+      return;
+    }
+    await leave(
+      `Leave and close ${group.name}?\n\nYou’re the only one here, so the family will close and its code will stop working. Nothing is deleted. FamilyLine support can open it again if you ask.`
+    );
   };
 
   if (loading) {
@@ -266,14 +291,17 @@ function GroupMembershipCard({
           </span>
           <select
             value={
-              member.relationship === 'admin' || !member.relationship
-                ? 'cousin'
-                : member.relationship
+              member.relationship === 'admin' || member.relationshipPending
+                ? ''
+                : (member.relationship ?? '')
             }
             onChange={(e) => handleRelationshipChange(e.target.value as Relationship)}
             disabled={savingRelationship}
             className="input-field"
           >
+            <option value="" disabled>
+              Choose one
+            </option>
             {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
               <option key={rel} value={rel}>
                 {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
@@ -314,26 +342,72 @@ function GroupMembershipCard({
             Invite someone
           </button>
           <TransferAdminPanel group={group} uid={uid} onDone={onToast} />
-          <div className="mt-4 border-t border-navy/10 pt-4">
-            <p className="mb-3 text-sm font-semibold text-navy">How is everyone related?</p>
-            <ManageGroupMembers group={group} />
-          </div>
         </>
       )}
 
-      {isGroupAdmin ? (
-        <p className="mt-4 text-xs text-navy/40">
-          To leave this family, make someone else the admin first.
-        </p>
+      <div className="mt-4 border-t border-navy/10 pt-4">
+        <p className="mb-2 text-sm font-semibold text-navy">People in this family</p>
+        <FamilyPeople group={group} uid={uid} onDone={onToast} />
+      </div>
+
+      {successors ? (
+        <div className="mt-4 space-y-3 rounded-xl border border-navy/10 bg-warm-cream/40 p-3">
+          <label className="block">
+            <span className="mb-2 block text-sm font-medium text-navy">
+              You’re the admin of {group.name}. Who should take over?
+            </span>
+            <select
+              value={successorUid}
+              onChange={(e) => setSuccessorUid(e.target.value)}
+              className="input-field"
+            >
+              <option value="" disabled>
+                Choose a person
+              </option>
+              {successors.map((m) => (
+                <option key={m.uid} value={m.uid}>
+                  {m.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setSuccessors(null);
+                setSuccessorUid('');
+              }}
+              disabled={leaving}
+              className="btn-secondary flex-1 !px-4"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const name = successors.find((m) => m.uid === successorUid)?.displayName;
+                void leave(
+                  `Leave ${group.name}?\n\n${name} will be the new admin. You’ll need the family code to come back.`,
+                  successorUid
+                );
+              }}
+              disabled={leaving || !successorUid}
+              className="btn-primary flex-1 !px-4"
+            >
+              {leaving ? 'Leaving…' : 'Leave'}
+            </button>
+          </div>
+        </div>
       ) : (
         <button
           type="button"
-          onClick={handleLeave}
+          onClick={() => void startLeaving()}
           disabled={leaving}
           className="btn-secondary mt-3 flex w-full items-center justify-center gap-2 text-red-600"
         >
           <LogOut className="h-4 w-4" />
-          {leaving ? 'Leaving…' : 'Leave this family'}
+          {leaving ? 'One moment…' : 'Leave this family'}
         </button>
       )}
 

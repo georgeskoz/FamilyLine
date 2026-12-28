@@ -17,14 +17,22 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
 import { useAuthContext } from '@/components/AuthProvider';
+import { SafetyMenu, useHiddenFromMe } from '@/components/Safety';
 import { friendlyError } from '@/lib/friendlyError';
 import { AnnouncementsSection } from '@/components/announcements/AnnouncementsSection';
 import { PublicNews } from '@/components/announcements/PublicNews';
+
+const MOMENT_LABELS: Record<Moment['type'], string> = {
+  photo: 'Photo',
+  video: 'Video',
+  voice: 'Voice note',
+};
 
 export default function MomentsPage() {
   const { firebaseUser, userProfile, loading: authLoading } = useAuthContext();
   const authReady = !authLoading && !!firebaseUser;
   const { groups } = useFamilyGroups(firebaseUser?.uid, authReady);
+  const { isBlocked, isHidden } = useHiddenFromMe();
   // People under 18 can't post to everyone or see news from other families.
   const canUsePublicNews = !!userProfile && !isUserMinor(userProfile);
   const [activeGroupId, setActiveGroupId] = useState('');
@@ -203,10 +211,8 @@ export default function MomentsPage() {
     }
   };
 
-  const filteredMoments = moments.filter((m) => {
-    if (filter === 'all') return true;
-    return m.type === filter;
-  });
+  const visibleMoments = moments.filter((m) => !isBlocked(m.senderUid) && !isHidden(m.id));
+  const filteredMoments = visibleMoments.filter((m) => filter === 'all' || m.type === filter);
 
   return (
     <AuthGuard>
@@ -238,8 +244,8 @@ export default function MomentsPage() {
           />
         )}
 
-        {activeGroupId && firebaseUser && userProfile && canUsePublicNews && (
-          <PublicNews uid={firebaseUser.uid} profile={userProfile} groups={groups} />
+        {activeGroupId && firebaseUser && canUsePublicNews && (
+          <PublicNews groups={groups} />
         )}
 
         <h2 className="mb-3 text-lg font-extrabold text-navy">Photos, videos and voice notes</h2>
@@ -319,7 +325,7 @@ export default function MomentsPage() {
           </div>
         )}
 
-        {moments.length > 3 && (
+        {visibleMoments.length > 3 && (
           <div className="mb-6 flex gap-2 overflow-x-auto pb-1">
             {(
               [
@@ -362,44 +368,44 @@ export default function MomentsPage() {
             {filteredMoments.map((moment) => (
               <div
                 key={moment.id}
-                className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-navy/10"
+                className="rounded-2xl bg-white shadow-sm ring-1 ring-navy/10"
               >
-                {moment.type === 'video' ? (
+                {moment.type === 'video' && (
+                  <video
+                    src={moment.url}
+                    controls
+                    className="aspect-video w-full rounded-t-2xl object-cover"
+                  />
+                )}
+                {moment.type === 'photo' && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={moment.url}
+                    alt={`Photo shared by ${moment.senderName}`}
+                    className="max-h-[70vh] w-full rounded-t-2xl object-contain"
+                  />
+                )}
+                <div className="flex items-center justify-between gap-2 py-3 pl-4 pr-2">
                   <div>
-                    <video src={moment.url} controls className="aspect-video w-full object-cover" />
-                    <div className="p-4">
-                      <p className="font-semibold text-navy">{moment.senderName}</p>
-                      <p className="text-sm text-navy/60">
-                        Video · {formatRelativeTime(moment.createdAt)}
-                      </p>
-                    </div>
+                    <p className="font-semibold text-navy">{moment.senderName}</p>
+                    <p className="text-sm text-navy/60">
+                      {MOMENT_LABELS[moment.type]} · {formatRelativeTime(moment.createdAt)}
+                    </p>
                   </div>
-                ) : moment.type === 'photo' ? (
-                  <div>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={moment.url}
-                      alt={`Photo shared by ${moment.senderName}`}
-                      className="max-h-[70vh] w-full object-contain"
-                    />
-                    <div className="p-4">
-                      <p className="font-semibold text-navy">{moment.senderName}</p>
-                      <p className="text-sm text-navy/50">
-                        Photo · {formatRelativeTime(moment.createdAt)}
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-4">
-                    <div className="mb-3 flex items-center justify-between">
-                      <div>
-                        <p className="font-semibold text-navy">{moment.senderName}</p>
-                        <p className="text-sm text-navy/50">
-                          Voice note · {formatRelativeTime(moment.createdAt)}
-                        </p>
-                      </div>
-                      <Mic className="h-5 w-5 text-brand" />
-                    </div>
+                  <SafetyMenu
+                    target={{
+                      targetType: 'moment',
+                      targetId: moment.id,
+                      reportedUid: moment.senderUid,
+                      reportedName: moment.senderName,
+                      groupId: moment.groupId,
+                      mediaUrl: moment.url,
+                      mediaType: moment.type,
+                    }}
+                  />
+                </div>
+                {moment.type === 'voice' && (
+                  <div className="px-4 pb-4">
                     <audio src={moment.url} controls className="w-full" />
                   </div>
                 )}

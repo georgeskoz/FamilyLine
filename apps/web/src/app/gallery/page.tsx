@@ -7,6 +7,7 @@ import { collection, addDoc } from 'firebase/firestore';
 import { getDb, useFamilyGroups, useAlbums } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
+import { refuseOffensiveText } from '@/lib/contentFilter';
 import { friendlyError } from '@/lib/friendlyError';
 import { useAuthContext } from '@/components/AuthProvider';
 
@@ -40,6 +41,7 @@ export default function GalleryPage() {
 
     setCreating(true);
     try {
+      refuseOffensiveText(trimmed);
       await addDoc(collection(getDb(), 'albums'), {
         groupId: activeGroupId,
         name: trimmed,
