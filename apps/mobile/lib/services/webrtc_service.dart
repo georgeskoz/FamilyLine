@@ -7,10 +7,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-import '../core/constants.dart';
 import '../models/call_session_model.dart';
 import 'call_diagnostics.dart';
 import 'call_permissions.dart';
+import 'call_relay.dart';
 import 'call_signaling.dart';
 import 'call_video.dart';
 import 'media_diagnostics.dart';
@@ -548,6 +548,8 @@ class WebRtcService {
       _log('pre-setup cleanup non-fatal', e);
     }
 
+    // Asked for while the microphone starts, so it rarely adds a wait.
+    final relay = getIceServers(callId);
     final startsWithCamera = callType == CallType.video;
     _localStream = await _openForCall(callId, camera: false);
     if (startsWithCamera) {
@@ -560,10 +562,15 @@ class WebRtcService {
       startedAsVideo: startsWithCamera,
     );
 
+    final iceServers = await _step(
+      'get call relay',
+      () => relay,
+      stageLabel: 'Getting ready…',
+    );
     final pc = await _step(
       'createPeerConnection',
       () => createPeerConnection({
-        'iceServers': buildIceServers(),
+        'iceServers': iceServers,
         'sdpSemantics': 'unified-plan',
         'iceCandidatePoolSize': 10,
       }),

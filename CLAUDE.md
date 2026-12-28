@@ -31,7 +31,7 @@ All apps share a single Firebase project:
 1. **Turborepo + npm workspaces** — independent deployable apps with shared types and Firebase config.
 2. **Next.js 14 App Router** — server components for layouts, client components for Firebase/WebRTC interactivity.
 3. **WebRTC via simple-peer** — signaling over Firebase RTDB at `/calls/{callId}/`.
-4. **STUN only (Phase 1)** — `stun:stun.l.google.com:19302`. Add TURN servers for production reliability behind strict NATs.
+4. **Call relay (TURN) from Cloudflare** — see "Connecting on any network". Without it, calls fall back to `stun:stun.l.google.com:19302`.
 5. **Role-based admin access** — Firestore `users.role === 'super_admin'` gates admin panel access.
 6. **Relationship categories** — `parent | sibling | uncle_aunt | cousin | niece_nephew | in_law` for grouped contact lists.
 
@@ -81,6 +81,10 @@ Caller                          RTDB                           Receiver
 
 Signaling happens once per call, so every offer includes a video line even for a voice call. Turning a camera on or off only swaps the track on that line and writes `/calls/{id}/camera/{uid}`. A missing `camera` entry means an app from before this existed, which cannot show video in a voice call. Hanging up closes the screen first and cleans up behind it: waiting on Firestore or the camera left people stuck on a finished call.
 
+## Connecting on any network
+
+Phones on mobile data often can't reach each other directly, so a relay carries the call. `getCallRelay` in `functions/` gives someone in a ringing or active call a 12-hour password for Cloudflare's relay; the Cloudflare token never leaves the server. The app (`call_relay.dart`) and website (`iceServers.ts`) ask while the microphone starts, wait at most 4 seconds, and call without a relay if there is none. A relay on one side is enough.
+
 ## Ringing a closed iPhone
 
 A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes. Android does not ring when closed yet.
@@ -120,7 +124,6 @@ NEXT_PUBLIC_FIREBASE_DATABASE_URL=
 ## Phase 2 Roadmap
 
 - [ ] Flutter mobile app (iOS + Android)
-- [ ] TURN server for reliable international video
 - [ ] Push notifications (FCM)
 - [ ] Group calling (mesh or SFU via LiveKit)
 - [ ] End-to-end encryption for calls
@@ -142,7 +145,7 @@ npm run format       # Prettier format all files
 - **Admin**: Separate Vercel project or subdomain — deploy `apps/admin`
 - **Firebase rules**: `firebase deploy --only firestore,database,storage --project familyline-51af8` (run `npm run test:rules` first; ship app builds before rules they depend on)
 - **Public pages**: `firebase deploy --only hosting --project familyline-51af8`. When the app reaches the App Store, change the two links in `site/get.html`.
-- **Functions** (ringing and account erasure): `firebase functions:secrets:set APNS_AUTH_KEY --data-file AuthKey_XXXX.p8`, then `firebase deploy --only functions --project familyline-51af8`, which asks for the Key ID. Needs the Blaze plan. Test with `npm test` in `functions/`.
+- **Functions** (ringing, call relay and account erasure): `firebase functions:secrets:set APNS_AUTH_KEY --data-file AuthKey_XXXX.p8`, `firebase functions:secrets:set TURN_KEY_API_TOKEN` (from the Cloudflare TURN key), then `firebase deploy --only functions --project familyline-51af8`, which asks for the Apple Key ID and the Cloudflare TURN key ID. Use a current Firebase CLI (15 or newer): 13 can't run functions v7. Needs the Blaze plan. Test with `npm test` in `functions/`.
 
 ## Design Tokens
 
