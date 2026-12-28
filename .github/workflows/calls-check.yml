@@ -42,8 +42,9 @@ jobs:
 
   ios:
     name: Compile the iPhone app
-    runs-on: macos-latest
-    timeout-minutes: 40
+    # Apple silicon runners are often unavailable; this one is slower but starts.
+    runs-on: macos-26-intel
+    timeout-minutes: 90
     env:
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
