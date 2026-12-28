@@ -46,6 +46,7 @@ class AnnouncementCard extends ConsumerWidget {
     final alreadyInFeed = (ref.watch(rankedAnnouncementsProvider))
         .where((entry) => entry.isDirect)
         .any((entry) => entry.announcement.originId == announcement.originId);
+    final isPublicNews = ref.watch(isFromOtherFamilyProvider(announcement.groupId));
     final canShare = !item.isDirect && group != null && !alreadyInFeed;
     final when = announcement.createdAt > 0
         ? timeago.format(DateTime.fromMillisecondsSinceEpoch(announcement.createdAt))
@@ -96,10 +97,18 @@ class AnnouncementCard extends ConsumerWidget {
                       ),
                     ),
                     const Spacer(),
-                    const Icon(Icons.push_pin, size: 16, color: AppColors.announcementBorder),
+                    Icon(
+                      announcement.isPublic ? Icons.public : Icons.push_pin,
+                      size: 16,
+                      color: AppColors.announcementBorder,
+                    ),
                     const SizedBox(width: 4),
                     Text(
-                      item.isDirect ? 'Your family' : 'Linked family',
+                      item.isDirect
+                          ? (announcement.isPublic ? 'Your family · Public' : 'Your family')
+                          : isPublicNews
+                              ? 'Public'
+                              : 'Linked family',
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -153,7 +162,7 @@ class AnnouncementCard extends ConsumerWidget {
                     },
                   ),
                 ],
-                if (announcement.eventDetails?.rsvpEnabled == true) ...[
+                if (announcement.eventDetails?.rsvpEnabled == true && !isPublicNews) ...[
                   const SizedBox(height: 6),
                   const Text(
                     'Are you coming? Tap to answer',
@@ -302,6 +311,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
     final ranked = ref.watch(rankedAnnouncementsProvider);
     final direct = ranked.where((item) => item.isDirect).toList();
     final connected = ranked.where((item) => !item.isDirect).toList();
+    final public = ref.watch(publicNewsProvider);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -374,6 +384,22 @@ class AnnouncementFeedSection extends ConsumerWidget {
             );
           },
         ),
+        if (public.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          const _SectionLabel(text: 'News from other families'),
+          for (final news in public.take(3)) ...[
+            AnnouncementCard(
+              item: RankedAnnouncement(announcement: news, isDirect: false),
+              compact: true,
+            ),
+            const SizedBox(height: 10),
+          ],
+          if (public.length > 3)
+            TextButton(
+              onPressed: () => context.push('/moments/public-news'),
+              child: const Text('See more public news'),
+            ),
+        ],
       ],
     );
   }

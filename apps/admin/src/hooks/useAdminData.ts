@@ -10,6 +10,7 @@ import {
   normalizeMedia,
   normalizeMinorRequest,
   normalizeMoment,
+  normalizeReport,
   normalizeUser,
 } from '@/lib/normalize';
 
@@ -31,6 +32,9 @@ export const useFlaggedMoments = () =>
 export const useFlaggedMedia = () =>
   useCollection(matching('media', 'flagged', true), normalizeMedia);
 
+export const useOpenReports = () =>
+  useCollection(matching('reports', 'status', 'open'), normalizeReport);
+
 /** What is waiting for the admin: shown in the menu and on the dashboard. */
 export function useWaiting() {
   const children = useCollection(
@@ -43,10 +47,14 @@ export function useWaiting() {
   );
   const moments = useFlaggedMoments();
   const media = useFlaggedMedia();
+  const reports = useOpenReports();
   return {
+    // Reports are left out: they need the newest security rules, and the rest of
+    // the panel should work without them.
     sources: [children, connections, moments, media],
     children: children.data?.length ?? 0,
     connections: connections.data?.length ?? 0,
+    reports: reports.data?.length ?? 0,
     flagged: (moments.data?.length ?? 0) + (media.data?.length ?? 0),
   };
 }

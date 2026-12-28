@@ -6,10 +6,13 @@ import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/family_group_model.dart';
 import '../../models/family_member_model.dart';
+import '../../models/report_model.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
+import '../../providers/safety_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
+import '../../widgets/safety_actions.dart';
 
 /// Everyone in one family. The admin can hand over the family or remove
 /// someone here, and anyone can leave.
@@ -36,6 +39,7 @@ class FamilyPeopleScreen extends ConsumerWidget {
     final uid = ref.watch(authStateProvider).valueOrNull?.uid;
     final isAdmin = group.adminUid == uid;
     final peopleAsync = ref.watch(familyPeopleProvider(groupId));
+    final blocked = ref.watch(blockedUidsProvider);
 
     return Scaffold(
       appBar: AppBar(title: Text(group.name)),
@@ -64,6 +68,18 @@ class FamilyPeopleScreen extends ConsumerWidget {
                       onMakeAdmin: () => _makeAdmin(context, ref, group, person),
                       onRemove: () => _remove(context, ref, group, person),
                       canManage: isAdmin && person.uid != uid,
+                      isBlocked: blocked.contains(person.uid),
+                      onReport: () => reportContent(
+                        context,
+                        ReportTarget.person(
+                          uid: person.uid,
+                          name: person.displayName,
+                          groupId: groupId,
+                        ),
+                      ),
+                      onBlock: () => blocked.contains(person.uid)
+                          ? unblockPerson(context, person.uid, person.displayName)
+                          : blockPerson(context, person.uid, person.displayName),
                     ),
                   ],
                 ],
@@ -148,18 +164,26 @@ class _PersonTile extends StatelessWidget {
     required this.canManage,
     required this.onMakeAdmin,
     required this.onRemove,
+    required this.isBlocked,
+    required this.onReport,
+    required this.onBlock,
   });
 
   final FamilyMemberModel person;
   final bool isSelf;
   final bool isAdmin;
   final bool canManage;
+  final bool isBlocked;
+  final VoidCallback onReport;
+  final VoidCallback onBlock;
   final VoidCallback onMakeAdmin;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final details = isAdmin
+    final details = isBlocked
+        ? 'Blocked'
+        : isAdmin
         ? 'Family admin'
         : person.relationshipPending == true
             ? null
@@ -168,21 +192,25 @@ class _PersonTile extends StatelessWidget {
       leading: _PersonAvatar(person),
       title: Text(isSelf ? '${person.displayName} (you)' : person.displayName),
       subtitle: details == null ? null : Text(details),
-      trailing: canManage
-          ? PopupMenuButton<void>(
+      trailing: isSelf
+          ? null
+          : PopupMenuButton<void>(
               tooltip: 'Choices for ${person.displayName}',
               itemBuilder: (_) => [
-                PopupMenuItem(onTap: onMakeAdmin, child: const Text('Make family admin')),
-                PopupMenuItem(
-                  onTap: onRemove,
-                  child: const Text(
-                    'Remove from family',
-                    style: TextStyle(color: AppColors.dangerText),
+                if (canManage)
+                  PopupMenuItem(onTap: onMakeAdmin, child: const Text('Make family admin')),
+                PopupMenuItem(onTap: onReport, child: const Text('Report')),
+                PopupMenuItem(onTap: onBlock, child: Text(isBlocked ? 'Unblock' : 'Block')),
+                if (canManage)
+                  PopupMenuItem(
+                    onTap: onRemove,
+                    child: const Text(
+                      'Remove from family',
+                      style: TextStyle(color: AppColors.dangerText),
+                    ),
                   ),
-                ),
               ],
-            )
-          : null,
+            ),
     );
   }
 }

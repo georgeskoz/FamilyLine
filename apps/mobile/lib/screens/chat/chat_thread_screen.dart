@@ -10,14 +10,17 @@ import '../../core/theme.dart';
 import '../../models/call_session_model.dart';
 import '../../models/chat_message_model.dart';
 import '../../models/family_member_model.dart';
+import '../../models/report_model.dart';
 import '../../providers/call_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../providers/members_provider.dart';
+import '../../providers/safety_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
+import '../../widgets/safety_actions.dart';
 import 'widgets/chat_avatar.dart';
 import 'widgets/chat_composer.dart';
 
@@ -290,7 +293,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final messagesAsync = ref.watch(chatMessagesProvider(conversationId));
     final peerName = _peerDisplayName(uid: uid, member: peerMember);
     final peerPhoto = _peerDisplayPhoto(peerMember);
-    final canCall = peerMember != null;
+    final isBlocked = ref.watch(blockedUidsProvider).contains(widget.peerUid);
+    final canCall = peerMember != null && !isBlocked;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -318,6 +322,13 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               icon: const Icon(Icons.videocam, color: AppColors.videoCall),
             ),
           ],
+          SafetyMenu(
+            target: ReportTarget.person(
+              uid: widget.peerUid,
+              name: peerName,
+              groupId: _resolveGroupId(uid) ?? '',
+            ),
+          ),
         ],
       ),
       body: Column(
@@ -388,6 +399,21 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                               );
                         },
                         onJumpToReply: _scrollToMessage,
+                        onReport: message.isMine(uid)
+                            ? null
+                            : () => reportContent(
+                                  this.context,
+                                  ReportTarget(
+                                    type: ReportType.message,
+                                    id: message.id,
+                                    personUid: widget.peerUid,
+                                    personName: peerName,
+                                    groupId: _resolveGroupId(uid) ?? '',
+                                    text: message.text,
+                                    mediaUrl: message.url,
+                                    mediaType: message.url.isEmpty ? '' : message.type.name,
+                                  ),
+                                ),
                       ),
                     );
                   },
@@ -395,7 +421,12 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               },
             ),
           ),
-          ChatComposerBar(
+          if (isBlocked)
+            _BlockedBar(
+              name: peerName,
+              onUnblock: () => unblockPerson(context, widget.peerUid, peerName),
+            )
+          else ChatComposerBar(
             replyTo: _replyTo,
             onCancelReply: () => setState(() => _replyTo = null),
             onSendText: (text, reply) async {
@@ -434,6 +465,34 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             },
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Takes the place of the message box while the other person is blocked.
+class _BlockedBar extends StatelessWidget {
+  const _BlockedBar({required this.name, required this.onUnblock});
+
+  final String name;
+  final VoidCallback onUnblock;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      elevation: 8,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              Expanded(child: Text('You blocked $name.')),
+              TextButton(onPressed: onUnblock, child: const Text('Unblock')),
+            ],
+          ),
+        ),
       ),
     );
   }

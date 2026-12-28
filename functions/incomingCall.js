@@ -21,6 +21,7 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
     db.collection('callSessions').doc(callId).get(),
   ]);
   if (receiver.data()?.notificationsEnabled === false) return 'notifications-off';
+  if (call.callerUid in (receiver.data()?.blockedPeople ?? {})) return 'blocked';
   if (latest.data()?.status !== 'ringing') return 'already-over';
   if (tokens.empty) return 'no-iphone';
 

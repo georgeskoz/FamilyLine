@@ -110,7 +110,7 @@ void main() {
 
   test('an invite says where to get the app and which code to type', () {
     final message = inviteMessage('Haddad Family', 'ABC234');
-    expect(message, contains('https://testflight.apple.com/join/SaKfyFZH'));
+    expect(message, contains('https://familyline-51af8.web.app/get'));
     expect(message, contains('ABC234'));
   });
 

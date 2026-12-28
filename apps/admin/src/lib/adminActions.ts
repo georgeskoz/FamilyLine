@@ -12,9 +12,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { deleteObject, ref } from 'firebase/storage';
-import { FamilyGroup, getDb, getStorageInstance, Media, Moment } from '@familyline/shared';
+import { FamilyGroup, getDb, getStorageInstance, Media, Moment, Report } from '@familyline/shared';
 import { peopleToUnlink } from './families';
-import { normalizeFamilyMember, normalizeGroup } from './normalize';
+import {
+  normalizeFamilyMember,
+  normalizeGroup,
+  normalizeMedia,
+  normalizeMoment,
+} from './normalize';
 
 const find = async (name: string, field: string, value: unknown) =>
   (await getDocs(query(collection(getDb(), name), where(field, '==', value)))).docs;
@@ -263,4 +268,42 @@ export async function deleteFamily(group: FamilyGroup) {
   codes.forEach((d) => batch.delete(d.ref));
   batch.delete(doc(db, 'familyGroups', group.id));
   await batch.commit();
+}
+
+// ---------------------------------------------------------------------------
+// Reports from members
+// ---------------------------------------------------------------------------
+
+export async function settleReport(id: string) {
+  const batch = writeBatch(getDb());
+  batch.update(doc(getDb(), 'reports', id), { status: 'handled', handledAt: Date.now() });
+  await batch.commit();
+}
+
+/** Deletes what was reported, if it is still there, and settles the report. */
+export async function deleteReportedContent(report: Report) {
+  const db = getDb();
+  const collectionName = { moment: 'moments', media: 'media', announcement: 'announcements' }[
+    report.targetType as 'moment' | 'media' | 'announcement'
+  ];
+  if (!collectionName) throw new Error('This cannot be deleted from here.');
+  const found = await getDoc(doc(db, collectionName, report.targetId));
+  if (found.exists()) {
+    if (report.targetType === 'moment') {
+      await deleteMoment(normalizeMoment(found.id, found.data()));
+    } else if (report.targetType === 'media') {
+      await deleteAlbumItem(normalizeMedia(found.id, found.data()));
+    } else {
+      const replies = await getDocs(collection(found.ref, 'rsvps'));
+      await deleteFamilyFiles(
+        ((found.data().media ?? []) as { url?: string }[]).map((m) => m.url),
+        String(found.data().groupId ?? '')
+      );
+      const batch = writeBatch(db);
+      replies.docs.forEach((d) => batch.delete(d.ref));
+      batch.delete(found.ref);
+      await batch.commit();
+    }
+  }
+  await settleReport(report.id);
 }

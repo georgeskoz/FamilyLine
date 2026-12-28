@@ -8,6 +8,7 @@ import '../models/call_session_model.dart';
 import '../models/family_member_model.dart';
 import '../providers/groups_provider.dart';
 import '../providers/members_provider.dart';
+import '../providers/safety_provider.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/webrtc_service.dart';
@@ -92,7 +93,13 @@ final callQueueProvider =
 final incomingCallsProvider = StreamProvider<List<CallSessionModel>>((ref) {
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   if (uid == null) return Stream.value([]);
-  return ref.watch(firestoreServiceProvider).watchIncomingCalls(uid);
+  final blocked = ref.watch(blockedUidsProvider);
+  return ref.watch(firestoreServiceProvider).watchIncomingCalls(uid).map(
+        (calls) => [
+          for (final call in calls)
+            if (!blocked.contains(call.callerUid)) call,
+        ],
+      );
 });
 
 final callHistoryProvider = StreamProvider<List<CallSessionModel>>((ref) {
@@ -118,7 +125,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final selfUid = ref.read(authStateProvider).valueOrNull?.uid;
     if (group == null || selfUid == null) return members;
 
-    final others = members.where((m) => m.uid != selfUid).toList();
+    final blocked = ref.read(blockedUidsProvider);
+    final others =
+        members.where((m) => m.uid != selfUid && !blocked.contains(m.uid)).toList();
     final ordered = <FamilyMemberModel>[];
     final seen = <String>{};
 

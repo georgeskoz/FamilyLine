@@ -13,12 +13,15 @@ import {
   getDb,
 } from '@familyline/shared';
 import { friendlyError } from '@/lib/friendlyError';
+import { isOffensiveText } from '@/lib/contentFilter';
 
 interface CreateAnnouncementFormProps {
   groupId: string;
   groupName: string;
   authorUid: string;
   authorName: string;
+  /** People under 18 may only post to their family. */
+  canPostPublicly: boolean;
   onCreated?: () => void;
   onCancel?: () => void;
 }
@@ -28,6 +31,7 @@ export function CreateAnnouncementForm({
   groupName,
   authorUid,
   authorName,
+  canPostPublicly,
   onCreated,
   onCancel,
 }: CreateAnnouncementFormProps) {
@@ -49,6 +53,7 @@ export function CreateAnnouncementForm({
   const [burialLocation, setBurialLocation] = useState('');
   const [flowersOrDonations, setFlowersOrDonations] = useState('');
   const [rsvpEnabled, setRsvpEnabled] = useState(true);
+  const [isPublic, setIsPublic] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -101,10 +106,18 @@ export function CreateAnnouncementForm({
       return;
     }
 
+    const eventDetails = buildEventDetails();
+    const texts = [trimmedTitle, body, trimmedCustom, ...Object.values(eventDetails ?? {})];
+    if (texts.some((text) => typeof text === 'string' && isOffensiveText(text))) {
+      setError(
+        'This has words that aren’t allowed on FamilyLine. Please change them and try again.'
+      );
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
-      const eventDetails = buildEventDetails();
       await addDoc(collection(getDb(), 'announcements'), {
         groupId,
         groupName,
@@ -118,6 +131,7 @@ export function CreateAnnouncementForm({
         pinned: true,
         media: [],
         createdAt: Date.now(),
+        visibility: canPostPublicly && isPublic ? 'everyone' : 'family',
       });
       setTitle('');
       setBody('');
@@ -369,11 +383,39 @@ export function CreateAnnouncementForm({
         </label>
       )}
 
+      {canPostPublicly && (
+        <fieldset>
+          <legend className="mb-2 text-sm font-bold text-navy">Who can see it?</legend>
+          <div className="flex flex-wrap gap-2">
+            {[false, true].map((value) => (
+              <button
+                key={String(value)}
+                type="button"
+                aria-pressed={isPublic === value}
+                onClick={() => setIsPublic(value)}
+                className={`min-h-touch rounded-full px-4 text-sm font-semibold transition ${
+                  isPublic === value
+                    ? 'bg-navy text-white'
+                    : 'bg-white text-navy/70 ring-1 ring-navy/10'
+                }`}
+              >
+                {value ? 'Everyone on FamilyLine' : 'My family'}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-sm text-navy/70">
+            {isPublic
+              ? 'Every family will see this, with your name, dates and places. Leave out home addresses and children’s details. Only your family can say if they are coming.'
+              : 'Your family and the families linked to it will see this.'}
+          </p>
+        </fieldset>
+      )}
+
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={saving} className="btn-navy">
-          {saving ? 'Sharing…' : 'Share with family'}
+          {saving ? 'Sharing…' : isPublic ? 'Share with everyone' : 'Share with family'}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel} className="btn-secondary">

@@ -20,11 +20,24 @@
 				<string>familyline</string>
 			</array>
 		</dict>
+		<!-- Firebase returns here after checking that a person, not a robot, asked
+		     for a sign-in code. It is GOOGLE_APP_ID with dashes. Without it, signing
+		     in with a phone number closes the app. -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>FirebasePhoneSignIn</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>app-1-6541454931-ios-e7dd1fdabe56ff2203e0a6</string>
+			</array>
+		</dict>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>FamilyLine needs access to your camera so you can take family photos, selfies, and video calls.</string>
+	<string>FamilyLine uses your camera for video calls and to take photos and videos you choose to share with your family.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>FamilyLine needs access to your microphone so family members can hear you on voice and video calls.</string>
+	<string>FamilyLine uses your microphone so your family can hear you on calls, and to record voice messages and videos you send.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>FamilyLine uses the local network to connect family voice and video calls.</string>
 	<key>NSBonjourServices</key>
@@ -34,11 +47,11 @@
 		<string>_turn._udp</string>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>FamilyLine needs photo library access to share moments</string>
+	<string>FamilyLine lets you pick photos and videos from your library to share with your family or use as your profile photo.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>FamilyLine needs to save photos to your library</string>
 	<key>NSContactsUsageDescription</key>
-	<string>FamilyLine needs contacts to help you invite family members</string>
+	<string>FamilyLine lets you pick a relative from your contacts to invite or message them. Your contacts are not uploaded.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

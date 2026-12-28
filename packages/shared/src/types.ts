@@ -16,6 +16,10 @@ export interface User {
   /** Set when an admin removed this person. Their account is also suspended. */
   removedAt?: number;
   notificationsEnabled?: boolean;
+  /** People who may not call or message this person: uid to the name they had. */
+  blockedPeople?: Record<string, string>;
+  /** Ids of things this person reported and no longer sees. */
+  hiddenContent?: string[];
 }
 
 export interface FamilyGroup {
@@ -162,6 +166,26 @@ export interface ConnectRequest {
    * 'rejected' so that either family can ask again.
    */
   disconnectedAt?: number;
+}
+
+/** Something a member reported from the app. */
+export interface Report {
+  id: string;
+  /** Empty once the person who reported it deleted their account. */
+  reporterUid: string;
+  reason: 'bullying' | 'sexual' | 'violence' | 'child' | 'other';
+  note: string;
+  status: 'open' | 'handled';
+  createdAt: number;
+  targetType: 'moment' | 'media' | 'announcement' | 'message' | 'person';
+  targetId: string;
+  reportedUid: string;
+  reportedName: string;
+  groupId: string;
+  text: string;
+  mediaUrl: string;
+  mediaType: '' | 'photo' | 'video' | 'voice';
+  handledAt?: number;
 }
 
 export interface AdminLog {
@@ -336,6 +360,8 @@ export interface Announcement {
   media: AnnouncementMedia[];
   createdAt: number;
   originAnnouncementId?: string;
+  /** Missing means the family only. */
+  visibility?: 'family' | 'everyone';
   sharedFromGroupId?: string;
   sharedFromGroupName?: string;
 }

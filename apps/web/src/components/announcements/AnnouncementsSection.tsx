@@ -13,6 +13,7 @@ interface AnnouncementsSectionProps {
   groupName: string;
   authorUid: string;
   authorName: string;
+  canPostPublicly: boolean;
 }
 
 export function AnnouncementsSection({
@@ -20,6 +21,7 @@ export function AnnouncementsSection({
   groupName,
   authorUid,
   authorName,
+  canPostPublicly,
 }: AnnouncementsSectionProps) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,6 +86,7 @@ export function AnnouncementsSection({
             groupName={groupName}
             authorUid={authorUid}
             authorName={authorName}
+            canPostPublicly={canPostPublicly}
             onCreated={() => setShowForm(false)}
             onCancel={() => setShowForm(false)}
           />

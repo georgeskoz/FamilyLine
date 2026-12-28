@@ -26,7 +26,7 @@ function getAppUrl(): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return window.location.origin;
   }
-  return 'https://familyline.app';
+  return 'https://familyline-51af8.web.app';
 }
 
 function buildShareMessage(inviteCode: string): string {

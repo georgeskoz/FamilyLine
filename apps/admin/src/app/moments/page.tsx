@@ -47,6 +47,7 @@ const normalizeNews = (id: string, data: Record<string, unknown>) => ({
     .map((m) => m.url)
     .filter((url): url is string => Boolean(url)),
   createdAt: Number(data.createdAt ?? 0),
+  isPublic: data.visibility === 'everyone',
 });
 
 export default function MomentsPage() {
@@ -160,9 +161,10 @@ export default function MomentsPage() {
                 <li key={post.id} className="rounded-xl border bg-white p-5 shadow-sm">
                   <div className="flex items-start justify-between gap-3">
                     <h2 className="font-semibold text-gray-900">{post.title}</h2>
-                    <Badge variant="secondary" className="shrink-0">
-                      {announcementBadgeLabel(post)}
-                    </Badge>
+                    <div className="flex shrink-0 gap-2">
+                      {post.isPublic && <Badge>Public</Badge>}
+                      <Badge variant="secondary">{announcementBadgeLabel(post)}</Badge>
+                    </div>
                   </div>
                   <p className="text-sm text-gray-500">
                     {post.authorName} · {familyName(post.groupId) ?? 'Unknown family'} ·{' '}

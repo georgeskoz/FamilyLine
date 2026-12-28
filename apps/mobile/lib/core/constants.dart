@@ -51,6 +51,12 @@ const maxAnnouncementBodyLength = 4000;
 const maxAnnouncementMedia = 6;
 
 const appName = 'FamilyLine';
+
+/// Public pages, kept in the repository's `site` folder.
+const siteUrl = 'https://familyline-51af8.web.app';
+const privacyUrl = '$siteUrl/privacy';
+const termsUrl = '$siteUrl/terms';
+const supportUrl = '$siteUrl/support';
 const deepLinkScheme = 'familyline';
 
 const relationshipLabels = {
@@ -83,9 +89,9 @@ const relationshipOrder = [
   Relationship.inLaw,
 ];
 
-/// Where someone who is invited gets the iPhone app. Replace this with the App
-/// Store page once the app is published there.
-const appInstallUrl = 'https://testflight.apple.com/join/SaKfyFZH';
+/// Where someone who is invited gets the iPhone app. The page sends them to
+/// TestFlight or the App Store, so invites never need an app update.
+const appInstallUrl = '$siteUrl/get';
 
 const pendingAssignmentLabel = 'New members';
 const defaultMinorAgeThreshold = 18;

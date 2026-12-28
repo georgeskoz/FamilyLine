@@ -7,6 +7,7 @@ import {
   Baby,
   CheckCircle2,
   ChevronRight,
+  Flag,
   Link2,
   ShieldAlert,
   Users,
@@ -31,6 +32,12 @@ export default function DashboardPage() {
   );
 
   const tasks = [
+    {
+      href: '/reports',
+      icon: Flag,
+      count: waiting.reports,
+      label: waiting.reports === 1 ? 'report from a member' : 'reports from members',
+    },
     {
       href: '/minors',
       icon: Baby,

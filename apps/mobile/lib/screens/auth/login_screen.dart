@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import '../../core/router.dart';
 import '../../core/theme.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/error_notice.dart';
+import '../../widgets/legal_links.dart';
 import '../../widgets/password_field.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -264,11 +266,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 icon: Icon(_phoneMode ? Icons.email_outlined : Icons.phone_iphone),
                 label: Text(_phoneMode ? 'Use my email' : 'Use my phone number'),
               ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _loading ? null : _signInGoogle,
-                child: const Text('Continue with Google'),
-              ),
+              // Google sign-in has no iPhone client ID, so tapping it there would
+              // close the app. Apple also asks apps that offer it to offer Sign in
+              // with Apple, so add both together.
+              if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: _loading ? null : _signInGoogle,
+                  child: const Text('Continue with Google'),
+                ),
+              ],
               const SizedBox(height: 28),
               const Text('New to FamilyLine?', textAlign: TextAlign.center),
               TextButton(
@@ -278,6 +285,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
+              const SizedBox(height: 12),
+              const TermsNotice(action: 'signing in'),
             ],
           ),
         ),

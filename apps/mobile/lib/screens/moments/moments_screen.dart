@@ -10,11 +10,14 @@ import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
 import '../../models/moment_model.dart';
 import '../../providers/groups_provider.dart';
+import '../../models/report_model.dart';
+import '../../providers/safety_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/media_player_view.dart';
 import '../../widgets/media_source_sheet.dart';
+import '../../widgets/safety_actions.dart';
 import 'widgets/announcement_card.dart';
 
 class MomentsScreen extends ConsumerStatefulWidget {
@@ -95,14 +98,29 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: 'Close',
-                  color: Colors.white,
-                  onPressed: () => Navigator.pop(ctx),
-                  icon: const Icon(Icons.close),
-                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  SafetyMenu(
+                    color: Colors.white,
+                    onDone: () => Navigator.pop(ctx),
+                    target: ReportTarget(
+                      type: ReportType.moment,
+                      id: moment.id,
+                      personUid: moment.senderUid,
+                      personName: moment.senderName,
+                      groupId: moment.groupId,
+                      mediaUrl: moment.url,
+                      mediaType: moment.type.name,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    color: Colors.white,
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
               ),
               Expanded(
                 child: moment.type == MomentType.photo
@@ -127,6 +145,8 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
   @override
   Widget build(BuildContext context) {
     final group = ref.watch(selectedGroupProvider);
+    final blocked = ref.watch(blockedUidsProvider);
+    final hidden = ref.watch(hiddenContentProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -158,7 +178,10 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
           : StreamBuilder<List<MomentModel>>(
               stream: ref.read(firestoreServiceProvider).watchMoments(group.id),
               builder: (context, snap) {
-                final moments = snap.data ?? [];
+                final moments = [
+                  for (final m in snap.data ?? const <MomentModel>[])
+                    if (!blocked.contains(m.senderUid) && !hidden.contains(m.id)) m,
+                ];
                 return CustomScrollView(
                   slivers: [
                     const SliverPadding(

@@ -1,14 +1,15 @@
 {
   "name": "familyline-functions",
   "private": true,
-  "description": "Cloud Functions: rings iPhones for incoming calls",
+  "description": "Cloud Functions: rings iPhones for incoming calls and erases deleted accounts",
   "type": "module",
   "main": "index.js",
   "engines": {
     "node": "22"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "test:emulator": "npx -y firebase-tools@13.35.1 emulators:exec --project demo-familyline --only firestore,storage \"node --test test/emulator/*.test.js\""
   },
   "dependencies": {
     "firebase-admin": "^14.7.0",

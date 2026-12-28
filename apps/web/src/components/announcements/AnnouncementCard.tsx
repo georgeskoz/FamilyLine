@@ -4,6 +4,8 @@ import { Announcement, announcementBadgeLabel, formatRelativeTime } from '@famil
 
 interface AnnouncementCardProps {
   announcement: Announcement;
+  /** Only the author's family can say whether they are coming. */
+  canAnswer?: boolean;
 }
 
 function formatEventDate(ms?: number): string {
@@ -15,7 +17,7 @@ function formatEventDate(ms?: number): string {
   });
 }
 
-export function AnnouncementCard({ announcement }: AnnouncementCardProps) {
+export function AnnouncementCard({ announcement, canAnswer = true }: AnnouncementCardProps) {
   const badge = announcementBadgeLabel(announcement);
   const details = announcement.eventDetails;
   const when = [
@@ -30,7 +32,10 @@ export function AnnouncementCard({ announcement }: AnnouncementCardProps) {
         <span className="inline-flex items-center rounded-full bg-navy/5 px-2.5 py-1 text-xs font-bold text-navy">
           {badge}
         </span>
-        {details?.rsvpEnabled && (
+        {announcement.visibility === 'everyone' && (
+          <span className="text-xs font-semibold text-navy/70">Public</span>
+        )}
+        {canAnswer && details?.rsvpEnabled && (
           <span className="text-xs font-semibold text-amber-800">Are you coming?</span>
         )}
       </div>
