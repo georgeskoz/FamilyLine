@@ -145,7 +145,7 @@ class DevicePhoneBook implements PhoneBook {
 
 final phoneBookProvider = Provider<PhoneBook>((ref) => const DevicePhoneBook());
 
-/// Opens the Phone or Messages app. False if the phone has no app for it.
+/// Opens the Messages app. False if the phone has no app for it.
 final openUriProvider = Provider<Future<bool> Function(Uri)>(
   (ref) => (uri) async {
     try {
@@ -155,7 +155,3 @@ final openUriProvider = Provider<Future<bool> Function(Uri)>(
     }
   },
 );
-
-/// A normal phone call, made by the Phone app.
-Uri phoneCallUri(String number) =>
-    Uri(scheme: 'tel', path: number.replaceAll(RegExp(r'[^\d+*#]'), ''));

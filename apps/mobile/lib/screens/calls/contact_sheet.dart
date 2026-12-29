@@ -27,65 +27,31 @@ Future<void> showContactSheet(
   );
 }
 
-/// Opens the Phone or Messages app, or says that this phone has none.
-Future<void> openPhoneApp(BuildContext context, Uri uri) async {
-  final open = ProviderScope.containerOf(context, listen: false).read(openUriProvider);
-  final messenger = ScaffoldMessenger.of(context);
-  if (!await open(uri)) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          uri.scheme == 'tel'
-              ? 'This device can’t call that number.'
-              : 'This device can’t send that message.',
-        ),
-      ),
-    );
-  }
-}
-
-/// Two equal ways to tell someone about FamilyLine: call them with the phone,
-/// or text them the download link and family code, already written.
-class ReachOutButtons extends ConsumerWidget {
-  const ReachOutButtons({super.key, required this.number});
+/// Texts the download link and family code, already written, to a number.
+class _TextInviteButton extends ConsumerWidget {
+  const _TextInviteButton({required this.number});
 
   final String number;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final invite = tellAboutAppMessage(ref.watch(selectedGroupProvider));
-    final style = ElevatedButton.styleFrom(
-      minimumSize: const Size(0, 56),
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-    );
-    return Row(
-      children: [
-        Expanded(
-          child: ElevatedButton.icon(
-            style: style.copyWith(
-              backgroundColor: const WidgetStatePropertyAll(AppColors.voiceCallText),
-            ),
-            onPressed: () => openPhoneApp(context, phoneCallUri(number)),
-            icon: const Icon(Icons.phone),
-            label: Text('Call', semanticsLabel: 'Call $number'),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: ElevatedButton.icon(
-            style: style,
-            onPressed: () => openPhoneApp(context, textMessageUri(invite, number: number)),
-            icon: const Icon(Icons.sms_outlined),
-            label: Text('Text invite', semanticsLabel: 'Text an invite to $number'),
-          ),
-        ),
-      ],
+    return ElevatedButton.icon(
+      onPressed: () async {
+        final messenger = ScaffoldMessenger.of(context);
+        if (await ref.read(openUriProvider)(textMessageUri(invite, number: number))) return;
+        messenger.showSnackBar(
+          const SnackBar(content: Text('This device can’t send that message.')),
+        );
+      },
+      icon: const Icon(Icons.sms_outlined),
+      label: Text('Text invite', semanticsLabel: 'Text an invite to $number'),
     );
   }
 }
 
-/// Every way to reach a number that isn't a relative's: free on FamilyLine if
-/// someone uses it there, else [ReachOutButtons].
+/// Reaches a number that isn't a relative's: a free call if someone uses it on
+/// FamilyLine, else an invite. FamilyLine never places phone-plan calls.
 class NumberActions extends ConsumerWidget {
   const NumberActions({super.key, required this.number, required this.who, this.act});
 
@@ -106,19 +72,36 @@ class NumberActions extends ConsumerWidget {
         child: Center(child: CircularProgressIndicator(semanticsLabel: 'Checking FamilyLine')),
       );
     }
-    final person = lookup.valueOrNull;
+    if (!lookup.hasValue || lookup.hasError) {
+      return _column([
+        _note('We couldn’t check whether $who is on FamilyLine. Please try again in a moment.'),
+        OutlinedButton.icon(
+          onPressed: () => ref.invalidate(numberLookupProvider(number)),
+          icon: const Icon(Icons.refresh),
+          label: const Text('Try again'),
+        ),
+        _TextInviteButton(number: number),
+      ]);
+    }
+    final (:result, :person) = lookup.requireValue;
+    if (result == LookupResult.incomplete) {
+      return _note(
+        'Use the whole phone number, with + and the country code if it’s in another country. '
+        'For emergency numbers, use your phone’s own Phone app.',
+      );
+    }
     if (person == null) {
-      final code =
-          ref.watch(selectedGroupProvider) == null ? '' : ' and your family code';
+      final code = ref.watch(selectedGroupProvider) == null ? '' : ' and your family code';
       return _column([
         _note(
-          lookup.hasError
-              ? 'We couldn’t check whether $who is on FamilyLine. Call with your phone '
-                  'plan, or text them the download link$code.'
-              : 'We couldn’t find $who on FamilyLine. Call with your phone plan, or text '
-                  'them the download link$code.',
+          result == LookupResult.familyOnly
+              ? 'You can call people in your families. To add $who, text them the download '
+                  'link$code.'
+              : 'We couldn’t find $who on FamilyLine, so you can’t call them here yet. Text '
+                  'them the download link$code. If they already have the app, ask them to add '
+                  'their number in Settings.',
         ),
-        ReachOutButtons(number: number),
+        _TextInviteButton(number: number),
       ]);
     }
 
@@ -126,25 +109,15 @@ class NumberActions extends ConsumerWidget {
       return _note('This is your own number.');
     }
     final name = person.displayName.isEmpty ? 'Someone' : person.displayName;
-    final planCall = TextButton(
-      onPressed: () => openPhoneApp(context, phoneCallUri(number)),
-      child: const Text('Use my phone plan instead'),
-    );
     if (ref.watch(blockedUidsProvider).contains(person.uid)) {
-      return _column([
-        _note('You blocked $name. To call them on FamilyLine, unblock them in Settings.'),
-        planCall,
-      ]);
+      return _note('You blocked $name. To call them, unblock them in Settings.');
     }
 
-    final relative = ref
-        .watch(relativesProvider)
-        .where((member) => member.uid == person.uid)
-        .firstOrNull;
+    final relative =
+        ref.watch(relativesProvider).where((member) => member.uid == person.uid).firstOrNull;
     void call(CallType type) {
-      void action(BuildContext screen) => relative != null
-          ? callMember(screen, relative, type)
-          : callPerson(screen, person, type);
+      void action(BuildContext screen) =>
+          relative != null ? callMember(screen, relative, type) : callPerson(screen, person, type);
       act != null ? act!(action) : action(context);
     }
 
@@ -160,7 +133,6 @@ class NumberActions extends ConsumerWidget {
         icon: const Icon(Icons.videocam),
         label: const Text('Free video call'),
       ),
-      planCall,
     ]);
   }
 
@@ -226,34 +198,6 @@ class _ContactSheet extends ConsumerWidget {
               onPressed: () => Share.share(tellAboutAppMessage(ref.read(selectedGroupProvider))),
               icon: const Icon(Icons.ios_share),
               label: const Text('Send invite another way'),
-            ),
-          ],
-          if (relative != null) ...[
-            const SizedBox(height: 16),
-            const Text(
-              'With your phone plan',
-              style: TextStyle(color: AppColors.textSecondary),
-            ),
-          for (final number in contact.numbers)
-            Row(
-              children: [
-                Expanded(child: Text(number, style: const TextStyle(fontSize: 17))),
-                IconButton(
-                  onPressed: () => finish((screen) => openPhoneApp(screen, phoneCallUri(number))),
-                  tooltip: 'Call $number',
-                  color: AppColors.voiceCallText,
-                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
-                  icon: const Icon(Icons.phone),
-                ),
-                IconButton(
-                  onPressed: () =>
-                      finish((screen) => openPhoneApp(screen, textMessageUri('', number: number))),
-                  tooltip: 'Text $number',
-                  color: AppColors.primary,
-                  constraints: const BoxConstraints(minWidth: 52, minHeight: 52),
-                  icon: const Icon(Icons.sms),
-                ),
-              ],
             ),
           ],
         ],
