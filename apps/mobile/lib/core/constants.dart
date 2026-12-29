@@ -34,6 +34,11 @@ const siteUrl = 'https://familyline-51af8.web.app';
 const privacyUrl = '$siteUrl/privacy';
 const termsUrl = '$siteUrl/terms';
 const supportUrl = '$siteUrl/support';
+const rulesUrl = '$siteUrl/rules';
+
+/// The date on the terms in `site/`. Changing it asks everyone to agree again.
+/// The same as `TERMS_VERSION` in the shared package.
+const termsVersion = '2026-12-29';
 const deepLinkScheme = 'familyline';
 
 const relationshipLabels = {

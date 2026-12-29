@@ -462,6 +462,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => openSitePage(context, termsUrl),
                 ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.favorite_border),
+                  title: const Text('Community rules'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openSitePage(context, rulesUrl),
+                ),
               ],
             ),
           ),

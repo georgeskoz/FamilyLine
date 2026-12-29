@@ -37,12 +37,13 @@ import { InviteMemberModal } from '@/components/InviteMemberModal';
 import { Toast } from '@/components/Toast';
 import { useAuthContext } from '@/components/AuthProvider';
 import { friendlyError } from '@/lib/friendlyError';
-import { PRIVACY_URL, SUPPORT_URL, TERMS_URL } from '@/lib/site';
+import { PRIVACY_URL, RULES_URL, SUPPORT_URL, TERMS_URL } from '@/lib/site';
 
 const HELP_LINKS = [
   { href: SUPPORT_URL, label: 'Get help', icon: CircleHelp },
   { href: PRIVACY_URL, label: 'Privacy', icon: Lock },
   { href: TERMS_URL, label: 'Terms', icon: FileText },
+  { href: RULES_URL, label: 'Community rules', icon: FileText },
 ];
 
 export default function SettingsPage() {

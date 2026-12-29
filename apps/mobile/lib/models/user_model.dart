@@ -17,6 +17,7 @@ class UserModel {
     this.suspended,
     this.notificationsEnabled,
     this.directoryNumber = '',
+    this.acceptedTerms,
     this.blockedPeople = const {},
     this.hiddenContent = const {},
   });
@@ -36,6 +37,9 @@ class UserModel {
 
   /// The number people outside the family can find them by, if any.
   final String directoryNumber;
+
+  /// Which terms they agreed to: a `termsVersion`.
+  final String? acceptedTerms;
 
   /// The people this person blocked: their uid and the name they had then.
   final Map<String, String> blockedPeople;
@@ -57,6 +61,7 @@ class UserModel {
       dateOfBirth: data['dateOfBirth'] as String?,
       isMinor: data['isMinor'] as bool?,
       directoryNumber: data['directoryNumber'] as String? ?? '',
+      acceptedTerms: data['acceptedTerms'] as String?,
       blockedPeople: {
         for (final entry in (data['blockedPeople'] as Map? ?? const {}).entries)
           entry.key.toString(): entry.value.toString(),
@@ -84,6 +89,10 @@ class UserModel {
         if (suspended != null) 'suspended': suspended,
         if (notificationsEnabled != null)
           'notificationsEnabled': notificationsEnabled,
+        if (acceptedTerms != null) ...{
+          'acceptedTerms': acceptedTerms,
+          'acceptedTermsAt': DateTime.now().millisecondsSinceEpoch,
+        },
       };
 
   UserModel copyWith({
@@ -106,6 +115,7 @@ class UserModel {
       suspended: suspended,
       notificationsEnabled: notificationsEnabled,
       directoryNumber: directoryNumber,
+      acceptedTerms: acceptedTerms,
       blockedPeople: blockedPeople,
       hiddenContent: hiddenContent,
     );

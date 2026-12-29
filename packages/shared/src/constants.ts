@@ -148,3 +148,9 @@ export function announcementBadgeLabel(
   }
   return ANNOUNCEMENT_CATEGORY_LABELS[announcement.category];
 }
+
+/**
+ * The date on the terms in `site/`. Changing it asks everyone to agree again.
+ * The same as `termsVersion` in the app's `core/constants.dart`.
+ */
+export const TERMS_VERSION = '2026-12-29';
