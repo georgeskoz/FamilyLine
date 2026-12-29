@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 class AlbumModel {
   const AlbumModel({
     required this.id,
@@ -25,7 +27,7 @@ class AlbumModel {
     return AlbumModel(
       id: id,
       groupId: data['groupId'] as String? ?? '',
-      name: data['name'] as String? ?? 'Untitled',
+      name: data['name'] as String? ?? l10n.untitled,
       description: data['description'] as String? ?? '',
       coverUrl: data['coverUrl'] as String? ?? '',
       createdByUid: data['createdByUid'] as String? ?? '',

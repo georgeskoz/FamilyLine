@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/contacts_provider.dart';
 import '../../services/phone_contacts.dart';
 import 'contact_sheet.dart';
@@ -48,21 +49,19 @@ class _ContactsTabState extends ConsumerState<ContactsTab> {
     return ref.watch(phoneContactsProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (_, __) => _Notice(
-            text: 'We couldn’t open your contacts. You can still use the keypad.',
-            button: 'Try again',
+            text: l10n.weCouldntOpenYourContactsYou,
+            button: l10n.tryAgain,
             onPressed: () => ref.invalidate(phoneContactsProvider),
           ),
           data: (contacts) => switch (contacts.access) {
             ContactsAccess.notAsked => _Notice(
-                text: 'See the people saved on your phone here, so you can call, message or '
-                    'invite them. Your contacts stay on your phone.',
-                button: 'Continue',
+                text: l10n.seeThePeopleSavedOnYour,
+                button: l10n.continueLabel,
                 onPressed: _ask,
               ),
             ContactsAccess.denied => _Notice(
-                text: 'FamilyLine can’t see your contacts. To show them here, open Settings '
-                    'and turn on Contacts.',
-                button: 'Open Settings',
+                text: l10n.familylineCantSeeYourContactsTo,
+                button: l10n.openSettings,
                 onPressed: () => ref.read(phoneBookProvider).openSettings(),
               ),
             _ => _list(onlySome: contacts.access == ContactsAccess.some),
@@ -77,8 +76,8 @@ class _ContactsTabState extends ConsumerState<ContactsTab> {
         if (onlySome)
           SliverToBoxAdapter(
             child: _Notice(
-              text: 'You’re seeing only the contacts you chose to share.',
-              button: 'Show more in Settings',
+              text: l10n.youreSeeingOnlyTheContactsYou,
+              button: l10n.showMoreInSettings,
               onPressed: () => ref.read(phoneBookProvider).openSettings(),
             ),
           ),
@@ -88,8 +87,8 @@ class _ContactsTabState extends ConsumerState<ContactsTab> {
               padding: const EdgeInsets.all(24),
               child: Text(
                 widget.query.isEmpty
-                    ? 'There’s no one with a phone number in your contacts.'
-                    : 'No contacts match “${widget.query}”.',
+                    ? l10n.theresNoOneWithAPhone
+                    : l10n.noContactsMatch(widget.query),
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: 16),
               ),
@@ -118,9 +117,9 @@ class _ContactsTabState extends ConsumerState<ContactsTab> {
                   style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 17),
                 ),
                 subtitle: relative != null
-                    ? const Text(
-                        'On FamilyLine',
-                        style: TextStyle(
+                    ? Text(
+                        l10n.onFamilyline,
+                        style: const TextStyle(
                           color: AppColors.voiceCallText,
                           fontWeight: FontWeight.w600,
                         ),

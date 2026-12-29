@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 class ConversationModel {
   const ConversationModel({
     required this.id,
@@ -36,7 +38,7 @@ class ConversationModel {
     final uid = otherUid(selfUid);
     final name = participantNames[uid];
     if (name != null && name.trim().isNotEmpty) return name;
-    return 'Family member';
+    return l10n.familyMember;
   }
 
   String otherPhoto(String selfUid) {

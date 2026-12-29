@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../providers/gallery_provider.dart';
 import '../../providers/groups_provider.dart';
 import '../../services/auth_service.dart';
@@ -23,16 +24,16 @@ class GalleryScreen extends ConsumerWidget {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Back to Settings',
+          tooltip: l10n.backToSettings,
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/settings'),
         ),
-        title: const Text('Photo albums'),
+        title: Text(l10n.photoAlbums),
         actions: [
           TextButton.icon(
             onPressed: group == null ? null : () => _createAlbum(context, ref),
             icon: const Icon(Icons.add),
-            label: const Text('New album'),
+            label: Text(l10n.newAlbum),
           ),
         ],
       ),
@@ -42,9 +43,9 @@ class GalleryScreen extends ConsumerWidget {
           const GroupSwitcher(),
           const SizedBox(height: 16),
           if (group == null)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(child: Text('Join or start a family to share photos.')),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: Center(child: Text(l10n.joinOrStartAFamilyTo)),
             )
           else
             albumsAsync.when(
@@ -55,7 +56,7 @@ class GalleryScreen extends ConsumerWidget {
               error: (err, _) => Text(
                 friendlyError(
                   err,
-                  fallback: 'We couldn’t load your albums. Please try again in a moment.',
+                  fallback: l10n.weCouldntLoadYourAlbumsPlease,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -66,11 +67,11 @@ class GalleryScreen extends ConsumerWidget {
                       const SizedBox(height: 32),
                       Icon(Icons.photo_library_outlined, size: 56, color: AppColors.primary.withValues(alpha: 0.35)),
                       const SizedBox(height: 16),
-                      const Text('No albums yet. Make one and share your first photos.', textAlign: TextAlign.center),
+                      Text(l10n.noAlbumsYetMakeOneAnd, textAlign: TextAlign.center),
                       const SizedBox(height: 16),
                       ElevatedButton(
                         onPressed: () => _createAlbum(context, ref),
-                        child: const Text('Make an album'),
+                        child: Text(l10n.makeAnAlbum),
                       ),
                     ],
                   );
@@ -124,7 +125,7 @@ class GalleryScreen extends ConsumerWidget {
                                     style: const TextStyle(fontWeight: FontWeight.w700),
                                   ),
                                   Text(
-                                    '${album.mediaCount} ${album.mediaCount == 1 ? 'photo or video' : 'photos and videos'}',
+                                    '${album.mediaCount} ${album.mediaCount == 1 ? l10n.photoOrVideo : l10n.photosAndVideosCounted}',
                                     style: Theme.of(context).textTheme.bodySmall,
                                   ),
                                 ],
@@ -152,19 +153,19 @@ class GalleryScreen extends ConsumerWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Name your album'),
+        title: Text(l10n.nameYourAlbum),
         content: TextField(
           controller: controller,
           autofocus: true,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'For example, Summer 2026'),
+          decoration: InputDecoration(hintText: l10n.forExampleSummer2026),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, controller.text.trim()),
             style: ElevatedButton.styleFrom(minimumSize: const Size(88, 40)),
-            child: const Text('Create'),
+            child: Text(l10n.create),
           ),
         ],
       ),

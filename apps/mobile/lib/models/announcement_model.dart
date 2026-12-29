@@ -1,3 +1,4 @@
+import '../l10n/l10n.dart';
 import 'announcement_event_details.dart';
 
 export 'announcement_event_details.dart';
@@ -192,17 +193,17 @@ String announcementCategoryToString(AnnouncementCategory category) {
 String announcementCategoryLabel(AnnouncementCategory category) {
   switch (category) {
     case AnnouncementCategory.birth:
-      return 'Birth';
+      return l10n.birth;
     case AnnouncementCategory.wedding:
-      return 'Wedding';
+      return l10n.wedding;
     case AnnouncementCategory.passing:
-      return 'Loss in the family';
+      return l10n.lossInTheFamily;
     case AnnouncementCategory.celebration:
-      return 'Birthday';
+      return l10n.birthday;
     case AnnouncementCategory.other:
-      return 'Family news';
+      return l10n.familyNews;
     case AnnouncementCategory.custom:
-      return 'Something else';
+      return l10n.somethingElse;
   }
 }
 

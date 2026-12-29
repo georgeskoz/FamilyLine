@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/constants.dart';
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/call_session_model.dart';
 import '../../../models/family_group_model.dart';
 import '../../../models/family_member_model.dart';
@@ -38,17 +39,14 @@ Future<void> showJoinGroupSheet(
 }
 
 String inviteMessage(String groupName, String inviteCode) {
-  return 'Join $groupName on FamilyLine.\n'
-      '1. Get the app: $appInstallUrl\n'
-      '2. Open it, tap “I have a code” and type $inviteCode';
+  return l10n.joinOnFamilyline1GetThe(groupName, appInstallUrl, inviteCode);
 }
 
 /// The invite to send to someone new: to [family], or only to the app for
 /// someone who isn't in a family yet.
 String tellAboutAppMessage(FamilyGroupModel? family) => family != null
     ? inviteMessage(family.name, family.inviteCode)
-    : 'I’m on FamilyLine, where families call and message each other for free.\n'
-        'Get the app: $appInstallUrl';
+    : l10n.imOnFamilylineWhereFamiliesCall(appInstallUrl);
 
 Future<void> showInviteFamilySheet(
   BuildContext context, {
@@ -97,7 +95,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
   Future<void> _create() async {
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (profile == null) {
-      setState(() => _error = 'Please sign in again.');
+      setState(() => _error = l10n.pleaseSignInAgain);
       return;
     }
 
@@ -141,21 +139,21 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Start a new family',
+            l10n.startANewFamily,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
           ),
           const SizedBox(height: 8),
-          const Text('Give it a name your family will recognise. Next, you can invite them.'),
+          Text(l10n.giveItANameYourFamily),
           const SizedBox(height: 16),
           TextField(
             controller: _nameController,
             textCapitalization: TextCapitalization.words,
             autofocus: true,
-            decoration: const InputDecoration(
-              labelText: 'Family name',
-              hintText: 'Haddad Family',
+            decoration: InputDecoration(
+              labelText: l10n.familyName,
+              hintText: l10n.haddadFamily,
             ),
             onSubmitted: (_) => _loading ? null : _create(),
           ),
@@ -172,7 +170,7 @@ class _CreateGroupSheetState extends ConsumerState<_CreateGroupSheet> {
                     width: 20,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
-                : const Text('Start family'),
+                : Text(l10n.startFamily),
           ),
         ],
       ),
@@ -214,7 +212,7 @@ class _InviteFamilySheetState extends ConsumerState<_InviteFamilySheet> {
       });
     } catch (_) {
       if (mounted) {
-        setState(() => _error = 'We couldn’t open your contacts. You can still send the code below.');
+        setState(() => _error = l10n.weCouldntOpenYourContactsYouCan);
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -272,14 +270,14 @@ class _InviteFamilySheetState extends ConsumerState<_InviteFamilySheet> {
 
   List<Widget> _inviteAnyone(BuildContext context) {
     return [
-      _title(context, 'Invite your family'),
+      _title(context, l10n.inviteYourFamily),
       const SizedBox(height: 8),
-      Text('Choose someone from your phone, or send this code to anyone you want in ${widget.groupName}.'),
+      Text(l10n.chooseSomeoneFromYourPhoneOr(widget.groupName)),
       const SizedBox(height: 16),
       ElevatedButton.icon(
         onPressed: _loading ? null : _chooseContact,
         icon: const Icon(Icons.contacts_outlined),
-        label: const Text('Choose from my contacts'),
+        label: Text(l10n.chooseFromMyContacts),
       ),
       if (_error != null) ...[
         const SizedBox(height: 12),
@@ -295,18 +293,18 @@ class _InviteFamilySheetState extends ConsumerState<_InviteFamilySheet> {
       OutlinedButton.icon(
         onPressed: () => _sendInvite(textMessageUri(_message), _message),
         icon: const Icon(Icons.sms_outlined),
-        label: const Text('Send a text message'),
+        label: Text(l10n.sendATextMessage),
       ),
       const SizedBox(height: 8),
       OutlinedButton.icon(
         onPressed: () => _sendInvite(
           Uri.parse(
-            'mailto:?subject=${Uri.encodeComponent('Join ${widget.groupName} on FamilyLine')}&body=${Uri.encodeComponent(_message)}',
+            'mailto:?subject=${Uri.encodeComponent(l10n.joinOnFamilyline(widget.groupName))}&body=${Uri.encodeComponent(_message)}',
           ),
           _message,
         ),
         icon: const Icon(Icons.email_outlined),
-        label: const Text('Send an email'),
+        label: Text(l10n.sendAnEmail),
       ),
       const SizedBox(height: 8),
       TextButton(
@@ -314,23 +312,23 @@ class _InviteFamilySheetState extends ConsumerState<_InviteFamilySheet> {
           await Clipboard.setData(ClipboardData(text: widget.inviteCode));
           if (context.mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Code copied')),
+              SnackBar(content: Text(l10n.codeCopied)),
             );
           }
         },
-        child: const Text('Copy code'),
+        child: Text(l10n.copyCode),
       ),
     ];
   }
 
   List<Widget> _inviteContact(BuildContext context, PhoneContact contact) {
     final relative = _relative;
-    final name = contact.name.isEmpty ? 'this person' : contact.name;
+    final name = contact.name.isEmpty ? l10n.thisPerson : contact.name;
     return [
       if (relative != null) ...[
-        _title(context, 'Already on FamilyLine'),
+        _title(context, l10n.alreadyOnFamilyline),
         const SizedBox(height: 8),
-        Text('$name is in your family here. You can message or call them now.'),
+        Text(l10n.isInYourFamilyHereYou(name)),
         const SizedBox(height: 16),
         MemberCard(
           member: relative,
@@ -342,36 +340,35 @@ class _InviteFamilySheetState extends ConsumerState<_InviteFamilySheet> {
           OutlinedButton.icon(
             onPressed: () => setState(() => _relative = null),
             icon: const Icon(Icons.person_add_alt_1),
-            label: Text('Invite them to ${widget.groupName}'),
+            label: Text(l10n.inviteThemTo(widget.groupName)),
           ),
       ] else ...[
-        _title(context, 'Invite $name'),
+        _title(context, l10n.inviteName(name)),
         const SizedBox(height: 8),
         Text(
           contact.numbers.isEmpty
-              ? 'There’s no phone number saved for them, but you can send the invite another way.'
-              : 'We’ll write a text with your family code. You can read it before you send it. '
-                  'The code works even if they already use FamilyLine.',
+              ? l10n.theresNoPhoneNumberSavedFor
+              : l10n.wellWriteATextWithYour,
         ),
         const SizedBox(height: 16),
         for (final number in contact.numbers) ...[
           ElevatedButton.icon(
             onPressed: () => _sendInvite(textMessageUri(_message, number: number), _message),
             icon: const Icon(Icons.sms_outlined),
-            label: Text('Text $number'),
+            label: Text(l10n.text(number)),
           ),
           const SizedBox(height: 8),
         ],
         OutlinedButton.icon(
           onPressed: () => Share.share(_message),
           icon: const Icon(Icons.ios_share),
-          label: const Text('Send another way'),
+          label: Text(l10n.sendAnotherWay),
         ),
       ],
       const SizedBox(height: 8),
       TextButton(
         onPressed: _loading ? null : _chooseContact,
-        child: const Text('Choose someone else'),
+        child: Text(l10n.chooseSomeoneElse),
       ),
       if (_error != null) Text(_error!, style: const TextStyle(color: AppColors.danger)),
     ];
@@ -414,7 +411,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
 
     final code = normalizeInviteCode(_codeController.text);
     if (code.length != 6) {
-      setState(() => _error = 'The code has 6 letters and numbers. Please check it.');
+      setState(() => _error = l10n.theCodeHas6LettersAnd);
       return;
     }
 
@@ -426,11 +423,11 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
     try {
       final group = await ref.read(firestoreServiceProvider).findGroupByInviteCode(code);
       if (group == null) {
-        setState(() => _error = 'We couldn’t find that code. Please check it and try again.');
+        setState(() => _error = l10n.weCouldntFindThatCodePlease);
         return;
       }
       if (await ref.read(firestoreServiceProvider).isGroupMember(user.uid, group.groupId)) {
-        setState(() => _error = 'You’re already in this family.');
+        setState(() => _error = l10n.youreAlreadyInThisFamily);
         return;
       }
       setState(() => _pending = group);
@@ -467,8 +464,8 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
         SnackBar(
           content: Text(
             result == JoinGroupResult.pendingApproval
-                ? 'We’ve asked the ${group.groupName} admin to let you in.'
-                : 'Welcome to ${group.groupName}!',
+                ? l10n.weveAskedTheAdminToLet(group.groupName)
+                : l10n.welcomeTo(group.groupName),
           ),
         ),
       );
@@ -494,7 +491,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            pending == null ? 'Join your family' : 'Almost done',
+            pending == null ? l10n.joinYourFamily : l10n.almostDone,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -502,8 +499,8 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
           const SizedBox(height: 8),
           Text(
             pending == null
-                ? 'Type the code someone in your family sent you. It has 6 letters and numbers.'
-                : 'How are you related to ${pending.groupName}?',
+                ? l10n.typeTheCodeSomeoneInYour
+                : l10n.howAreYouRelatedTo(pending.groupName),
           ),
           const SizedBox(height: 16),
           if (pending == null)
@@ -518,8 +515,8 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
                 fontWeight: FontWeight.w700,
                 letterSpacing: 8,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Family code',
+              decoration: InputDecoration(
+                labelText: l10n.familyCode,
                 counterText: '',
                 hintText: 'ABC123',
               ),
@@ -537,7 +534,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
           else
             DropdownButtonFormField<Relationship>(
               initialValue: _relationship,
-              decoration: const InputDecoration(labelText: 'I’m a…'),
+              decoration: InputDecoration(labelText: l10n.imA),
               items: relationshipOrder
                   .where((r) => r != Relationship.admin)
                   .map(
@@ -564,7 +561,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
                     width: 20,
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                   )
-                : Text(pending == null ? 'Next' : 'Join family'),
+                : Text(pending == null ? l10n.next : l10n.joinFamily),
           ),
           if (pending != null) ...[
             const SizedBox(height: 8),
@@ -575,7 +572,7 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
                         _pending = null;
                         _error = null;
                       }),
-              child: const Text('Back'),
+              child: Text(l10n.back),
             ),
           ],
         ],
@@ -606,7 +603,7 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
     final group = ref.read(selectedGroupProvider);
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (group == null || profile == null) {
-      setState(() => _error = 'Join or start a family first.');
+      setState(() => _error = l10n.joinOrStartAFamilyFirst);
       return;
     }
 
@@ -624,7 +621,7 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
       if (!mounted) return;
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sent. FamilyLine support will check it before you’re linked.')),
+        SnackBar(content: Text(l10n.sentFamilylineSupportWillCheckIt)),
       );
     } catch (err) {
       setState(() => _error = friendlyError(err));
@@ -651,21 +648,20 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Link another family',
+            l10n.linkAnotherFamily,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Ask the other family for their code. Once FamilyLine support approves, '
-            'both families can call and message each other.',
+          Text(
+            l10n.askTheOtherFamilyForTheir,
           ),
           const SizedBox(height: 16),
           if (!isAdmin)
-            const Text(
-              'Only your family admin can do this. Please ask them.',
-              style: TextStyle(color: AppColors.textSecondary),
+            Text(
+              l10n.onlyYourFamilyAdminCanDo,
+              style: const TextStyle(color: AppColors.textSecondary),
             )
           else ...[
             TextField(
@@ -679,8 +675,8 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
                 fontWeight: FontWeight.w700,
                 letterSpacing: 8,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Their family code',
+              decoration: InputDecoration(
+                labelText: l10n.theirFamilyCode,
                 counterText: '',
                 hintText: 'ABC123',
               ),
@@ -708,7 +704,7 @@ class _ConnectFamiliesSheetState extends ConsumerState<_ConnectFamiliesSheet> {
                       width: 20,
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
-                  : const Text('Ask to link'),
+                  : Text(l10n.askToLink),
             ),
           ],
         ],

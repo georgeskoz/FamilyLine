@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'app.dart';
+import 'services/app_language.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,9 +29,11 @@ void main() async {
     print('Firebase initialization error: $e');
   }
 
+  final savedLanguage = await AppLanguage.saved();
   runApp(
-    const ProviderScope(
-      child: FamilyLineApp(),
+    ProviderScope(
+      overrides: [savedLanguageProvider.overrideWithValue(savedLanguage)],
+      child: const FamilyLineApp(),
     ),
   );
 }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="answer">Answer</string>
+    <string name="decline">Decline</string>
+    <string name="family_member">Family member</string>
+    <string name="someone">Someone</string>
+    <string name="not_in_your_family">%1$s (not in your family)</string>
+    <string name="incoming_calls">Incoming calls</string>
+    <string name="incoming_calls_description">Rings when someone calls you</string>
+    <string name="call_in_progress">Call in progress</string>
+    <string name="familyline_call">FamilyLine call</string>
+    <string name="back_to_call">Tap to go back to your call</string>
+    <string name="incoming_video_call">Incoming video call</string>
+    <string name="incoming_voice_call">Incoming voice call</string>
+</resources>

@@ -6,6 +6,7 @@ import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/announcement_model.dart';
 import '../../providers/announcement_provider.dart';
 import '../../providers/groups_provider.dart';
@@ -29,7 +30,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Family news'),
+        title: Text(l10n.familyNews),
         actions: [
           if (async.valueOrNull case final news?)
             SafetyMenu(
@@ -49,12 +50,12 @@ class AnnouncementDetailScreen extends ConsumerWidget {
       ),
       body: async.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, __) => const Center(
-          child: Text('We couldn’t load this news. Please try again in a moment.'),
+        error: (_, __) => Center(
+          child: Text(l10n.weCouldntLoadThisNewsPlease),
         ),
         data: (announcement) {
           if (announcement == null) {
-            return const Center(child: Text('This news is no longer available.'));
+            return Center(child: Text(l10n.thisNewsIsNoLongerAvailable));
           }
 
           final isDirect = announcement.groupId == group?.id;
@@ -114,8 +115,8 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                     Text(
                       [
                         announcement.authorName,
-                        isDirect ? 'Your family' : announcement.groupName,
-                        if (announcement.isPublic) 'Public',
+                        isDirect ? l10n.yourFamily : announcement.groupName,
+                        if (announcement.isPublic) l10n.public,
                         if (when.isNotEmpty) when,
                       ].join(' · '),
                       style: const TextStyle(color: AppColors.textSecondary),
@@ -123,7 +124,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                     if (announcement.isSharedCopy) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Shared from ${announcement.sharedFromGroupName}',
+                        l10n.sharedFrom(announcement.sharedFromGroupName ?? ''),
                         style: const TextStyle(
                           color: AppColors.announcementBorder,
                           fontWeight: FontWeight.w600,
@@ -162,9 +163,9 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                                 color: AppColors.primary.withValues(alpha: 0.9),
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
-                                'Card',
-                                style: TextStyle(
+                              child: Text(
+                                l10n.card,
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 12,
@@ -183,7 +184,7 @@ class AnnouncementDetailScreen extends ConsumerWidget {
                 ElevatedButton.icon(
                   onPressed: () => _share(context, ref, announcement),
                   icon: const Icon(Icons.ios_share),
-                  label: const Text('Share to my family feed'),
+                  label: Text(l10n.shareToMyFamilyFeed),
                 ),
               ],
             ],
@@ -214,14 +215,14 @@ class AnnouncementDetailScreen extends ConsumerWidget {
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Shared to your family feed.')),
+          SnackBar(content: Text(l10n.sharedToYourFamilyFeed)),
         );
         context.pop();
       }
     } catch (err) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyError(err, fallback: 'We couldn’t share that. Please try again.'))),
+          SnackBar(content: Text(friendlyError(err, fallback: l10n.weCouldntShareThatPleaseTry))),
         );
       }
     }

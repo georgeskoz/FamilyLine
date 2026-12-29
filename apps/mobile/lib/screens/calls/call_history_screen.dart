@@ -5,6 +5,7 @@ import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/call_history.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../models/family_group_model.dart';
 import '../../models/family_member_model.dart';
@@ -52,13 +53,13 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Calls')),
+      appBar: AppBar(title: Text(l10n.calls)),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/keypad'),
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.dialpad),
-        label: const Text('Keypad'),
+        label: Text(l10n.keypad),
       ),
       body: Column(
         children: [
@@ -67,9 +68,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
             child: TextField(
               controller: _search,
               textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'Search people',
-                prefixIcon: Icon(Icons.search),
+              decoration: InputDecoration(
+                hintText: l10n.searchPeople,
+                prefixIcon: const Icon(Icons.search),
                 isDense: true,
               ),
               onChanged: (value) => setState(() => _query = value.trim()),
@@ -78,11 +79,12 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SegmentedButton<int>(
+              expandedInsets: EdgeInsets.zero,
               showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Family')),
-                ButtonSegment(value: 2, label: Text('Contacts')),
-                ButtonSegment(value: 1, label: Text('Recent')),
+              segments: [
+                ButtonSegment(value: 0, label: Text(l10n.family)),
+                ButtonSegment(value: 2, label: Text(l10n.contacts)),
+                ButtonSegment(value: 1, label: Text(l10n.recent)),
               ],
               selected: {_tab},
               onSelectionChanged: (value) => setState(() => _tab = value.first),
@@ -136,7 +138,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
           const SizedBox(height: 12),
         ],
         if (selected == null)
-          const _EmptyNote('Join or start a family on the Home screen, then you can call them here.')
+          _EmptyNote(l10n.joinOrStartAFamilyOn)
         else if (contacts.isNotEmpty) ...[
           for (final member in contacts)
             MemberCard(
@@ -144,18 +146,18 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               onVoiceCall: () => _startMemberCall(member, CallType.voice),
               onVideoCall: () => _startMemberCall(member, CallType.video),
             ),
-          const Padding(
-            padding: EdgeInsets.only(top: 4),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
             child: Text(
-              'Calls are free and go over the internet, not your phone plan’s minutes.',
+              l10n.callsAreFreeAndGoOver,
               textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textSecondary),
+              style: const TextStyle(color: AppColors.textSecondary),
             ),
           ),
         ] else if (_query.isNotEmpty)
-          _EmptyNote('No one matches “$_query”.')
+          _EmptyNote(l10n.noOneMatches(_query))
         else ...[
-          const _EmptyNote('It’s just you so far. Invite someone, then you can call them here.'),
+          _EmptyNote(l10n.itsJustYouSoFarInvite),
           ElevatedButton.icon(
             onPressed: () => showInviteFamilySheet(
               context,
@@ -163,7 +165,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               inviteCode: selected.inviteCode,
             ),
             icon: const Icon(Icons.person_add_alt_1),
-            label: const Text('Invite someone'),
+            label: Text(l10n.inviteSomeone),
           ),
         ],
       ],
@@ -177,8 +179,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
   ) {
     return historyAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (_, __) => const _EmptyNote(
-        'We couldn’t load your recent calls. You can still call someone from Family.',
+      error: (_, __) => _EmptyNote(
+        l10n.weCouldntLoadYourRecentCalls,
       ),
       data: (calls) {
         final filtered = _query.isEmpty
@@ -191,8 +193,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         if (filtered.isEmpty) {
           return _EmptyNote(
             _query.isEmpty
-                ? 'No calls yet. Choose Family to call someone.'
-                : 'No recent calls match “$_query”.',
+                ? l10n.noCallsYetChooseFamilyTo
+                : l10n.noRecentCallsMatch(_query),
           );
         }
         final grouped = _groupCalls(filtered);
@@ -234,8 +236,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              '${name.isEmpty ? 'They' : name} can’t be called back here, because their '
-              'phone number isn’t on FamilyLine.',
+              l10n.cantBeCalledBackHereBecause(name.isEmpty ? l10n.they : name),
             ),
           ),
         );
@@ -254,9 +255,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
     }
     if (member == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'They’re in another family. Choose that family under Family, then call.',
+            l10n.theyreInAnotherFamilyChooseThat,
           ),
         ),
       );
@@ -343,8 +344,8 @@ class _CallBackButton extends StatelessWidget {
       ),
       icon: Icon(video ? Icons.videocam : Icons.phone),
       label: Text(
-        video ? 'Video' : 'Call',
-        semanticsLabel: video ? 'Video call $name' : 'Call $name',
+        video ? l10n.video : l10n.call,
+        semanticsLabel: video ? l10n.videoCallName(name) : l10n.callName(name),
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
     );
@@ -368,11 +369,11 @@ class _CallTile extends StatelessWidget {
     final unanswered = session.answeredAt == null && session.status.isOver;
     final what = unanswered
         ? (outgoing
-            ? 'They didn’t answer'
+            ? l10n.theyDidntAnswer
             : session.status == CallSessionStatus.noAnswer
-                ? 'Missed call'
-                : 'You didn’t answer')
-        : (outgoing ? 'You called' : 'They called');
+                ? l10n.missedCall
+                : l10n.youDidntAnswer)
+        : (outgoing ? l10n.youCalled : l10n.theyCalled);
     final when = timeago.format(DateTime.fromMillisecondsSinceEpoch(session.startedAt));
     final name = callPeerName(session, selfUid);
 
@@ -382,7 +383,7 @@ class _CallTile extends StatelessWidget {
         contentPadding: const EdgeInsets.only(left: 16, right: 4),
         title: Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(
-          '$what · $when${session.isOutsideFamily ? '\nNot in your family' : ''}',
+          '$what · $when${session.isOutsideFamily ? l10n.notInYourFamilyLine : ''}',
           style: TextStyle(
             color: unanswered && !outgoing ? AppColors.dangerText : AppColors.textSecondary,
           ),
@@ -437,9 +438,9 @@ class _FamilyCallTileState extends State<_FamilyCallTile> {
               backgroundColor: AppColors.accent,
               child: Icon(Icons.groups, color: Colors.white),
             ),
-            title: const Text('Call to everyone'),
+            title: Text(l10n.callToEveryone),
             subtitle: Text(
-              answered == 0 ? 'No one answered' : '$answered answered',
+              answered == 0 ? l10n.noOneAnswered : l10n.answeredCount(answered),
             ),
             trailing: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
           ),
@@ -448,7 +449,7 @@ class _FamilyCallTileState extends State<_FamilyCallTile> {
               ListTile(
                 dense: true,
                 title: Text(callPeerName(session, widget.selfUid)),
-                subtitle: Text(session.answeredAt != null ? 'Answered' : 'Didn’t answer'),
+                subtitle: Text(session.answeredAt != null ? l10n.answered : l10n.didntAnswer),
                 trailing: _CallBackButton(
                   name: callPeerName(session, widget.selfUid),
                   type: session.type,

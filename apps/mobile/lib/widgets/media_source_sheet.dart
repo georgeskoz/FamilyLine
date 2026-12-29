@@ -8,6 +8,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/friendly_errors.dart';
+import '../l10n/l10n.dart';
 
 /// Why a photo or video could not be picked, worded for the person using the app.
 class MediaPickException implements FriendlyException {
@@ -85,23 +86,23 @@ class MediaSourceSheet extends StatelessWidget {
         children: [
           ListTile(
             leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Take a photo'),
+            title: Text(l10n.takeAPhoto),
             onTap: () => onSelected(MediaChoice.takePhoto),
           ),
           ListTile(
             leading: const Icon(Icons.photo_library_outlined),
-            title: const Text('Choose a photo'),
+            title: Text(l10n.chooseAPhoto),
             onTap: () => onSelected(MediaChoice.photoLibrary),
           ),
           if (videos) ...[
             ListTile(
               leading: const Icon(Icons.videocam_outlined),
-              title: const Text('Record a video'),
+              title: Text(l10n.recordAVideo),
               onTap: () => onSelected(MediaChoice.recordVideo),
             ),
             ListTile(
               leading: const Icon(Icons.video_library_outlined),
-              title: const Text('Choose a video'),
+              title: Text(l10n.chooseAVideo),
               onTap: () => onSelected(MediaChoice.videoLibrary),
             ),
           ],
@@ -115,15 +116,13 @@ class MediaSourceSheet extends StatelessWidget {
 /// chosen item, so it works even when library access was refused.
 Future<void> _ensureCameraPermission({required bool video}) async {
   if (!(await Permission.camera.request()).isGranted) {
-    throw const MediaPickException(
-      'FamilyLine cannot use the camera. Turn on Camera for FamilyLine in '
-      'your phone Settings, then try again.',
+    throw MediaPickException(
+      l10n.familylineCannotUseTheCameraTurn,
     );
   }
   if (video && !(await Permission.microphone.request()).isGranted) {
-    throw const MediaPickException(
-      'FamilyLine cannot record sound. Turn on Microphone for FamilyLine in '
-      'your phone Settings, then try again.',
+    throw MediaPickException(
+      l10n.familylineCannotRecordSoundTurnOn,
     );
   }
 }
@@ -144,11 +143,11 @@ Future<int> _videoSeconds(File file) async {
 Future<XFile> _persistPickedFile(XFile file, {required bool video}) async {
   final size = await file.length();
   if (size == 0) {
-    throw const MediaPickException('That file is empty. Please pick it again.');
+    throw MediaPickException(l10n.thatFileIsEmptyPleasePick);
   }
   if (size >= maxMediaBytes) {
-    throw const MediaPickException(
-      'That file is too large. The limit is 500 MB, so try a shorter video.',
+    throw MediaPickException(
+      l10n.thatFileIsTooLargeThe,
     );
   }
   final ext = fileExtension(file.path, video: video);
@@ -204,7 +203,7 @@ Future<bool?> confirmCapturedPhoto(BuildContext context, Uint8List bytes) {
     barrierDismissible: false,
     builder: (ctx) {
       return AlertDialog(
-        title: const Text('Use this photo?'),
+        title: Text(l10n.useThisPhoto),
         content: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: Image.memory(bytes, fit: BoxFit.cover),
@@ -212,15 +211,15 @@ Future<bool?> confirmCapturedPhoto(BuildContext context, Uint8List bytes) {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Take again'),
+            child: Text(l10n.takeAgain),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Use photo'),
+            child: Text(l10n.usePhoto),
           ),
         ],
       );

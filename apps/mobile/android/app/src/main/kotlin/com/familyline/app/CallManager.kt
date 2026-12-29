@@ -40,6 +40,16 @@ object CallManager {
 
     data class Call(val id: String, val callerName: String, val video: Boolean)
 
+    /** Who is calling, in this phone's language. */
+    private fun label(context: Context, data: Map<String, String>): String {
+        // Only pushes for calls from outside the family have the name by itself.
+        val outsider = data["outsiderName"] ?: return data["callerName"].orEmpty()
+        val words = AppLanguage.words(context)
+        return words.getString(
+            R.string.not_in_your_family, outsider.ifEmpty { words.getString(R.string.someone) },
+        )
+    }
+
     var mainActivity: Activity? = null
     var ringingActivity: Activity? = null
 
@@ -70,6 +80,7 @@ object CallManager {
         channel = MethodChannel(engine.dartExecutor.binaryMessenger, "familyline/callkit").apply {
             setMethodCallHandler { call, result -> handle(app, call, result) }
         }
+        AppLanguage.attach(app, engine.dartExecutor.binaryMessenger)
         engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
         cache.put(ENGINE, engine)
         return engine
@@ -156,7 +167,7 @@ object CallManager {
     fun onPush(context: Context, data: Map<String, String>) {
         val callId = data["callId"] ?: return
         if (callId in finished || ringing?.id == callId || answered == callId) return
-        val call = Call(callId, data["callerName"].orEmpty(), data["type"] == "video")
+        val call = Call(callId, label(context, data), data["type"] == "video")
         if (!ring(context, call, data["startedAt"]?.toLongOrNull())) return
         send(mapOf("type" to "incoming", "callId" to callId))
         // Dart tells the caller this phone is ringing, and stops it if they hang up.
@@ -168,7 +179,11 @@ object CallManager {
     private fun ring(context: Context, call: Call, startedAtMs: Long?): Boolean {
         ringing?.let { return it.id == call.id }
         if (!CallNotifications.canRing(context)) return false
-        val named = if (call.callerName.isEmpty()) call.copy(callerName = "Family member") else call
+        val named = if (call.callerName.isEmpty()) {
+            call.copy(callerName = AppLanguage.words(context).getString(R.string.family_member))
+        } else {
+            call
+        }
         ringing = named
         RingingService.start(context, named)
         if (mainActivity?.hasWindowFocus() == true) {

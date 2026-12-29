@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/auth_service.dart';
 import '../../services/callkit_coordinator.dart';
 import '../../widgets/error_notice.dart';
@@ -29,19 +30,19 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
 
   Future<void> _delete(bool needsPassword) async {
     if (needsPassword && _password.text.isEmpty) {
-      setState(() => _error = 'Please enter your password.');
+      setState(() => _error = l10n.pleaseEnterYourPassword);
       return;
     }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete your account?'),
-        content: const Text('This can’t be undone.'),
+        title: Text(l10n.deleteYourAccount),
+        content: Text(l10n.thisCantBeUndone),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.keepIt)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.dangerText)),
+            child: Text(l10n.delete, style: const TextStyle(color: AppColors.dangerText)),
           ),
         ],
       ),
@@ -64,8 +65,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       setState(() {
         _working = false;
         _error = err is FirebaseAuthException && err.code == 'requires-recent-login'
-            ? 'To make sure it’s you, please sign out, sign in again and come back here.'
-            : friendlyError(err, fallback: 'We couldn’t delete your account. Please try again.');
+            ? l10n.toMakeSureItsYouPlease
+            : friendlyError(err, fallback: l10n.weCouldntDeleteYourAccountPlease);
       });
     }
   }
@@ -74,20 +75,20 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     final needsPassword = ref.watch(authServiceProvider).hasPassword;
     return Scaffold(
-      appBar: AppBar(title: const Text('Delete my account')),
+      appBar: AppBar(title: Text(l10n.deleteMyAccount)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          const Text(
-            'This deletes your account and everything FamilyLine keeps about you:',
-            style: TextStyle(fontSize: 16),
+          Text(
+            l10n.thisDeletesYourAccountAndEverything,
+            style: const TextStyle(fontSize: 16),
           ),
           const SizedBox(height: 12),
-          for (final line in const [
-            'Your profile, photo and phone number',
-            'The photos, videos and news you shared',
-            'Your private chats, for both people',
-            'Your call history',
+          for (final line in [
+            l10n.yourProfilePhotoAndPhoneNumber,
+            l10n.thePhotosVideosAndNewsYou,
+            l10n.yourPrivateChatsForBothPeople,
+            l10n.yourCallHistory,
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -101,11 +102,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               ),
             ),
           const SizedBox(height: 8),
-          const Text(
-            'If you run a family, whoever joined first after you becomes its admin. To choose '
-            'someone yourself, do that in Settings first. A family with nobody else in it is '
-            'deleted.',
-            style: TextStyle(color: AppColors.textSecondary),
+          Text(
+            l10n.ifYouRunAFamilyWhoever,
+            style: const TextStyle(color: AppColors.textSecondary),
           ),
           const SizedBox(height: 24),
           if (needsPassword) ...[
@@ -119,7 +118,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.dangerText),
             onPressed: _working ? null : () => _delete(needsPassword),
-            child: Text(_working ? 'Deleting…' : 'Delete my account'),
+            child: Text(_working ? l10n.deleting : l10n.deleteMyAccount),
           ),
         ],
       ),

@@ -1,0 +1,1139 @@
+{
+  "@@locale": "en",
+  "incomingCall": "Incoming call",
+  "isCallingYouOnFamilyline": "{name} is calling you on FamilyLine",
+  "@isCallingYouOnFamilyline": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "doorbell": "Doorbell",
+  "rangTheDoorbellIn": "{name} rang the doorbell in {family}",
+  "@rangTheDoorbellIn": {
+    "placeholders": {
+      "name": {},
+      "family": {}
+    }
+  },
+  "familyMember": "Family member",
+  "groupAdmin": "Group Admin",
+  "parents": "Parents",
+  "siblings": "Siblings",
+  "unclesAunts": "Uncles & Aunts",
+  "cousins": "Cousins",
+  "niecesNephews": "Nieces & Nephews",
+  "inLaws": "In-Laws",
+  "parent": "Parent",
+  "brotherOrSister": "Brother or sister",
+  "uncleOrAunt": "Uncle or aunt",
+  "cousin": "Cousin",
+  "nieceOrNephew": "Niece or nephew",
+  "inLaw": "In-law",
+  "newMembers": "New members",
+  "justYouSoFar": "Just you so far",
+  "peopleCount": "{count} people",
+  "@peopleCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "weCantReachFamilylineRightNow": "We can’t reach FamilyLine right now. Check your internet connection and try again.",
+  "thatEmailAddressDoesntLookRight": "That email address doesn’t look right. Please check it.",
+  "thatEmailAndPasswordDontMatch": "That email and password don’t match. Please try again.",
+  "thisAccountHasBeenTurnedOff": "This account has been turned off. Please ask your family admin for help.",
+  "thereIsAlreadyAnAccountWith": "There is already an account with this email. Try signing in instead.",
+  "pleaseChooseALongerPassword": "Please choose a longer password.",
+  "tooManyTriesPleaseWaitA": "Too many tries. Please wait a few minutes and try again.",
+  "thatPhoneNumberDoesntLookRight": "That phone number doesn’t look right. Start with + and your country code.",
+  "pleaseEnterYourPhoneNumber": "Please enter your phone number.",
+  "thatCodeIsntRightCheckThe": "That code isn’t right. Check the text message and try again.",
+  "thatCodeHasExpiredPleaseAsk": "That code has expired. Please ask for a new one.",
+  "somethingWentWrongPleaseTryAgain": "Something went wrong. Please try again.",
+  "home": "Home",
+  "calls": "Calls",
+  "messages": "Messages",
+  "moments": "Moments",
+  "settings": "Settings",
+  "untitled": "Untitled",
+  "birth": "Birth",
+  "wedding": "Wedding",
+  "lossInTheFamily": "Loss in the family",
+  "birthday": "Birthday",
+  "familyNews": "Family news",
+  "somethingElse": "Something else",
+  "notInYourFamily": "{name} (not in your family)",
+  "@notInYourFamily": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "someone": "Someone",
+  "bullyingOrHate": "Bullying or hate",
+  "nudityOrSexualContent": "Nudity or sexual content",
+  "violenceOrThreats": "Violence or threats",
+  "aChildMayBeAtRisk": "A child may be at risk",
+  "youCantCallThisPersonOn": "You can’t call this person on FamilyLine right now.",
+  "other": "Other",
+  "beforeYouContinue": "Before you continue",
+  "pleaseReadWhatWeAskOf": "Please read what we ask of everyone on FamilyLine. Be kind, be yourself, and share only what is yours. Bullying, hate and sexual content are not allowed. FamilyLine can’t call emergency numbers.",
+  "continueLabel": "Continue",
+  "signOut": "Sign out",
+  "pleaseEnterYourEmailAndPassword": "Please enter your email and password.",
+  "ifHasAnAccountWeveEmailed": "If {email} has an account, we’ve emailed a link to choose a new password.",
+  "@ifHasAnAccountWeveEmailed": {
+    "placeholders": {
+      "email": {}
+    }
+  },
+  "startYourPhoneNumberWithAnd": "Start your phone number with + and your country code, like +1.",
+  "stayCloseToThePeopleWho": "Stay close to the people who matter most.",
+  "email": "Email",
+  "forgotYourPassword": "Forgot your password?",
+  "signIn": "Sign in",
+  "phoneNumber": "Phone number",
+  "startWithAndYourCountryCode": "Start with + and your country code. We’ll text you a code.",
+  "textMeACode": "Text me a code",
+  "weSentATextToType": "We sent a text to {number}. Type the 6-digit code here.",
+  "@weSentATextToType": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "n6DigitCode": "6-digit code",
+  "didntGetItTryAgain": "Didn’t get it? Try again",
+  "orSignInAnotherWay": "or sign in another way",
+  "useMyEmail": "Use my email",
+  "useMyPhoneNumber": "Use my phone number",
+  "continueWithGoogle": "Continue with Google",
+  "newToFamilyline": "New to FamilyLine?",
+  "createAnAccount": "Create an account",
+  "pleaseEnterYourEmail": "Please enter your email.",
+  "chooseANewPassword": "Choose a new password",
+  "enterYourEmailAndWellSend": "Enter your email and we’ll send you a link.",
+  "cancel": "Cancel",
+  "sending": "Sending…",
+  "sendLink": "Send link",
+  "pleaseEnterYourName": "Please enter your name.",
+  "pleaseChooseAPassword": "Please choose a password.",
+  "pleaseChooseYourDateOfBirth": "Please choose your date of birth.",
+  "pleaseTickTheBoxToAgree": "Please tick the box to agree to the terms.",
+  "createYourAccount": "Create your account",
+  "yourName": "Your name",
+  "theNameYourFamilyKnowsYou": "The name your family knows you by",
+  "longerIsSaferAFewWords": "Longer is safer. A few words together are easy to remember.",
+  "helpsUsProtectChildrenOnFamilyline": "Helps us protect children on FamilyLine",
+  "createAccount": "Create account",
+  "alreadyHaveAnAccountSignIn": "Already have an account? Sign in",
+  "personOf": "Person {position} of {total}",
+  "@personOf": {
+    "placeholders": {
+      "position": {},
+      "total": {}
+    }
+  },
+  "stopCalling": "Stop calling",
+  "ringing": "Ringing…",
+  "nextPerson": "Next person",
+  "waiting": "Waiting",
+  "answered": "Answered",
+  "skipped": "Skipped",
+  "noAnswer": "No answer",
+  "finishedCalling": "Finished calling",
+  "noOneAnsweredThisTime": "No one answered this time",
+  "n1PersonAnswered": "1 person answered",
+  "peopleAnswered": "{count} people answered",
+  "@peopleAnswered": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youCanSendAMessageAnd": "You can send a message, and they’ll see it later.",
+  "done": "Done",
+  "needsTheNewestVersionOfFamilyline": "{name} needs the newest version of FamilyLine to use video during a voice call.",
+  "@needsTheNewestVersionOfFamilyline": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "yourCameraDidntStartYouCan": "Your camera didn’t start. You can keep talking, and try again.",
+  "thisCallIsNoLongerAvailable": "This call is no longer available.",
+  "youAreSignedOutPleaseSign": "You are signed out. Please sign in and try again.",
+  "theCallWasCutOffPlease": "The call was cut off. Please try again.",
+  "theCallTookTooLongTo": "The call took too long to start. Please try again.",
+  "sCameraIsOnTapVideo": "{name}’s camera is on. Tap Video to turn on yours.",
+  "@sCameraIsOnTapVideo": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "close": "Close",
+  "waitingForSVideo": "Waiting for {name}’s video…",
+  "@waitingForSVideo": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "sCameraIsOff": "{name}’s camera is off",
+  "@sCameraIsOff": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "thisCallHasAlreadyEnded": "This call has already ended.",
+  "callingTheWholeFamily": "Calling the whole family",
+  "incomingVideoCall": "Incoming video call",
+  "incomingVoiceCall": "Incoming voice call",
+  "notInYourFamilyNumber": "Not in your family\n{number}",
+  "@notInYourFamilyNumber": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "decline": "Decline",
+  "answer": "Answer",
+  "speaker": "Speaker",
+  "video": "Video",
+  "mute": "Mute",
+  "flip": "Flip",
+  "end": "End",
+  "keypad": "Keypad",
+  "searchPeople": "Search people",
+  "family": "Family",
+  "contacts": "Contacts",
+  "recent": "Recent",
+  "joinOrStartAFamilyOn": "Join or start a family on the Home screen, then you can call them here.",
+  "callsAreFreeAndGoOver": "Calls are free and go over the internet, not your phone plan’s minutes.",
+  "noOneMatches": "No one matches “{query}”.",
+  "@noOneMatches": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "itsJustYouSoFarInvite": "It’s just you so far. Invite someone, then you can call them here.",
+  "inviteSomeone": "Invite someone",
+  "weCouldntLoadYourRecentCalls": "We couldn’t load your recent calls. You can still call someone from Family.",
+  "noCallsYetChooseFamilyTo": "No calls yet. Choose Family to call someone.",
+  "noRecentCallsMatch": "No recent calls match “{query}”.",
+  "@noRecentCallsMatch": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "cantBeCalledBackHereBecause": "{name} can’t be called back here, because their phone number isn’t on FamilyLine.",
+  "@cantBeCalledBackHereBecause": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "they": "They",
+  "theyreInAnotherFamilyChooseThat": "They’re in another family. Choose that family under Family, then call.",
+  "call": "Call",
+  "videoCallName": "Video call {name}",
+  "@videoCallName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "callName": "Call {name}",
+  "@callName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "theyDidntAnswer": "They didn’t answer",
+  "missedCall": "Missed call",
+  "youDidntAnswer": "You didn’t answer",
+  "youCalled": "You called",
+  "theyCalled": "They called",
+  "notInYourFamilyLine": "\nNot in your family",
+  "callToEveryone": "Call to everyone",
+  "noOneAnswered": "No one answered",
+  "answeredCount": "{count} answered",
+  "@answeredCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "didntAnswer": "Didn’t answer",
+  "thisDeviceCantSendThatMessage": "This device can’t send that message.",
+  "textInvite": "Text invite",
+  "textAnInviteTo": "Text an invite to {number}",
+  "@textAnInviteTo": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "checkingFamilyline": "Checking FamilyLine",
+  "weCouldntCheckWhetherIsOn": "We couldn’t check whether {who} is on FamilyLine. Please try again in a moment.",
+  "@weCouldntCheckWhetherIsOn": {
+    "placeholders": {
+      "who": {}
+    }
+  },
+  "tryAgain": "Try again",
+  "useTheWholePhoneNumberWith": "Use the whole phone number, with + and the country code if it’s in another country. For emergency numbers, use your phone’s own Phone app.",
+  "andYourFamilyCode": " and your family code",
+  "youCanCallPeopleInYour": "You can call people in your families. To add {who}, text them the download link{code}.",
+  "@youCanCallPeopleInYour": {
+    "placeholders": {
+      "who": {},
+      "code": {}
+    }
+  },
+  "weCouldntFindOnFamilylineSo": "We couldn’t find {who} on FamilyLine, so you can’t call them here yet. Text them the download link{code}. If they already have the app, ask them to add their number in Settings.",
+  "@weCouldntFindOnFamilylineSo": {
+    "placeholders": {
+      "who": {},
+      "code": {}
+    }
+  },
+  "thisIsYourOwnNumber": "This is your own number.",
+  "youBlockedToCallThemUnblock": "You blocked {name}. To call them, unblock them in Settings.",
+  "@youBlockedToCallThemUnblock": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "usesThisNumberOnFamilylineSo": "{name} uses this number on FamilyLine, so this call is free.",
+  "@usesThisNumberOnFamilylineSo": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "freeCall": "Free call",
+  "freeVideoCall": "Free video call",
+  "freeOnFamilyline": "Free on FamilyLine",
+  "thisNumber": "this number",
+  "sendInviteAnotherWay": "Send invite another way",
+  "weCouldntOpenYourContactsYou": "We couldn’t open your contacts. You can still use the keypad.",
+  "seeThePeopleSavedOnYour": "See the people saved on your phone here, so you can call, message or invite them. Your contacts stay on your phone.",
+  "familylineCantSeeYourContactsTo": "FamilyLine can’t see your contacts. To show them here, open Settings and turn on Contacts.",
+  "openSettings": "Open Settings",
+  "youreSeeingOnlyTheContactsYou": "You’re seeing only the contacts you chose to share.",
+  "showMoreInSettings": "Show more in Settings",
+  "theresNoOneWithAPhone": "There’s no one with a phone number in your contacts.",
+  "noContactsMatch": "No contacts match “{query}”.",
+  "@noContactsMatch": {
+    "placeholders": {
+      "query": {}
+    }
+  },
+  "onFamilyline": "On FamilyLine",
+  "typeANumber": "Type a number",
+  "delete": "Delete",
+  "isOnFamilylineSoThisCall": "{name} is on FamilyLine, so this call is free.",
+  "@isOnFamilylineSoThisCall": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "videoCall": "Video call",
+  "search": "Search",
+  "weCouldntLoadYourMessagesPlease": "We couldn’t load your messages. Please try again in a moment.",
+  "archivedChats": "Archived chats ({count})",
+  "@archivedChats": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "newMessage": "New message",
+  "whoDoYouWantToMessage": "Who do you want to message?",
+  "unarchive": "Unarchive",
+  "archive": "Archive",
+  "noMessagesYet": "No messages yet",
+  "sendAPrivateNoteToSomeone": "Send a private note to someone in your family.",
+  "whenSomeoneJoinsYourFamilyYou": "When someone joins your family, you can message them here.",
+  "sendAMessage": "Send a message",
+  "youWrote": "You: {message}",
+  "@youWrote": {
+    "placeholders": {
+      "message": {}
+    }
+  },
+  "moreChoicesFor": "More choices for {name}",
+  "@moreChoicesFor": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "moveBackToMessages": "Move back to messages",
+  "archiveThisChat": "Archive this chat",
+  "searchChats": "Search chats",
+  "people": "People",
+  "nothingFoundTryADifferentWord": "Nothing found. Try a different word or name.",
+  "joinAFamilyFirstThenYou": "Join a family first, then you can send messages.",
+  "theyreInAnotherFamilyChooseThatFamily": "They’re in another family. Choose that family on the Home screen, then call.",
+  "voiceCall": "Voice call",
+  "weCouldntLoadTheseMessagesPlease": "We couldn’t load these messages. Please try again in a moment.",
+  "sayHelloTo": "Say hello to {name}",
+  "@sayHelloTo": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "thatDidntSendPleaseTryAgain": "That didn’t send. Please try again.",
+  "youBlocked": "You blocked {name}.",
+  "@youBlocked": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "unblock": "Unblock",
+  "turnOnMicrophoneForFamilylineIn": "Turn on Microphone for FamilyLine in your phone Settings to record.",
+  "addAPhotoOrVideo": "Add a photo or video",
+  "stopRecording": "Stop recording",
+  "recordAVoiceMessage": "Record a voice message",
+  "send": "Send",
+  "react": "React",
+  "reply": "Reply",
+  "report": "Report",
+  "read": "Read · {time}",
+  "@read": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "sent": "Sent · {time}",
+  "@sent": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "thisVideoCannotBePlayedOn": "This video cannot be played on this phone.",
+  "aFamilyWantsToLinkWith": "A family wants to link with yours",
+  "familylineSupportChecksAndApprovesLinks": "FamilyLine support checks and approves links. Once approved, both families can see and call each other. If you don’t want this, tap Decline.",
+  "youDeclined": "You declined {family}",
+  "@youDeclined": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "askedBy": "Asked by {name}",
+  "@askedBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "theirFamilyAdmin": "their family admin",
+  "weCouldntLoadYourFamily": "We couldn’t load your family",
+  "pleaseCheckYourInternetConnectionAnd": "Please check your internet connection and try again.",
+  "weCouldntLoadThePeopleIn": "We couldn’t load the people in this family. Please try again in a moment.",
+  "chooseHowTheyreRelatedOnThe": "Choose how they’re related on the FamilyLine website, under Settings.",
+  "yourFamilyAdminWillChooseHow": "Your family admin will choose how they’re related.",
+  "linkAnotherFamily": "Link another family",
+  "forExampleYourInLawsSo": "For example your in-laws, so you can call each other",
+  "welcomeLetsFindYourFamily": "Welcome! Let’s find your family.",
+  "didSomeoneSendYouACode": "Did someone send you a code?",
+  "yourFamilyIsAlreadyHereType": "Your family is already here. Type the code to join them.",
+  "iHaveACode": "I have a code",
+  "areYouTheFirstOneHere": "Are you the first one here?",
+  "startYourFamilyThenWellHelp": "Start your family, then we’ll help you invite everyone.",
+  "startANewFamily": "Start a new family",
+  "itsJustYouSoFar": "It’s just you so far",
+  "inviteYourFamilyAndTheyllShow": "Invite your family and they’ll show up here, ready to call or message.",
+  "dingDongWereLettingYourFamily": "Ding dong! We’re letting your family know.",
+  "waitingForSomeoneToAnswer": "Waiting for someone to answer…",
+  "tellEveryoneYoureAtTheDoor": "Tell everyone you’re at the door",
+  "stop": "Stop",
+  "ring": "Ring",
+  "seeWhoRangRecently": "See who rang recently",
+  "whoRangRecently": "Who rang recently",
+  "answeredBy": "Answered by {name}",
+  "@answeredBy": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "cancelled": "Cancelled",
+  "rangTheDoorbell": "Rang the doorbell",
+  "callEveryone": "Call everyone",
+  "ringsEachPersonInTurnUntil": "Rings each person in turn until someone answers.",
+  "joinOnFamilyline1GetThe": "Join {family} on FamilyLine.\n1. Get the app: {link}\n2. Open it, tap “I have a code” and type {code}",
+  "@joinOnFamilyline1GetThe": {
+    "placeholders": {
+      "family": {},
+      "link": {},
+      "code": {}
+    }
+  },
+  "imOnFamilylineWhereFamiliesCall": "I’m on FamilyLine, where families call and message each other for free.\nGet the app: {link}",
+  "@imOnFamilylineWhereFamiliesCall": {
+    "placeholders": {
+      "link": {}
+    }
+  },
+  "pleaseSignInAgain": "Please sign in again.",
+  "giveItANameYourFamily": "Give it a name your family will recognise. Next, you can invite them.",
+  "familyName": "Family name",
+  "haddadFamily": "Haddad Family",
+  "startFamily": "Start family",
+  "weCouldntOpenYourContactsYouCan": "We couldn’t open your contacts. You can still send the code below.",
+  "inviteYourFamily": "Invite your family",
+  "chooseSomeoneFromYourPhoneOr": "Choose someone from your phone, or send this code to anyone you want in {family}.",
+  "@chooseSomeoneFromYourPhoneOr": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "chooseFromMyContacts": "Choose from my contacts",
+  "sendATextMessage": "Send a text message",
+  "joinOnFamilyline": "Join {family} on FamilyLine",
+  "@joinOnFamilyline": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "sendAnEmail": "Send an email",
+  "codeCopied": "Code copied",
+  "copyCode": "Copy code",
+  "thisPerson": "this person",
+  "alreadyOnFamilyline": "Already on FamilyLine",
+  "isInYourFamilyHereYou": "{name} is in your family here. You can message or call them now.",
+  "@isInYourFamilyHereYou": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "inviteThemTo": "Invite them to {family}",
+  "@inviteThemTo": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "inviteName": "Invite {name}",
+  "@inviteName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "theresNoPhoneNumberSavedFor": "There’s no phone number saved for them, but you can send the invite another way.",
+  "wellWriteATextWithYour": "We’ll write a text with your family code. You can read it before you send it. The code works even if they already use FamilyLine.",
+  "text": "Text {number}",
+  "@text": {
+    "placeholders": {
+      "number": {}
+    }
+  },
+  "sendAnotherWay": "Send another way",
+  "chooseSomeoneElse": "Choose someone else",
+  "theCodeHas6LettersAnd": "The code has 6 letters and numbers. Please check it.",
+  "weCouldntFindThatCodePlease": "We couldn’t find that code. Please check it and try again.",
+  "youreAlreadyInThisFamily": "You’re already in this family.",
+  "weveAskedTheAdminToLet": "We’ve asked the {family} admin to let you in.",
+  "@weveAskedTheAdminToLet": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "welcomeTo": "Welcome to {family}!",
+  "@welcomeTo": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "joinYourFamily": "Join your family",
+  "almostDone": "Almost done",
+  "typeTheCodeSomeoneInYour": "Type the code someone in your family sent you. It has 6 letters and numbers.",
+  "howAreYouRelatedTo": "How are you related to {family}?",
+  "@howAreYouRelatedTo": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "familyCode": "Family code",
+  "imA": "I’m a…",
+  "next": "Next",
+  "joinFamily": "Join family",
+  "back": "Back",
+  "joinOrStartAFamilyFirst": "Join or start a family first.",
+  "sentFamilylineSupportWillCheckIt": "Sent. FamilyLine support will check it before you’re linked.",
+  "askTheOtherFamilyForTheir": "Ask the other family for their code. Once FamilyLine support approves, both families can call and message each other.",
+  "onlyYourFamilyAdminCanDo": "Only your family admin can do this. Please ask them.",
+  "theirFamilyCode": "Their family code",
+  "askToLink": "Ask to link",
+  "weCouldntLoadYourFamilies": "We couldn’t load your families.",
+  "chooseAFamily": "Choose a family",
+  "changeFamily": "Change family",
+  "invite": "Invite",
+  "yourFamilies": "Your families",
+  "startAnotherFamily": "Start another family",
+  "joinAFamilyWithACode": "Join a family with a code",
+  "messageName": "Message {name}",
+  "@messageName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "message": "Message",
+  "aFamilyMember": "A family member",
+  "yourFamilyInSentence": "your family",
+  "isAtTheDoor": "is at the door · {family}",
+  "@isAtTheDoor": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "later": "Later",
+  "answering": "Answering…",
+  "imComing": "I'm coming",
+  "deleteThisAlbum": "Delete this album?",
+  "andAllItsPhotosAndVideos": "“{album}” and all its photos and videos will be gone for everyone. You can’t undo this.",
+  "@andAllItsPhotosAndVideos": {
+    "placeholders": {
+      "album": {}
+    }
+  },
+  "keepIt": "Keep it",
+  "addThisVideo": "Add this video?",
+  "addThisPhoto": "Add this photo?",
+  "saySomethingAboutItOptional": "Say something about it (optional)",
+  "addToAlbum": "Add to album",
+  "album": "Album",
+  "deleteAlbum": "Delete album",
+  "thisAlbumIsNoLongerAvailable": "This album is no longer available.",
+  "adding": "Adding…",
+  "weCouldntLoadThesePhotosPlease": "We couldn’t load these photos. Please try again in a moment.",
+  "thisAlbumIsEmptyAddThe": "This album is empty. Add the first photo or video.",
+  "backToSettings": "Back to Settings",
+  "photoAlbums": "Photo albums",
+  "newAlbum": "New album",
+  "joinOrStartAFamilyTo": "Join or start a family to share photos.",
+  "weCouldntLoadYourAlbumsPlease": "We couldn’t load your albums. Please try again in a moment.",
+  "noAlbumsYetMakeOneAnd": "No albums yet. Make one and share your first photos.",
+  "makeAnAlbum": "Make an album",
+  "photoOrVideo": "photo or video",
+  "photosAndVideosCounted": "photos and videos",
+  "nameYourAlbum": "Name your album",
+  "forExampleSummer2026": "For example, Summer 2026",
+  "create": "Create",
+  "photo": "Photo",
+  "thisIsNoLongerInThe": "This is no longer in the album.",
+  "previous": "Previous",
+  "weCouldntLoadThisNewsPlease": "We couldn’t load this news. Please try again in a moment.",
+  "thisNewsIsNoLongerAvailable": "This news is no longer available.",
+  "yourFamily": "Your family",
+  "public": "Public",
+  "sharedFrom": "Shared from {family}",
+  "@sharedFrom": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "card": "Card",
+  "shareToMyFamilyFeed": "Share to my family feed",
+  "sharedToYourFamilyFeed": "Shared to your family feed.",
+  "weCouldntShareThatPleaseTry": "We couldn’t share that. Please try again.",
+  "couplePhoto": "Couple photo",
+  "babyPhoto": "Baby photo",
+  "invitation": "Invitation",
+  "serviceCard": "Service card",
+  "cardOrFlyer": "Card or flyer",
+  "youCanAttachUpToItems": "You can attach up to {count} items.",
+  "@youCanAttachUpToItems": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "pleaseAddAHeadline": "Please add a headline.",
+  "pleaseSayWhatKindOfNews": "Please say what kind of news it is.",
+  "yourNewsWasNotShared": "{reason} Your news was not shared.",
+  "@yourNewsWasNotShared": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "addFamilyNews": "Add family news",
+  "whatsTheNewsAbout": "What’s the news about?",
+  "whatKindOfNews": "What kind of news?",
+  "graduationRetirementReunion": "Graduation, retirement, reunion…",
+  "headline": "Headline",
+  "mayaJamesAreGettingMarried": "Maya & James are getting married",
+  "mayas30thBirthdayParty": "Maya's 30th birthday party",
+  "inLovingMemoryOfGrandmaRose": "In loving memory of Grandma Rose",
+  "babyMayaArrivedThisMorning": "Baby Maya arrived this morning",
+  "shareTheNewsWithYourFamily": "Share the news with your family",
+  "messageOptional": "Message (optional)",
+  "addAPersonalNoteForThe": "Add a personal note for the family.",
+  "photosOptional": "Photos (optional)",
+  "addTheDatePlaceAndNames": "Add the date, place and names",
+  "optional": "Optional",
+  "coupleNames": "Couple names",
+  "mayaJames": "Maya & James",
+  "birthdayPerson": "Birthday person",
+  "babyName": "Baby name",
+  "nameOfLovedOne": "Name of loved one",
+  "whoIsThisFor": "Who is this for?",
+  "serviceDate": "Service date",
+  "birthDate": "Birth date",
+  "eventDate": "Event date",
+  "tapToChooseADate": "Tap to choose a date",
+  "time": "Time",
+  "n200Pm": "2:00 PM",
+  "ceremonyPlace": "Ceremony place",
+  "stGeorgeChurch": "St. George Church",
+  "ceremonyTime": "Ceremony time",
+  "n300Pm": "3:00 PM",
+  "receptionPlace": "Reception place",
+  "cedarRestaurant": "Cedar Restaurant",
+  "receptionTime": "Reception time",
+  "n600Pm": "6:00 PM",
+  "place": "Place",
+  "homeRestaurantName": "Home / restaurant name",
+  "address": "Address",
+  "hospitalPlace": "Hospital / place",
+  "visitationPlace": "Visitation place",
+  "funeralHomeName": "Funeral home name",
+  "visitationTime": "Visitation time",
+  "friday48Pm": "Friday 4–8 PM",
+  "servicePlace": "Service place",
+  "churchOrHall": "Church or hall",
+  "serviceTime": "Service time",
+  "saturday1100Am": "Saturday 11:00 AM",
+  "burialPlace": "Burial place",
+  "burialTime": "Burial time",
+  "gatheringAfterwards": "Gathering afterwards",
+  "optionalGatheringPlace": "Optional gathering place",
+  "flowersDonations": "Flowers / donations",
+  "inLieuOfFlowersDonateTo": "In lieu of flowers, donate to…",
+  "askWhoIsComing": "Ask who is coming",
+  "familyCanAnswerYesOrNo": "Family can answer yes or no, and how many people",
+  "whoCanSeeIt": "Who can see it?",
+  "everyoneOnFamilyline": "Everyone on FamilyLine",
+  "myFamily": "My family",
+  "everyFamilyWillSeeThisWith": "Every family will see this, with your name, photos, dates and places. Leave out home addresses and children’s details. Only your family can say if they are coming.",
+  "yourFamilyAndTheFamiliesLinked": "Your family and the families linked to it will see this.",
+  "sharing": "Sharing…",
+  "shareWithEveryone": "Share with everyone",
+  "shareWithFamily": "Share with family",
+  "share": "Share",
+  "joinOrStartAFamilyOnThe": "Join or start a family on the Home screen, then share moments with them here.",
+  "photosAndVideos": "Photos and videos",
+  "weCouldntLoadYourFamilysPhotos": "We couldn’t load your family’s photos. Please try again in a moment.",
+  "nothingHereYetTapShareTo": "Nothing here yet. Tap Share to add the first photo.",
+  "newsFromOtherFamilies": "News from other families",
+  "noPublicNewsRightNow": "No public news right now.",
+  "yourFamilyPublic": "Your family · Public",
+  "linkedFamily": "Linked family",
+  "areYouComingTapToAnswer": "Are you coming? Tap to answer",
+  "sharedFromInSentence": "shared from {family}",
+  "@sharedFromInSentence": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "shareToMyFamily": "Share to my family",
+  "sharedWithYourFamily": "Shared with your family.",
+  "addNews": "Add news",
+  "weCouldntLoadTheNewsPlease": "We couldn’t load the news. Please try again in a moment.",
+  "noNewsYetShareABirthday": "No news yet. Share a birthday, a wedding, a new baby or anything the family should know.",
+  "linkedFamilies": "Linked families",
+  "seeMorePublicNews": "See more public news",
+  "couple": "Couple",
+  "inMemoryOf": "In memory of",
+  "baby": "Baby",
+  "forLabel": "For",
+  "when": "When",
+  "ceremony": "Ceremony",
+  "reception": "Reception",
+  "visitation": "Visitation",
+  "service": "Service",
+  "burial": "Burial",
+  "where": "Where",
+  "weCouldntLoadWhoIsComing": "We couldn’t load who is coming. Please try again in a moment.",
+  "areYouComing": "Are you coming?",
+  "n1PersonIsComingSoFar": "1 person is coming so far",
+  "peopleAreComingSoFar": "{count} people are coming so far",
+  "@peopleAreComingSoFar": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "yes": "Yes",
+  "no": "No",
+  "maybe": "Maybe",
+  "howManyPeople": "How many people?",
+  "fewerPeople": "Fewer people",
+  "morePeople": "More people",
+  "yourAnswerIsSaved": "Your answer is saved.",
+  "weCouldntSaveYourAnswerPlease": "We couldn’t save your answer. Please try again.",
+  "saving": "Saving…",
+  "saveMyAnswer": "Save my answer",
+  "whoHasAnswered": "Who has answered",
+  "n1Person": "1 person",
+  "peopleYouveBlocked": "People you’ve blocked",
+  "youHaventBlockedAnyoneToBlock": "You haven’t blocked anyone. To block someone, open your chat with them and tap the three dots.",
+  "unblockName": "Unblock {name}",
+  "@unblockName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "pleaseEnterYourPassword": "Please enter your password.",
+  "deleteYourAccount": "Delete your account?",
+  "thisCantBeUndone": "This can’t be undone.",
+  "toMakeSureItsYouPlease": "To make sure it’s you, please sign out, sign in again and come back here.",
+  "weCouldntDeleteYourAccountPlease": "We couldn’t delete your account. Please try again.",
+  "deleteMyAccount": "Delete my account",
+  "thisDeletesYourAccountAndEverything": "This deletes your account and everything FamilyLine keeps about you:",
+  "yourProfilePhotoAndPhoneNumber": "Your profile, photo and phone number",
+  "thePhotosVideosAndNewsYou": "The photos, videos and news you shared",
+  "yourPrivateChatsForBothPeople": "Your private chats, for both people",
+  "yourCallHistory": "Your call history",
+  "ifYouRunAFamilyWhoever": "If you run a family, whoever joined first after you becomes its admin. To choose someone yourself, do that in Settings first. A family with nobody else in it is deleted.",
+  "deleting": "Deleting…",
+  "youreNotInThisFamilyAny": "You’re not in this family any more.",
+  "plusFromLinkedFamilies": "Plus {people} from linked families.",
+  "@plusFromLinkedFamilies": {
+    "placeholders": {
+      "people": {}
+    }
+  },
+  "leaveThisFamily": "Leave this family",
+  "blocked": "Blocked",
+  "familyAdmin": "Family admin",
+  "nameIsYou": "{name} (you)",
+  "@nameIsYou": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "choicesFor": "Choices for {name}",
+  "@choicesFor": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "makeFamilyAdmin": "Make family admin",
+  "block": "Block",
+  "removeFromFamily": "Remove from family",
+  "makeTheAdmin": "Make {name} the admin?",
+  "@makeTheAdmin": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "youllStayInButOnlyWill": "You’ll stay in {family}, but only {name} will be able to manage it.",
+  "@youllStayInButOnlyWill": {
+    "placeholders": {
+      "family": {},
+      "name": {}
+    }
+  },
+  "makeAdmin": "Make admin",
+  "isNowTheAdminYouCan": "{name} is now the admin. You can choose how you’re related in Settings.",
+  "@isNowTheAdminYouCan": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "weCouldntChangeTheAdminPlease": "We couldn’t change the admin. Please try again.",
+  "removeFrom": "Remove {name} from {family}?",
+  "@removeFrom": {
+    "placeholders": {
+      "name": {},
+      "family": {}
+    }
+  },
+  "theyWontBeAbleToCall": "They won’t be able to call this family or see its moments, albums and news. What they shared stays.",
+  "yourFamilyCodeWillChangeSo": "Your family code will change, so the old one stops working.",
+  "theyMayStillSeeFamiliesThat": "They may still see families that are linked to yours.",
+  "remove": "Remove",
+  "wasRemovedYourFamilyHasA": "{name} was removed. Your family has a new code.",
+  "@wasRemovedYourFamilyHasA": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "weCouldntRemovePleaseTryAgain": "We couldn’t remove {name}. Please try again.",
+  "@weCouldntRemovePleaseTryAgain": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "leaveQuestion": "Leave {family}?",
+  "@leaveQuestion": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "youWontSeeItsMomentsAlbums": "You won’t see its moments, albums and news any more. What you shared stays. You’ll need the family code to come back.",
+  "leave": "Leave",
+  "leaveAndCloseQuestion": "Leave and close {family}?",
+  "@leaveAndCloseQuestion": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "youreTheOnlyOneHereSo": "You’re the only one here, so the family will close and its code will stop working. Nothing is deleted. FamilyLine support can open it again if you ask.",
+  "leaveAndClose": "Leave and close",
+  "willBeTheNewAdminYoull": "{name} will be the new admin. You’ll need the family code to come back.",
+  "@willBeTheNewAdminYoull": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "youLeft": "You left {family}.",
+  "@youLeft": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "weCouldntTakeYouOutOf": "We couldn’t take you out of the family. Please try again.",
+  "whoShouldBeTheNewAdmin": "Who should be the new admin?",
+  "youreTheAdminOfChooseWho": "You’re the admin of {family}. Choose who takes over before you leave.",
+  "@youreTheAdminOfChooseWho": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "weCouldntChangeYourPhotoPlease": "We couldn’t change your photo. Please try again.",
+  "saved": "Saved",
+  "weCouldntSaveThatIfYoure": "We couldn’t save that. If you’re under 18, only a FamilyLine admin can change your date of birth.",
+  "anyAdultOnFamilylineWhoKnows": "Any adult on FamilyLine who knows this number can call you for free. Remove it to only get calls from your family.",
+  "addItSoThatPeopleOn": "Add it so that people on FamilyLine who know your number can call you for free.",
+  "addYourCountryCodeSuchAs": "Add your country code, such as +1, so that people who know this number can call you for free.",
+  "someoneElseOnFamilylineAlreadyUses": "Someone else on FamilyLine already uses this number, so calls to it won’t reach you. Please contact support.",
+  "yourFamilySeesThisNumber": "Your family sees this number.",
+  "signOutQuestion": "Sign out?",
+  "youWontGetCallsOnThis": "You won’t get calls on this phone until you sign in again.",
+  "staySignedIn": "Stay signed in",
+  "weCouldntSaveThatPleaseTry": "We couldn’t save that. Please try again.",
+  "deleteQuestion": "Delete {name}?",
+  "@deleteQuestion": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "itWillBeRemovedForEveryone": "It will be removed for everyone in it. This can’t be undone.",
+  "deleted": "{name} deleted",
+  "@deleted": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "aboutYou": "About you",
+  "changePhoto": "Change photo",
+  "addAPhoto": "Add a photo",
+  "theNameYourFamilySees": "The name your family sees",
+  "phoneNumberOptional": "Phone number (optional)",
+  "saveChanges": "Save changes",
+  "youreNotInAFamilyYet": "You’re not in a family yet. Join one with a code, or start your own.",
+  "youreTheAdmin": "You’re the admin",
+  "inImA": "In {family}, I’m a…",
+  "@inImA": {
+    "placeholders": {
+      "family": {}
+    }
+  },
+  "joinAFamily": "Join a family",
+  "useTheCodeSomeoneSentYou": "Use the code someone sent you",
+  "thenInviteEveryone": "Then invite everyone",
+  "more": "More",
+  "photosAndVideosYourFamilyShares": "Photos and videos your family shares",
+  "alerts": "Alerts",
+  "showCallsAndTheDoorbellOn": "Show calls and the doorbell on this phone",
+  "helpAndSafety": "Help and safety",
+  "getHelp": "Get help",
+  "writeToFamilyline": "Write to FamilyLine",
+  "privacy": "Privacy",
+  "terms": "Terms",
+  "communityRules": "Community rules",
+  "deleteThisFamily": "Delete this family",
+  "showingOnHome": "Showing on Home",
+  "showOnHome": "Show on Home",
+  "googleSignInWasCancelled": "Google sign-in was cancelled.",
+  "weCouldntConnectThisCallPlease": "We couldn’t connect this call. Please try again in a moment.",
+  "youWereBothThereButThe": "You were both there, but the sound couldn’t get through. This can happen on mobile data. Try again with both phones on Wi-Fi.",
+  "callDeclined": "Call declined",
+  "cantTalkRightNowTrySending": "{name} can’t talk right now. Try sending them a message.",
+  "@cantTalkRightNowTrySending": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "theCallDidntWork": "The call didn’t work",
+  "connected": "Connected",
+  "didntPickUpTrySendingThem": "{name} didn’t pick up. Try sending them a message.",
+  "@didntPickUpTrySendingThem": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "sPhoneDidntRingAskThem": "{name}’s phone didn’t ring. Ask them to open FamilyLine, then call again.",
+  "@sPhoneDidntRingAskThem": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "callEnded": "Call ended",
+  "pleaseTryAgain": "Please try again.",
+  "connecting": "Connecting…",
+  "answeredOneMoment": "{name} answered. One moment…",
+  "@answeredOneMoment": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "oneMoment": "One moment…",
+  "calling": "Calling…",
+  "sPhoneIsRinging": "{name}’s phone is ringing.",
+  "@sPhoneIsRinging": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "tryingToReachIfTheirPhone": "Trying to reach {name}. If their phone doesn’t ring, ask them to open FamilyLine.",
+  "@tryingToReachIfTheirPhone": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "familylineNeedsYourMicrophoneAndYour": "FamilyLine needs your microphone, and your camera for video calls. Turn them on for FamilyLine in your phone Settings, then try again.",
+  "turnOnYourCamera": "Turn on your camera",
+  "turnOnYourMicrophone": "Turn on your microphone",
+  "familylineNeedsYourCameraSoYour": "FamilyLine needs your camera so your family can see you. Tap Open Settings and turn it on. Your phone may end this call when you do.",
+  "familylineNeedsYourMicrophoneSoYour": "FamilyLine needs your microphone so your family can hear you, and your camera for video calls. Tap Open Settings and turn them on.",
+  "notNow": "Not now",
+  "theCallDidntStart": "The call didn’t start",
+  "pleaseEnterANameForYour": "Please enter a name for your family.",
+  "thisFamilyNoLongerExists": "This family no longer exists.",
+  "onlyTheFamilyAdminCanDo": "Only the family admin can do this.",
+  "thatPersonIsNoLongerIn": "That person is no longer in this family.",
+  "toLeaveTheFamilyYourselfChoose": "To leave the family yourself, choose “Leave this family”.",
+  "someoneElseIsInThisFamily": "Someone else is in this family now. Please choose a new admin first.",
+  "youreTheFamilyAdminNowPlease": "You’re the family admin now. Please choose a new admin first.",
+  "thisFamily": "this family",
+  "pleaseChooseYourRelationshipToThis": "Please choose your relationship to this family.",
+  "pleaseAddYourDateOfBirth": "Please add your date of birth in Settings before joining a family.",
+  "youveAlreadyAskedToJoinThis": "You’ve already asked to join this family. The family admin will answer soon.",
+  "onlyYourFamilyAdminCanLink": "Only your family admin can link another family.",
+  "thatsYourOwnFamilysCodeAsk": "That’s your own family’s code. Ask the other family for theirs.",
+  "youveAlreadyAskedToLinkWith": "You’ve already asked to link with this family.",
+  "theseFamiliesAreAlreadyLinked": "These families are already linked.",
+  "oneOrBothFamilyGroupsNo": "One or both family groups no longer exist.",
+  "pleaseGiveTheAlbumAName": "Please give the album a name.",
+  "anAlbumNamedAlreadyExistsIn": "An album named \"{name}\" already exists in this family.",
+  "@anAlbumNamedAlreadyExistsIn": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "typeAMessageBeforeSending": "Type a message before sending.",
+  "weCouldntSendThatPleaseTry": "We couldn’t send that. Please try again.",
+  "messagesCanBeAtMostCharacters": "Messages can be at most {count} characters.",
+  "@messagesCanBeAtMostCharacters": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "youCannotMessageYourself": "You cannot message yourself.",
+  "youCanOnlyMessagePeopleIn": "You can only message people in your family.",
+  "joinAFamilyFirstThenYouCan": "Join a family first, then you can ring the doorbell.",
+  "theDoorbellWasJustRungPlease": "The doorbell was just rung. Please wait a moment.",
+  "joinThisFamilyToAddNews": "Join this family to add news.",
+  "pleaseAddATitle": "Please add a title.",
+  "thisIsAlreadyInYourFamilys": "This is already in your family’s news.",
+  "joinAFamilyFirstThenYouCanShare": "Join a family first, then you can share news.",
+  "joinThisFamilyToAnswer": "Join this family to answer.",
+  "familylineAlerts": "FamilyLine Alerts",
+  "callDoorbellAndFamilyActivityAlerts": "Call, doorbell, and family activity alerts",
+  "photoAndVideoStorageIsNot": "Photo and video storage is not switched on for FamilyLine yet, so nothing was sent.",
+  "weCouldntFinishSendingThatPlease": "We couldn’t finish sending that. Please try again.",
+  "youCantAddThatHereSign": "You can’t add that here. Sign out, sign in again, and retry.",
+  "familylinesPhotoAndVideoStorageIs": "FamilyLine’s photo and video storage is full for now.",
+  "theConnectionWasLostCheckYour": "The connection was lost. Check your internet and try again.",
+  "sendingWasCancelled": "Sending was cancelled.",
+  "thatPhotoIsNoLongerOn": "That photo is no longer on this phone. Please pick it again.",
+  "thatFileIsEmptyPleasePick": "That file is empty. Please pick it again.",
+  "yourAccountIsPaused": "Your account is paused",
+  "aFamilylineAdminHasPausedThis": "A FamilyLine admin has paused this account, so you can’t call, message or see your family’s photos for now.\n\nIf you think this is a mistake, ask your family to contact FamilyLine for you.",
+  "chooseTheYearThenTheDay": "Choose the year, then the day",
+  "dateOfBirth": "Date of birth",
+  "weCouldntOpen": "We couldn’t open {link}",
+  "@weCouldntOpen": {
+    "placeholders": {
+      "link": {}
+    }
+  },
+  "privacyPolicy": "Privacy policy",
+  "iAgreeToTheTermsThe": "I agree to the terms, the community rules and the privacy policy.",
+  "ifYouAreNotAnAdult": "If you are not an adult, your parent or guardian must agree too.",
+  "thisClipCannotBePlayedOn": "This clip cannot be played on this phone. Try opening it on the FamilyLine website.",
+  "pause": "Pause",
+  "play": "Play",
+  "takeAPhoto": "Take a photo",
+  "chooseAPhoto": "Choose a photo",
+  "recordAVideo": "Record a video",
+  "chooseAVideo": "Choose a video",
+  "familylineCannotUseTheCameraTurn": "FamilyLine cannot use the camera. Turn on Camera for FamilyLine in your phone Settings, then try again.",
+  "familylineCannotRecordSoundTurnOn": "FamilyLine cannot record sound. Turn on Microphone for FamilyLine in your phone Settings, then try again.",
+  "thatFileIsTooLargeThe": "That file is too large. The limit is 500 MB, so try a shorter video.",
+  "useThisPhoto": "Use this photo?",
+  "takeAgain": "Take again",
+  "usePhoto": "Use photo",
+  "password": "Password",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "reportOrBlock": "Report or block",
+  "thankYouFamilylineWillLookAt": "Thank you. FamilyLine will look at this within 24 hours.",
+  "weCouldntSendYourReportPlease": "We couldn’t send your report. Please try again.",
+  "blockQuestion": "Block {name}?",
+  "@blockQuestion": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "theyWontBeAbleToCallOr": "They won’t be able to call or message you, and you won’t see what they share. We don’t tell them. You can unblock them in Settings.",
+  "isBlocked": "{name} is blocked.",
+  "@isBlocked": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "weCouldntBlockPleaseTryAgain": "We couldn’t block {name}. Please try again.",
+  "@weCouldntBlockPleaseTryAgain": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "isUnblocked": "{name} is unblocked.",
+  "@isUnblocked": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "weCouldntUnblockPleaseTryAgain": "We couldn’t unblock {name}. Please try again.",
+  "@weCouldntUnblockPleaseTryAgain": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "reportName": "Report {name}",
+  "@reportName": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "whatsWrongWithThis": "What’s wrong with this?",
+  "familylineWillSeeThisOneMessage": "FamilyLine will see this one message, not the rest of your chat. Your family won’t know you reported it.",
+  "onlyFamilylineWillSeeYourReport": "Only FamilyLine will see your report. Your family won’t know you sent it.",
+  "anythingElseOptional": "Anything else? (optional)",
+  "sendReport": "Send report",
+  "thisHasWordsThatArentAllowed": "This has words that aren’t allowed on FamilyLine. Please change them and try again.",
+  "connectingToFamilyline": "Connecting to FamilyLine…",
+  "startingCamera": "Starting camera…",
+  "startingMicrophone": "Starting microphone…",
+  "theCameraDidNotStartWithin": "The camera did not start within 20 seconds. Close other apps using it and try again.",
+  "theMicrophoneDidNotStartWithin": "The microphone did not start within 20 seconds. Close other apps using it and try again.",
+  "gettingReady": "Getting ready…",
+  "theyMayHaveHungUpOr": "They may have hung up or lost their connection. Try calling them back.",
+  "startingVideo": "Starting video…",
+  "theyCantSeeYouTryTurning": "They can’t see you. Try turning your camera off and on.",
+  "youCanHearThemButTheir": "You can hear them, but their camera isn’t coming through.",
+  "theConnectionIsWeakMovingCloser": "The connection is weak. Moving closer to Wi-Fi may help.",
+  "voiceMessagePreview": "🎤 Voice message",
+  "photoPreview": "📷 Photo",
+  "videoPreview": "🎬 Video",
+  "language": "Language",
+  "you": "You"
+}

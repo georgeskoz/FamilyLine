@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../l10n/l10n.dart';
 import '../models/family_member_model.dart';
 import '../models/user_model.dart';
 
@@ -41,24 +42,24 @@ const rulesUrl = '$siteUrl/rules';
 const termsVersion = '2026-12-29';
 const deepLinkScheme = 'familyline';
 
-const relationshipLabels = {
-  Relationship.admin: 'Group Admin',
-  Relationship.parent: 'Parents',
-  Relationship.sibling: 'Siblings',
-  Relationship.uncleAunt: 'Uncles & Aunts',
-  Relationship.cousin: 'Cousins',
-  Relationship.nieceNephew: 'Nieces & Nephews',
-  Relationship.inLaw: 'In-Laws',
+Map<Relationship, String> get relationshipLabels => {
+  Relationship.admin: l10n.groupAdmin,
+  Relationship.parent: l10n.parents,
+  Relationship.sibling: l10n.siblings,
+  Relationship.uncleAunt: l10n.unclesAunts,
+  Relationship.cousin: l10n.cousins,
+  Relationship.nieceNephew: l10n.niecesNephews,
+  Relationship.inLaw: l10n.inLaws,
 };
 
 /// One person's relationship, for "I am a…" choices.
-const relationshipChoiceLabels = {
-  Relationship.parent: 'Parent',
-  Relationship.sibling: 'Brother or sister',
-  Relationship.uncleAunt: 'Uncle or aunt',
-  Relationship.cousin: 'Cousin',
-  Relationship.nieceNephew: 'Niece or nephew',
-  Relationship.inLaw: 'In-law',
+Map<Relationship, String> get relationshipChoiceLabels => {
+  Relationship.parent: l10n.parent,
+  Relationship.sibling: l10n.brotherOrSister,
+  Relationship.uncleAunt: l10n.uncleOrAunt,
+  Relationship.cousin: l10n.cousin,
+  Relationship.nieceNephew: l10n.nieceOrNephew,
+  Relationship.inLaw: l10n.inLaw,
 };
 
 const relationshipOrder = [
@@ -75,7 +76,7 @@ const relationshipOrder = [
 /// TestFlight or the App Store, so invites never need an app update.
 const appInstallUrl = '$siteUrl/get';
 
-const pendingAssignmentLabel = 'New members';
+String get pendingAssignmentLabel => l10n.newMembers;
 const defaultMinorAgeThreshold = 18;
 const _inviteCodeChars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -124,7 +125,7 @@ String formatDuration(int seconds) {
 
 String formatGroupRosterCount(List<String> memberUids) {
   final count = memberUids.length;
-  return count <= 1 ? 'Just you so far' : '$count people';
+  return count <= 1 ? l10n.justYouSoFar : l10n.peopleCount(count);
 }
 
 String initialsFromName(String name) {

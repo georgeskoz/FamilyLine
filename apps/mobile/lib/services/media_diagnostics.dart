@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 // Pure helpers that explain why a connected call shows no video: SDP
 // m-line summaries, WebRTC stats parsing, and a plain-language verdict.
 // Kept free of plugin imports so it can be unit tested without a device.
@@ -261,16 +263,16 @@ class MediaVerdict {
   /// What to tell the people on the call. [message] is for diagnostics.
   String get friendlyMessage => switch (problem) {
         MediaProblem.none => '',
-        MediaProblem.waiting => 'Starting video…',
+        MediaProblem.waiting => l10n.startingVideo,
         MediaProblem.notSendingVideo =>
-          'They can’t see you. Try turning your camera off and on.',
+          l10n.theyCantSeeYouTryTurning,
         MediaProblem.peerNotSendingVideo =>
-          'You can hear them, but their camera isn’t coming through.',
+          l10n.youCanHearThemButTheir,
         MediaProblem.noNetworkPath ||
         MediaProblem.onlyAudioFlowing ||
         MediaProblem.decoderStalled ||
         MediaProblem.rendererNotAttached =>
-          'The connection is weak. Moving closer to Wi-Fi may help.',
+          l10n.theConnectionIsWeakMovingCloser,
       };
 
   bool get isProblem =>

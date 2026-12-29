@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/doorbell_event_model.dart';
 import '../../providers/doorbell_provider.dart';
 import '../../services/auth_service.dart';
@@ -108,8 +109,8 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
           });
         }
 
-        final name = event?.ringerName ?? 'A family member';
-        final groupName = event?.groupName ?? 'your family';
+        final name = event?.ringerName ?? l10n.aFamilyMember;
+        final groupName = event?.groupName ?? l10n.yourFamilyInSentence;
 
         return Scaffold(
           backgroundColor: AppColors.primary,
@@ -120,7 +121,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                 children: [
                   const SizedBox(height: 32),
                   Text(
-                    'Doorbell',
+                    l10n.doorbell,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           color: Colors.white70,
                           fontWeight: FontWeight.w600,
@@ -156,7 +157,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'is at the door · $groupName',
+                    l10n.isAtTheDoor(groupName),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
@@ -171,7 +172,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                             side: const BorderSide(color: Colors.white70),
                             minimumSize: const Size(0, 52),
                           ),
-                          child: const Text('Later'),
+                          child: Text(l10n.later),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -179,7 +180,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                         child: ElevatedButton.icon(
                           onPressed: _busy ? null : _acknowledge,
                           icon: const Icon(Icons.check),
-                          label: Text(_busy ? 'Answering…' : "I'm coming"),
+                          label: Text(_busy ? l10n.answering : l10n.imComing),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.accent,
                             foregroundColor: AppColors.primary,

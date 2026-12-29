@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
+
 /// Password box with a button to show what was typed.
 class PasswordField extends StatefulWidget {
   const PasswordField({
@@ -32,11 +34,11 @@ class _PasswordFieldState extends State<PasswordField> {
       autofillHints: [widget.isNew ? AutofillHints.newPassword : AutofillHints.password],
       onSubmitted: (_) => widget.onSubmitted?.call(),
       decoration: InputDecoration(
-        labelText: 'Password',
+        labelText: l10n.password,
         helperText: widget.helperText,
         helperMaxLines: 2,
         suffixIcon: IconButton(
-          tooltip: _hidden ? 'Show password' : 'Hide password',
+          tooltip: _hidden ? l10n.showPassword : l10n.hidePassword,
           onPressed: () => setState(() => _hidden = !_hidden),
           icon: Icon(_hidden ? Icons.visibility_outlined : Icons.visibility_off_outlined),
         ),

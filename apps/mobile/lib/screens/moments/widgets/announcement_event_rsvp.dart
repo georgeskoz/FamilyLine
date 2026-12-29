@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/announcement_model.dart';
 import '../../../providers/announcement_provider.dart';
 import '../../../services/auth_service.dart';
@@ -27,11 +28,11 @@ class AnnouncementEventDetailsView extends StatelessWidget {
       rows.add(_DetailRow(
         icon: Icons.person_outline,
         label: switch (announcement.category) {
-          AnnouncementCategory.wedding => 'Couple',
-          AnnouncementCategory.celebration => 'Birthday',
-          AnnouncementCategory.passing => 'In memory of',
-          AnnouncementCategory.birth => 'Baby',
-          _ => 'For',
+          AnnouncementCategory.wedding => l10n.couple,
+          AnnouncementCategory.celebration => l10n.birthday,
+          AnnouncementCategory.passing => l10n.inMemoryOf,
+          AnnouncementCategory.birth => l10n.baby,
+          _ => l10n.forLabel,
         },
         value: honoree,
       ));
@@ -41,7 +42,7 @@ class AnnouncementEventDetailsView extends StatelessWidget {
     if (date.isNotEmpty || (details.eventTimeText?.isNotEmpty ?? false)) {
       rows.add(_DetailRow(
         icon: Icons.event,
-        label: 'When',
+        label: l10n.when,
         value: [
           if (date.isNotEmpty) date,
           if (details.eventTimeText?.trim().isNotEmpty == true)
@@ -60,23 +61,23 @@ class AnnouncementEventDetailsView extends StatelessWidget {
     }
 
     if (announcement.category == AnnouncementCategory.wedding) {
-      addPlace('Ceremony', details.ceremonyLocation, details.ceremonyTime);
-      addPlace('Reception', details.receptionLocation, details.receptionTime);
+      addPlace(l10n.ceremony, details.ceremonyLocation, details.ceremonyTime);
+      addPlace(l10n.reception, details.receptionLocation, details.receptionTime);
     } else if (announcement.category == AnnouncementCategory.passing) {
-      addPlace('Visitation', details.visitationLocation, details.visitationTime);
-      addPlace('Service', details.ceremonyLocation, details.ceremonyTime);
-      addPlace('Burial', details.burialLocation, details.burialTime);
-      addPlace('Reception', details.receptionLocation, details.receptionTime);
+      addPlace(l10n.visitation, details.visitationLocation, details.visitationTime);
+      addPlace(l10n.service, details.ceremonyLocation, details.ceremonyTime);
+      addPlace(l10n.burial, details.burialLocation, details.burialTime);
+      addPlace(l10n.reception, details.receptionLocation, details.receptionTime);
       if (details.flowersOrDonations?.trim().isNotEmpty == true) {
         rows.add(_DetailRow(
           icon: Icons.local_florist_outlined,
-          label: 'Flowers / donations',
+          label: l10n.flowersDonations,
           value: details.flowersOrDonations!.trim(),
         ));
       }
     } else {
       addPlace(
-        'Where',
+        l10n.where,
         details.locationName ?? details.ceremonyLocation,
         details.locationAddress,
       );
@@ -165,13 +166,13 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
 
   String get _ceremonyLabel =>
       widget.announcement.category == AnnouncementCategory.passing
-          ? 'Service'
-          : 'Ceremony';
+          ? l10n.service
+          : l10n.ceremony;
 
   String get _receptionLabel =>
       widget.announcement.category == AnnouncementCategory.wedding
-          ? 'Reception'
-          : 'Reception';
+          ? l10n.reception
+          : l10n.reception;
 
   @override
   Widget build(BuildContext context) {
@@ -189,7 +190,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
         padding: EdgeInsets.symmetric(vertical: 16),
         child: Center(child: CircularProgressIndicator()),
       ),
-      error: (_, __) => const Text('We couldn’t load who is coming. Please try again in a moment.'),
+      error: (_, __) => Text(l10n.weCouldntLoadWhoIsComing),
       data: (rsvps) {
         final matches =
             user == null ? const <AnnouncementRsvp>[] : rsvps.where((r) => r.uid == user.uid);
@@ -225,7 +226,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Are you coming?',
+                l10n.areYouComing,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: AppColors.primary,
@@ -234,7 +235,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
               if (yesCount > 0) ...[
                 const SizedBox(height: 4),
                 Text(
-                  yesCount == 1 ? '1 person is coming so far' : '$yesCount people are coming so far',
+                  yesCount == 1 ? l10n.n1PersonIsComingSoFar : l10n.peopleAreComingSoFar(yesCount),
                   style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                 ),
               ],
@@ -245,9 +246,9 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                   for (final status in AnnouncementRsvpStatus.values)
                     ChoiceChip(
                       label: Text(switch (status) {
-                        AnnouncementRsvpStatus.yes => 'Yes',
-                        AnnouncementRsvpStatus.no => 'No',
-                        AnnouncementRsvpStatus.maybe => 'Maybe',
+                        AnnouncementRsvpStatus.yes => l10n.yes,
+                        AnnouncementRsvpStatus.no => l10n.no,
+                        AnnouncementRsvpStatus.maybe => l10n.maybe,
                       }),
                       selected: _status == status,
                       onSelected: (_) => setState(() => _status = status),
@@ -258,10 +259,10 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Text('How many people?', style: TextStyle(fontWeight: FontWeight.w600)),
+                    Text(l10n.howManyPeople, style: const TextStyle(fontWeight: FontWeight.w600)),
                     const Spacer(),
                     IconButton(
-                      tooltip: 'Fewer people',
+                      tooltip: l10n.fewerPeople,
                       onPressed: _guestCount > 1
                           ? () => setState(() => _guestCount--)
                           : null,
@@ -269,7 +270,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                     ),
                     Text('$_guestCount', style: const TextStyle(fontWeight: FontWeight.w800)),
                     IconButton(
-                      tooltip: 'More people',
+                      tooltip: l10n.morePeople,
                       onPressed: _guestCount < 20
                           ? () => setState(() => _guestCount++)
                           : null,
@@ -320,7 +321,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                               );
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Your answer is saved.')),
+                              SnackBar(content: Text(l10n.yourAnswerIsSaved)),
                             );
                           }
                         } catch (err) {
@@ -328,7 +329,7 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  friendlyError(err, fallback: 'We couldn’t save your answer. Please try again.'),
+                                  friendlyError(err, fallback: l10n.weCouldntSaveYourAnswerPlease),
                                 ),
                               ),
                             );
@@ -337,13 +338,13 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                           if (mounted) setState(() => _saving = false);
                         }
                       },
-                child: Text(_saving ? 'Saving…' : 'Save my answer'),
+                child: Text(_saving ? l10n.saving : l10n.saveMyAnswer),
               ),
               if (rsvps.isNotEmpty) ...[
                 const SizedBox(height: 16),
-                const Text(
-                  'Who has answered',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                Text(
+                  l10n.whoHasAnswered,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
                 for (final r in rsvps)
@@ -353,12 +354,12 @@ class _AnnouncementRsvpSectionState extends ConsumerState<AnnouncementRsvpSectio
                       [
                         r.displayName,
                         switch (r.status) {
-                          AnnouncementRsvpStatus.yes => 'Yes',
-                          AnnouncementRsvpStatus.no => 'No',
-                          AnnouncementRsvpStatus.maybe => 'Maybe',
+                          AnnouncementRsvpStatus.yes => l10n.yes,
+                          AnnouncementRsvpStatus.no => l10n.no,
+                          AnnouncementRsvpStatus.maybe => l10n.maybe,
                         },
                         if (r.status != AnnouncementRsvpStatus.no && r.guestCount > 0)
-                          r.guestCount == 1 ? '1 person' : '${r.guestCount} people',
+                          r.guestCount == 1 ? l10n.n1Person : l10n.peopleCount(r.guestCount),
                         if (r.attendingCeremony) _ceremonyLabel,
                         if (r.attendingReception) _receptionLabel,
                       ].join(' · '),
