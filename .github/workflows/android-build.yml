@@ -2,6 +2,8 @@ name: Android test build
 
 # Builds the Android app and opens it on an emulator. The APK is signed with a
 # throwaway key: sign it with apps/mobile/tool/sign_android.sh before sharing it.
+# The files also go to a draft release, which only people who can change this
+# repository see. Each branch keeps its latest one.
 on:
   workflow_dispatch:
   pull_request:
@@ -14,6 +16,13 @@ on:
 permissions:
   contents: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  BRANCH: ${{ github.head_ref || github.ref_name }}
+  # A pull request from a copy of this repository can't write here.
+  OWN_BRANCH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+
 concurrency:
   group: android-build-${{ github.ref }}
   cancel-in-progress: true
@@ -23,6 +32,8 @@ jobs:
     name: Build the Android app
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: apps/mobile
@@ -50,12 +61,21 @@ jobs:
           path: apps/mobile/out
           retention-days: 14
           compression-level: 0
+      - name: Keep the files in a draft release
+        if: env.OWN_BRANCH == 'true'
+        run: |
+          tag="android-test-${BRANCH//\//-}"
+          gh release delete "$tag" --yes || true
+          gh release create "$tag" out/* --draft --title "Android test build ($BRANCH)" \
+            --notes "Build ${{ github.run_number }}. Not signed with FamilyLine's key."
 
   open:
     name: Open it on an emulator
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -72,6 +92,7 @@ jobs:
           api-level: 35
           arch: x86_64
           target: google_apis
+          profile: pixel_6
           script: apps/mobile/tool/android_smoke_test.sh apk/app-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
@@ -79,3 +100,6 @@ jobs:
           name: android-smoke-test
           path: smoke
           retention-days: 14
+      - name: Add the screenshots to the draft release
+        if: always() && env.OWN_BRANCH == 'true'
+        run: gh release upload "android-test-${BRANCH//\//-}" smoke/* --clobber

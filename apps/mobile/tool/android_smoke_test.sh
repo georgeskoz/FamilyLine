@@ -11,12 +11,16 @@ sleep 25
 adb exec-out screencap -p > smoke/1-start.png
 adb shell pidof "$app" > /dev/null || failed="FamilyLine closed after it opened"
 adb logcat -d > smoke/log.txt
-if grep -qE "Firebase initialization error|FATAL EXCEPTION|Unhandled error" smoke/log.txt; then
-  failed="The log shows an error"
+# Only FamilyLine's own lines: other apps on the emulator crash on their own.
+grep -E " flutter *:|E AndroidRuntime" smoke/log.txt > smoke/app-log.txt || true
+if grep -q "Process: $app" smoke/app-log.txt; then
+  failed="FamilyLine crashed"
+elif grep -qE "Firebase initialization error|Unhandled error|EXCEPTION CAUGHT" smoke/app-log.txt; then
+  failed="FamilyLine reported an error"
 fi
+head -c 20000 smoke/app-log.txt
 if [ -n "${failed:-}" ]; then
   echo "$failed"
-  grep -E -A25 "Firebase initialization error|FATAL EXCEPTION|Unhandled error|flutter" smoke/log.txt | head -80
   exit 1
 fi
 echo "FamilyLine opened and stayed open"
