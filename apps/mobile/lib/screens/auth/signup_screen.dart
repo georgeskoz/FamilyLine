@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/date_of_birth_field.dart';
 import '../../widgets/error_notice.dart';
@@ -36,11 +37,11 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   }
 
   String? _missingAnswer() {
-    if (_nameController.text.trim().isEmpty) return 'Please enter your name.';
-    if (_emailController.text.trim().isEmpty) return 'Please enter your email.';
-    if (_passwordController.text.isEmpty) return 'Please choose a password.';
-    if (_dateOfBirth.isEmpty) return 'Please choose your date of birth.';
-    if (!_agreed) return 'Please tick the box to agree to the terms.';
+    if (_nameController.text.trim().isEmpty) return l10n.pleaseEnterYourName;
+    if (_emailController.text.trim().isEmpty) return l10n.pleaseEnterYourEmail;
+    if (_passwordController.text.isEmpty) return l10n.pleaseChooseAPassword;
+    if (_dateOfBirth.isEmpty) return l10n.pleaseChooseYourDateOfBirth;
+    if (!_agreed) return l10n.pleaseTickTheBoxToAgree;
     return null;
   }
 
@@ -73,7 +74,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Create your account')),
+      appBar: AppBar(title: Text(l10n.createYourAccount)),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -87,9 +88,9 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 textCapitalization: TextCapitalization.words,
                 autofillHints: const [AutofillHints.name],
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Your name',
-                  helperText: 'The name your family knows you by',
+                decoration: InputDecoration(
+                  labelText: l10n.yourName,
+                  helperText: l10n.theNameYourFamilyKnowsYou,
                 ),
               ),
               const SizedBox(height: 12),
@@ -99,19 +100,19 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 autocorrect: false,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'Email'),
+                decoration: InputDecoration(labelText: l10n.email),
               ),
               const SizedBox(height: 12),
               PasswordField(
                 controller: _passwordController,
                 isNew: true,
-                helperText: 'Longer is safer. A few words together are easy to remember.',
+                helperText: l10n.longerIsSaferAFewWords,
               ),
               const SizedBox(height: 12),
               DateOfBirthField(
                 value: _dateOfBirth,
                 onChanged: (value) => setState(() => _dateOfBirth = value),
-                helperText: 'Helps us protect children on FamilyLine',
+                helperText: l10n.helpsUsProtectChildrenOnFamilyline,
               ),
               const SizedBox(height: 16),
               AgreeToTerms(
@@ -131,12 +132,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                       )
-                    : const Text('Create account'),
+                    : Text(l10n.createAccount),
               ),
               const SizedBox(height: 12),
               TextButton(
                 onPressed: () => context.pop(),
-                child: const Text('Already have an account? Sign in'),
+                child: Text(l10n.alreadyHaveAnAccountSignIn),
               ),
             ],
           ),

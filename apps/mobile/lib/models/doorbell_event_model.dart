@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 enum DoorbellStatus { ringing, acknowledged, dismissed, expired }
 
 class DoorbellEventModel {
@@ -38,7 +40,7 @@ class DoorbellEventModel {
       groupId: data['groupId'] as String? ?? '',
       groupName: data['groupName'] as String? ?? '',
       ringerUid: data['ringerUid'] as String? ?? '',
-      ringerName: data['ringerName'] as String? ?? 'Family member',
+      ringerName: data['ringerName'] as String? ?? l10n.familyMember,
       createdAt: (data['createdAt'] as num?)?.toInt() ?? 0,
       status: _parseStatus(data['status'] as String?),
       acknowledgedByUid: data['acknowledgedByUid'] as String?,

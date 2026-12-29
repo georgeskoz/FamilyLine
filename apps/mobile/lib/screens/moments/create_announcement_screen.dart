@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../../models/announcement_model.dart';
 import '../../providers/announcement_provider.dart';
@@ -100,13 +101,13 @@ class _CreateAnnouncementScreenState
   String get _photoButtonLabel {
     switch (_category) {
       case AnnouncementCategory.wedding:
-        return 'Couple photo';
+        return l10n.couplePhoto;
       case AnnouncementCategory.passing:
-        return 'Photo';
+        return l10n.photo;
       case AnnouncementCategory.birth:
-        return 'Baby photo';
+        return l10n.babyPhoto;
       default:
-        return 'Photo';
+        return l10n.photo;
     }
   }
 
@@ -114,11 +115,11 @@ class _CreateAnnouncementScreenState
     switch (_category) {
       case AnnouncementCategory.wedding:
       case AnnouncementCategory.celebration:
-        return 'Invitation';
+        return l10n.invitation;
       case AnnouncementCategory.passing:
-        return 'Service card';
+        return l10n.serviceCard;
       default:
-        return 'Card or flyer';
+        return l10n.cardOrFlyer;
     }
   }
 
@@ -136,7 +137,7 @@ class _CreateAnnouncementScreenState
   Future<void> _addMedia(AnnouncementMediaType type) async {
     if (_media.length >= maxAnnouncementMedia) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('You can attach up to $maxAnnouncementMedia items.')),
+        SnackBar(content: Text(l10n.youCanAttachUpToItems(maxAnnouncementMedia))),
       );
       return;
     }
@@ -205,7 +206,7 @@ class _CreateAnnouncementScreenState
     final title = _titleController.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please add a headline.')),
+        SnackBar(content: Text(l10n.pleaseAddAHeadline)),
       );
       return;
     }
@@ -213,7 +214,7 @@ class _CreateAnnouncementScreenState
     final customTitle = _customTitleController.text.trim();
     if (_category == AnnouncementCategory.custom && customTitle.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please say what kind of news it is.')),
+        SnackBar(content: Text(l10n.pleaseSayWhatKindOfNews)),
       );
       return;
     }
@@ -265,7 +266,7 @@ class _CreateAnnouncementScreenState
     } catch (err) {
       if (mounted) {
         final message =
-            '${friendlyError(err)} Your news was not shared.';
+            l10n.yourNewsWasNotShared(friendlyError(err));
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(message),
@@ -297,14 +298,14 @@ class _CreateAnnouncementScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add family news'),
+        title: Text(l10n.addFamilyNews),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'What’s the news about?',
-            style: TextStyle(fontWeight: FontWeight.w700),
+          Text(
+            l10n.whatsTheNewsAbout,
+            style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
           Wrap(
@@ -336,9 +337,9 @@ class _CreateAnnouncementScreenState
               controller: _customTitleController,
               maxLength: maxAnnouncementCustomTitleLength,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'What kind of news?',
-                hintText: 'Graduation, retirement, reunion…',
+              decoration: InputDecoration(
+                labelText: l10n.whatKindOfNews,
+                hintText: l10n.graduationRetirementReunion,
               ),
             ),
           ],
@@ -348,13 +349,13 @@ class _CreateAnnouncementScreenState
             maxLength: maxAnnouncementTitleLength,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: 'Headline',
+              labelText: l10n.headline,
               hintText: switch (_category) {
-                AnnouncementCategory.wedding => 'Maya & James are getting married',
-                AnnouncementCategory.celebration => "Maya's 30th birthday party",
-                AnnouncementCategory.passing => 'In loving memory of Grandma Rose',
-                AnnouncementCategory.birth => 'Baby Maya arrived this morning',
-                _ => 'Share the news with your family',
+                AnnouncementCategory.wedding => l10n.mayaJamesAreGettingMarried,
+                AnnouncementCategory.celebration => l10n.mayas30thBirthdayParty,
+                AnnouncementCategory.passing => l10n.inLovingMemoryOfGrandmaRose,
+                AnnouncementCategory.birth => l10n.babyMayaArrivedThisMorning,
+                _ => l10n.shareTheNewsWithYourFamily,
               },
             ),
           ),
@@ -365,16 +366,16 @@ class _CreateAnnouncementScreenState
             minLines: 3,
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              labelText: 'Message (optional)',
-              hintText: 'Add a personal note for the family.',
+            decoration: InputDecoration(
+              labelText: l10n.messageOptional,
+              hintText: l10n.addAPersonalNoteForThe,
               alignLabelWithHint: true,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Photos (optional)',
-            style: TextStyle(fontWeight: FontWeight.w600),
+          Text(
+            l10n.photosOptional,
+            style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           Row(
@@ -468,55 +469,55 @@ class _CreateAnnouncementScreenState
               childrenPadding: const EdgeInsets.only(bottom: 12),
               shape: const Border(),
               collapsedShape: const Border(),
-              title: const Text(
-                'Add the date, place and names',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              title: Text(
+                l10n.addTheDatePlaceAndNames,
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              subtitle: const Text('Optional'),
+              subtitle: Text(l10n.optional),
               children: [
             if (_showsWeddingFields)
               _field(
                 _honoreeController,
-                label: 'Couple names',
-                hint: 'Maya & James',
+                label: l10n.coupleNames,
+                hint: l10n.mayaJames,
               ),
             if (_showsBirthdayFields)
               _field(
                 _honoreeController,
-                label: 'Birthday person',
+                label: l10n.birthdayPerson,
                 hint: 'Maya',
               ),
             if (_showsBirthFields)
               _field(
                 _honoreeController,
-                label: 'Baby name',
+                label: l10n.babyName,
                 hint: 'Maya',
               ),
             if (_showsPassingFields)
               _field(
                 _honoreeController,
-                label: 'Name of loved one',
+                label: l10n.nameOfLovedOne,
                 hint: 'Rose Haddad',
               ),
             if (_category == AnnouncementCategory.custom)
               _field(
                 _honoreeController,
-                label: 'Who is this for?',
-                hint: 'Optional',
+                label: l10n.whoIsThisFor,
+                hint: l10n.optional,
               ),
             const SizedBox(height: 12),
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(
                 _showsPassingFields
-                    ? 'Service date'
+                    ? l10n.serviceDate
                     : _showsBirthFields
-                        ? 'Birth date'
-                        : 'Event date',
+                        ? l10n.birthDate
+                        : l10n.eventDate,
               ),
               subtitle: Text(
                 _eventDate == null
-                    ? 'Tap to choose a date'
+                    ? l10n.tapToChooseADate
                     : formatAnnouncementDate(_eventDate!.millisecondsSinceEpoch),
               ),
               trailing: const Icon(Icons.calendar_today),
@@ -524,89 +525,89 @@ class _CreateAnnouncementScreenState
             ),
             _field(
               _eventTimeController,
-              label: 'Time',
-              hint: '2:00 PM',
+              label: l10n.time,
+              hint: l10n.n200Pm,
             ),
             if (_showsWeddingFields) ...[
               _field(
                 _ceremonyLocationController,
-                label: 'Ceremony place',
-                hint: 'St. George Church',
+                label: l10n.ceremonyPlace,
+                hint: l10n.stGeorgeChurch,
               ),
               _field(
                 _ceremonyTimeController,
-                label: 'Ceremony time',
-                hint: '3:00 PM',
+                label: l10n.ceremonyTime,
+                hint: l10n.n300Pm,
               ),
               _field(
                 _receptionLocationController,
-                label: 'Reception place',
-                hint: 'Cedar Restaurant',
+                label: l10n.receptionPlace,
+                hint: l10n.cedarRestaurant,
               ),
               _field(
                 _receptionTimeController,
-                label: 'Reception time',
-                hint: '6:00 PM',
+                label: l10n.receptionTime,
+                hint: l10n.n600Pm,
               ),
             ],
             if (_showsBirthdayFields || _category == AnnouncementCategory.custom) ...[
               _field(
                 _locationNameController,
-                label: 'Place',
-                hint: 'Home / restaurant name',
+                label: l10n.place,
+                hint: l10n.homeRestaurantName,
               ),
               _field(
                 _locationAddressController,
-                label: 'Address',
-                hint: 'Optional',
+                label: l10n.address,
+                hint: l10n.optional,
               ),
             ],
             if (_showsBirthFields)
               _field(
                 _locationNameController,
-                label: 'Hospital / place',
-                hint: 'Optional',
+                label: l10n.hospitalPlace,
+                hint: l10n.optional,
               ),
             if (_showsPassingFields) ...[
               _field(
                 _visitationLocationController,
-                label: 'Visitation place',
-                hint: 'Funeral home name',
+                label: l10n.visitationPlace,
+                hint: l10n.funeralHomeName,
               ),
               _field(
                 _visitationTimeController,
-                label: 'Visitation time',
-                hint: 'Friday 4–8 PM',
+                label: l10n.visitationTime,
+                hint: l10n.friday48Pm,
               ),
               _field(
                 _ceremonyLocationController,
-                label: 'Service place',
-                hint: 'Church or hall',
+                label: l10n.servicePlace,
+                hint: l10n.churchOrHall,
               ),
               _field(
                 _ceremonyTimeController,
-                label: 'Service time',
-                hint: 'Saturday 11:00 AM',
+                label: l10n.serviceTime,
+                hint: l10n.saturday1100Am,
               ),
               _field(
                 _burialLocationController,
-                label: 'Burial place',
-                hint: 'Optional',
+                label: l10n.burialPlace,
+                hint: l10n.optional,
               ),
               _field(
                 _burialTimeController,
-                label: 'Burial time',
-                hint: 'Optional',
+                label: l10n.burialTime,
+                hint: l10n.optional,
               ),
               _field(
                 _receptionLocationController,
-                label: 'Gathering afterwards',
-                hint: 'Optional gathering place',
+                label: l10n.gatheringAfterwards,
+                hint: l10n.optionalGatheringPlace,
               ),
               _field(
                 _flowersController,
-                label: 'Flowers / donations',
-                hint: 'In lieu of flowers, donate to…',
+                label: l10n.flowersDonations,
+                hint: l10n.inLieuOfFlowersDonateTo,
               ),
             ],
               ],
@@ -618,8 +619,8 @@ class _CreateAnnouncementScreenState
               const SizedBox(height: 8),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Ask who is coming'),
-                subtitle: const Text('Family can answer yes or no, and how many people'),
+                title: Text(l10n.askWhoIsComing),
+                subtitle: Text(l10n.familyCanAnswerYesOrNo),
                 value: _rsvpEnabled,
                 onChanged: (v) => setState(() => _rsvpEnabled = v),
               ),
@@ -627,9 +628,9 @@ class _CreateAnnouncementScreenState
           ],
           if (ref.watch(canUsePublicNewsProvider)) ...[
             const SizedBox(height: 16),
-            const Text(
-              'Who can see it?',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            Text(
+              l10n.whoCanSeeIt,
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 8),
             Wrap(
@@ -638,7 +639,7 @@ class _CreateAnnouncementScreenState
               children: [
                 for (final public in [false, true])
                   ChoiceChip(
-                    label: Text(public ? 'Everyone on FamilyLine' : 'My family'),
+                    label: Text(public ? l10n.everyoneOnFamilyline : l10n.myFamily),
                     avatar: Icon(public ? Icons.public : Icons.home, size: 16),
                     selected: _isPublic == public,
                     showCheckmark: false,
@@ -649,10 +650,8 @@ class _CreateAnnouncementScreenState
             const SizedBox(height: 8),
             Text(
               _isPublic
-                  ? 'Every family will see this, with your name, photos, dates and places. '
-                      'Leave out home addresses and children’s details. '
-                      'Only your family can say if they are coming.'
-                  : 'Your family and the families linked to it will see this.',
+                  ? l10n.everyFamilyWillSeeThisWith
+                  : l10n.yourFamilyAndTheFamiliesLinked,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ],
@@ -661,10 +660,10 @@ class _CreateAnnouncementScreenState
             onPressed: _saving ? null : _submit,
             child: Text(
               _saving
-                  ? 'Sharing…'
+                  ? l10n.sharing
                   : _isPublic
-                      ? 'Share with everyone'
-                      : 'Share with family',
+                      ? l10n.shareWithEveryone
+                      : l10n.shareWithFamily,
             ),
           ),
         ],

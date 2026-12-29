@@ -3,10 +3,12 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../l10n/l10n.dart';
+
 const familyLineAlertChannelId = 'familyline_alerts';
-const familyLineAlertChannelName = 'FamilyLine Alerts';
-const familyLineAlertChannelDescription =
-    'Call, doorbell, and family activity alerts';
+String get familyLineAlertChannelName => l10n.familylineAlerts;
+String get familyLineAlertChannelDescription =>
+    l10n.callDoorbellAndFamilyActivityAlerts;
 const doorbellNotificationId = 4101;
 const incomingCallNotificationId = 4102;
 
@@ -33,7 +35,7 @@ class NotificationService {
     final androidPlugin = _plugin.resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin>();
     await androidPlugin?.createNotificationChannel(
-      const AndroidNotificationChannel(
+      AndroidNotificationChannel(
         familyLineAlertChannelId,
         familyLineAlertChannelName,
         description: familyLineAlertChannelDescription,
@@ -71,7 +73,7 @@ class NotificationService {
       doorbellNotificationId,
       title,
       body,
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           familyLineAlertChannelId,
           familyLineAlertChannelName,
@@ -82,7 +84,7 @@ class NotificationService {
           playSound: true,
           enableVibration: true,
         ),
-        iOS: DarwinNotificationDetails(
+        iOS: const DarwinNotificationDetails(
           presentAlert: true,
           presentSound: true,
           presentBadge: true,

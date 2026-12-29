@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="answer">Répondre</string>
+    <string name="decline">Refuser</string>
+    <string name="family_member">Membre de la famille</string>
+    <string name="someone">Quelqu’un</string>
+    <string name="not_in_your_family">%1$s (hors de votre famille)</string>
+    <string name="incoming_calls">Appels entrants</string>
+    <string name="incoming_calls_description">Sonne quand quelqu’un vous appelle</string>
+    <string name="call_in_progress">Appel en cours</string>
+    <string name="familyline_call">Appel FamilyLine</string>
+    <string name="back_to_call">Touchez pour revenir à votre appel</string>
+    <string name="incoming_video_call">Appel vidéo entrant</string>
+    <string name="incoming_voice_call">Appel vocal entrant</string>
+</resources>

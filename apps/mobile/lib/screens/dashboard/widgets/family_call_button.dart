@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/call_session_model.dart';
 import '../../../providers/call_provider.dart';
 import '../../../services/call_permissions.dart';
@@ -19,14 +20,14 @@ class FamilyCallButton extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Call everyone',
+              l10n.callEveryone,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Rings each person in turn until someone answers.',
+              l10n.ringsEachPersonInTurnUntil,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
@@ -36,7 +37,7 @@ class FamilyCallButton extends ConsumerWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => _start(context, ref, CallType.voice),
                     icon: const Icon(Icons.phone),
-                    label: const Text('Call'),
+                    label: Text(l10n.call),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.voiceCall,
                       minimumSize: const Size(0, 48),
@@ -48,7 +49,7 @@ class FamilyCallButton extends ConsumerWidget {
                   child: ElevatedButton.icon(
                     onPressed: () => _start(context, ref, CallType.video),
                     icon: const Icon(Icons.videocam),
-                    label: const Text('Video'),
+                    label: Text(l10n.video),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.videoCall,
                       minimumSize: const Size(0, 48),

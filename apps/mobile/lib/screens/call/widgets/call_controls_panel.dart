@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import 'call_button.dart';
 
 enum VideoControl {
@@ -63,14 +64,14 @@ class CallControlsPanel extends StatelessWidget {
           row([
             CallButton(
               icon: speakerOn ? Icons.volume_up : Icons.volume_off,
-              label: 'Speaker',
+              label: l10n.speaker,
               size: _size,
               isOn: speakerOn,
               onTap: onSpeaker,
             ),
             CallButton(
               icon: cameraOn ? Icons.videocam : Icons.videocam_off,
-              label: 'Video',
+              label: l10n.video,
               size: _size,
               isOn: cameraOn,
               dimmed: video == VideoControl.unsupported,
@@ -78,7 +79,7 @@ class CallControlsPanel extends StatelessWidget {
             ),
             CallButton(
               icon: muted ? Icons.mic_off : Icons.mic,
-              label: 'Mute',
+              label: l10n.mute,
               size: _size,
               isOn: muted,
               onTap: onMute,
@@ -89,7 +90,7 @@ class CallControlsPanel extends StatelessWidget {
             if (cameraOn)
               CallButton(
                 icon: Icons.cameraswitch,
-                label: 'Flip',
+                label: l10n.flip,
                 size: _size,
                 onTap: onFlip,
               )
@@ -97,7 +98,7 @@ class CallControlsPanel extends StatelessWidget {
               null,
             CallButton(
               icon: Icons.call_end,
-              label: 'End',
+              label: l10n.end,
               size: _size,
               color: AppColors.danger,
               onTap: onEnd,

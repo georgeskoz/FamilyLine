@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../models/family_member_model.dart';
 import '../../providers/groups_provider.dart';
@@ -41,11 +42,11 @@ class _TextInviteButton extends ConsumerWidget {
         final messenger = ScaffoldMessenger.of(context);
         if (await ref.read(openUriProvider)(textMessageUri(invite, number: number))) return;
         messenger.showSnackBar(
-          const SnackBar(content: Text('This device can’t send that message.')),
+          SnackBar(content: Text(l10n.thisDeviceCantSendThatMessage)),
         );
       },
       icon: const Icon(Icons.sms_outlined),
-      label: Text('Text invite', semanticsLabel: 'Text an invite to $number'),
+      label: Text(l10n.textInvite, semanticsLabel: l10n.textAnInviteTo(number)),
     );
   }
 }
@@ -67,18 +68,18 @@ class NumberActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lookup = ref.watch(numberLookupProvider(number));
     if (lookup.isLoading) {
-      return const SizedBox(
+      return SizedBox(
         height: 96,
-        child: Center(child: CircularProgressIndicator(semanticsLabel: 'Checking FamilyLine')),
+        child: Center(child: CircularProgressIndicator(semanticsLabel: l10n.checkingFamilyline)),
       );
     }
     if (!lookup.hasValue || lookup.hasError) {
       return _column([
-        _note('We couldn’t check whether $who is on FamilyLine. Please try again in a moment.'),
+        _note(l10n.weCouldntCheckWhetherIsOn(who)),
         OutlinedButton.icon(
           onPressed: () => ref.invalidate(numberLookupProvider(number)),
           icon: const Icon(Icons.refresh),
-          label: const Text('Try again'),
+          label: Text(l10n.tryAgain),
         ),
         _TextInviteButton(number: number),
       ]);
@@ -86,31 +87,27 @@ class NumberActions extends ConsumerWidget {
     final (:result, :person) = lookup.requireValue;
     if (result == LookupResult.incomplete) {
       return _note(
-        'Use the whole phone number, with + and the country code if it’s in another country. '
-        'For emergency numbers, use your phone’s own Phone app.',
+        l10n.useTheWholePhoneNumberWith,
       );
     }
     if (person == null) {
-      final code = ref.watch(selectedGroupProvider) == null ? '' : ' and your family code';
+      final code = ref.watch(selectedGroupProvider) == null ? '' : l10n.andYourFamilyCode;
       return _column([
         _note(
           result == LookupResult.familyOnly
-              ? 'You can call people in your families. To add $who, text them the download '
-                  'link$code.'
-              : 'We couldn’t find $who on FamilyLine, so you can’t call them here yet. Text '
-                  'them the download link$code. If they already have the app, ask them to add '
-                  'their number in Settings.',
+              ? l10n.youCanCallPeopleInYour(who, code)
+              : l10n.weCouldntFindOnFamilylineSo(who, code),
         ),
         _TextInviteButton(number: number),
       ]);
     }
 
     if (person.uid == ref.watch(authStateProvider).valueOrNull?.uid) {
-      return _note('This is your own number.');
+      return _note(l10n.thisIsYourOwnNumber);
     }
-    final name = person.displayName.isEmpty ? 'Someone' : person.displayName;
+    final name = person.displayName.isEmpty ? l10n.someone : person.displayName;
     if (ref.watch(blockedUidsProvider).contains(person.uid)) {
-      return _note('You blocked $name. To call them, unblock them in Settings.');
+      return _note(l10n.youBlockedToCallThemUnblock(name));
     }
 
     final relative =
@@ -122,16 +119,16 @@ class NumberActions extends ConsumerWidget {
     }
 
     return _column([
-      _note('$name uses this number on FamilyLine, so this call is free.'),
+      _note(l10n.usesThisNumberOnFamilylineSo(name)),
       ElevatedButton.icon(
         onPressed: () => call(CallType.voice),
         icon: const Icon(Icons.phone),
-        label: const Text('Free call'),
+        label: Text(l10n.freeCall),
       ),
       OutlinedButton.icon(
         onPressed: () => call(CallType.video),
         icon: const Icon(Icons.videocam),
-        label: const Text('Free video call'),
+        label: Text(l10n.freeVideoCall),
       ),
     ]);
   }
@@ -173,7 +170,7 @@ class _ContactSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           if (relative != null) ...[
-            const Text('Free on FamilyLine'),
+            Text(l10n.freeOnFamilyline),
             const SizedBox(height: 8),
             MemberCard(
               member: relative,
@@ -190,14 +187,14 @@ class _ContactSheet extends ConsumerWidget {
               ],
               NumberActions(
                 number: number,
-                who: contact.name.isEmpty ? 'this number' : contact.name,
+                who: contact.name.isEmpty ? l10n.thisNumber : contact.name,
                 act: finish,
               ),
             ],
             TextButton.icon(
               onPressed: () => Share.share(tellAboutAppMessage(ref.read(selectedGroupProvider))),
               icon: const Icon(Icons.ios_share),
-              label: const Text('Send invite another way'),
+              label: Text(l10n.sendInviteAnotherWay),
             ),
           ],
         ],

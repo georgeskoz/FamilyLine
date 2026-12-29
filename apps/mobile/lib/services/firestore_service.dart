@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/call_history.dart';
 import '../core/constants.dart';
 import '../core/content_filter.dart';
+import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 import '../models/connect_request_model.dart';
 import '../models/family_group_model.dart';
@@ -276,7 +277,7 @@ class FirestoreService {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      throw Exception('Please enter a name for your family.');
+      throw Exception(l10n.pleaseEnterANameForYour);
     }
     refuseOffensiveText([trimmed]);
 
@@ -347,14 +348,14 @@ class FirestoreService {
 
   Future<FamilyGroupModel> _groupIn(Transaction tx, String groupId) async {
     final snap = await tx.get(_groups.doc(groupId));
-    if (!snap.exists) throw Exception('This family no longer exists.');
+    if (!snap.exists) throw Exception(l10n.thisFamilyNoLongerExists);
     return FamilyGroupModel.fromFirestore(snap.data()!, snap.id);
   }
 
   Future<FamilyGroupModel> _groupRunBy(Transaction tx, String groupId, String adminUid) async {
     final group = await _groupIn(tx, groupId);
     if (group.adminUid != adminUid) {
-      throw Exception('Only the family admin can do this.');
+      throw Exception(l10n.onlyTheFamilyAdminCanDo);
     }
     return group;
   }
@@ -379,7 +380,7 @@ class FirestoreService {
       final newSnap = await tx.get(newMember);
       final oldSnap = await tx.get(oldMember);
       if (!newSnap.exists || !group.memberUids.contains(newAdminUid)) {
-        throw Exception('That person is no longer in this family.');
+        throw Exception(l10n.thatPersonIsNoLongerIn);
       }
 
       tx.update(_groups.doc(groupId), {'adminUid': newAdminUid});
@@ -402,7 +403,7 @@ class FirestoreService {
     required String memberUid,
   }) {
     if (memberUid == adminUid) {
-      throw Exception('To leave the family yourself, choose “Leave this family”.');
+      throw Exception(l10n.toLeaveTheFamilyYourselfChoose);
     }
     final newCode = generateInviteCode();
     return _db.runTransaction((tx) async {
@@ -449,11 +450,11 @@ class FirestoreService {
     final onlyLinkedThroughThis = await _linkedOnlyThrough(group, uid);
     if (group.adminUid == uid && newAdminUid == null) {
       final fresh = await _groups.doc(group.id).get(const GetOptions(source: Source.server));
-      if (!fresh.exists) throw Exception('This family no longer exists.');
+      if (!fresh.exists) throw Exception(l10n.thisFamilyNoLongerExists);
       final people =
           await fetchMembers(FamilyGroupModel.fromFirestore(fresh.data()!, fresh.id));
       if (people.any((m) => m.uid != uid)) {
-        throw Exception('Someone else is in this family now. Please choose a new admin first.');
+        throw Exception(l10n.someoneElseIsInThisFamily);
       }
     }
 
@@ -472,7 +473,7 @@ class FirestoreService {
         final newRef = _members.doc(familyMemberDocId(newAdminUid, group.id));
         final newSnap = await tx.get(newRef);
         if (!newSnap.exists || !current.memberUids.contains(newAdminUid)) {
-          throw Exception('That person is no longer in this family.');
+          throw Exception(l10n.thatPersonIsNoLongerIn);
         }
         tx.update(groupRef, {
           'adminUid': newAdminUid,
@@ -481,7 +482,7 @@ class FirestoreService {
         tx.update(newRef, _adminMembership);
         if (ownSnap.exists) tx.delete(ownRef);
       } else if (group.adminUid != uid) {
-        throw Exception('You’re the family admin now. Please choose a new admin first.');
+        throw Exception(l10n.youreTheFamilyAdminNowPlease);
       } else {
         final code = await _codeIndexIn(tx, current);
         tx.update(groupRef, {'archived': true});
@@ -535,7 +536,7 @@ class FirestoreService {
         final data = indexSnap.data()!;
         return InviteLookup(
           groupId: data['groupId'] as String? ?? '',
-          groupName: data['groupName'] as String? ?? 'this family',
+          groupName: data['groupName'] as String? ?? l10n.thisFamily,
           adminUid: data['adminUid'] as String? ?? '',
           inviteCode: normalized,
         );
@@ -553,7 +554,7 @@ class FirestoreService {
       final data = doc.data();
       final lookup = InviteLookup(
         groupId: doc.id,
-        groupName: data['name'] as String? ?? 'this family',
+        groupName: data['name'] as String? ?? l10n.thisFamily,
         adminUid: data['adminUid'] as String? ?? '',
         inviteCode: normalized,
       );
@@ -606,18 +607,18 @@ class FirestoreService {
     required Relationship relationship,
   }) async {
     if (relationship == Relationship.admin) {
-      throw Exception('Please choose your relationship to this family.');
+      throw Exception(l10n.pleaseChooseYourRelationshipToThis);
     }
 
     if (await isGroupMember(user.uid, group.groupId)) {
-      throw Exception('You’re already in this family.');
+      throw Exception(l10n.youreAlreadyInThisFamily);
     }
 
     final threshold = await getMinorAgeThreshold();
     if (isUserMinor(user, threshold: threshold)) {
       if (user.dateOfBirth == null || user.dateOfBirth!.isEmpty) {
         throw Exception(
-          'Please add your date of birth in Settings before joining a family.',
+          l10n.pleaseAddYourDateOfBirth,
         );
       }
       await submitMinorJoinRequest(
@@ -665,7 +666,7 @@ class FirestoreService {
         .limit(1)
         .get();
     if (existing.docs.isNotEmpty) {
-      throw Exception('You’ve already asked to join this family. The family admin will answer soon.');
+      throw Exception(l10n.youveAlreadyAskedToJoinThis);
     }
 
     await _db.collection('minorJoinRequests').add({
@@ -687,15 +688,15 @@ class FirestoreService {
     required UserModel requester,
   }) async {
     if (fromGroup.adminUid != requester.uid) {
-      throw Exception('Only your family admin can link another family.');
+      throw Exception(l10n.onlyYourFamilyAdminCanLink);
     }
 
     final target = await findGroupByInviteCode(targetInviteCode);
     if (target == null) {
-      throw Exception('We couldn’t find that code. Please check it and try again.');
+      throw Exception(l10n.weCouldntFindThatCodePlease);
     }
     if (target.groupId == fromGroup.id) {
-      throw Exception('That’s your own family’s code. Ask the other family for theirs.');
+      throw Exception(l10n.thatsYourOwnFamilysCodeAsk);
     }
 
     final requestId = '${fromGroup.id}_${target.groupId}';
@@ -703,10 +704,10 @@ class FirestoreService {
     if (existing.exists) {
       final status = existing.data()?['status'];
       if (status == 'pending') {
-        throw Exception('You’ve already asked to link with this family.');
+        throw Exception(l10n.youveAlreadyAskedToLinkWith);
       }
       if (status == 'accepted') {
-        throw Exception('These families are already linked.');
+        throw Exception(l10n.theseFamiliesAreAlreadyLinked);
       }
     }
 
@@ -744,7 +745,7 @@ class FirestoreService {
       final fromSnap = await fromRef.get();
       final toSnap = await toRef.get();
       if (!fromSnap.exists || !toSnap.exists) {
-        throw Exception('One or both family groups no longer exist.');
+        throw Exception(l10n.oneOrBothFamilyGroupsNo);
       }
       final fromMembers = List<String>.from(fromSnap.data()?['memberUids'] as List? ?? []);
       final toMembers = List<String>.from(toSnap.data()?['memberUids'] as List? ?? []);
@@ -867,7 +868,7 @@ class FirestoreService {
     required UserModel user,
   }) async {
     final trimmed = name.trim();
-    if (trimmed.isEmpty) throw Exception('Please give the album a name.');
+    if (trimmed.isEmpty) throw Exception(l10n.pleaseGiveTheAlbumAName);
     refuseOffensiveText([trimmed]);
 
     final existing = await _albums.where('groupId', isEqualTo: groupId).get();
@@ -875,7 +876,7 @@ class FirestoreService {
       (doc) => (doc.data()['name'] as String? ?? '').trim().toLowerCase() == trimmed.toLowerCase(),
     );
     if (taken) {
-      throw Exception('An album named "$trimmed" already exists in this family.');
+      throw Exception(l10n.anAlbumNamedAlreadyExistsIn(trimmed));
     }
 
     final doc = await _albums.add({
@@ -991,25 +992,25 @@ class FirestoreService {
   }) async {
     final trimmed = text.trim();
     if (type == ChatMessageType.text && trimmed.isEmpty) {
-      throw Exception('Type a message before sending.');
+      throw Exception(l10n.typeAMessageBeforeSending);
     }
     if (type != ChatMessageType.text && url.isEmpty) {
-      throw Exception('We couldn’t send that. Please try again.');
+      throw Exception(l10n.weCouldntSendThatPleaseTry);
     }
     if (trimmed.length > maxChatMessageLength) {
       throw Exception(
-        'Messages can be at most $maxChatMessageLength characters.',
+        l10n.messagesCanBeAtMostCharacters(maxChatMessageLength),
       );
     }
     refuseOffensiveText([trimmed]);
     if (senderUid == recipientUid) {
-      throw Exception('You cannot message yourself.');
+      throw Exception(l10n.youCannotMessageYourself);
     }
     if (!await isGroupMember(senderUid, groupId)) {
-      throw Exception('Join a family first, then you can send messages.');
+      throw Exception(l10n.joinAFamilyFirstThenYou);
     }
     if (!await isGroupMember(recipientUid, groupId)) {
-      throw Exception('You can only message people in your family.');
+      throw Exception(l10n.youCanOnlyMessagePeopleIn);
     }
 
     final conversationId = conversationIdFor(senderUid, recipientUid);
@@ -1216,7 +1217,7 @@ class FirestoreService {
     required String ringerName,
   }) async {
     if (!await isGroupMember(ringerUid, groupId)) {
-      throw Exception('Join a family first, then you can ring the doorbell.');
+      throw Exception(l10n.joinAFamilyFirstThenYouCan);
     }
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -1242,7 +1243,7 @@ class FirestoreService {
       final last = mine.first;
       if (last.status == DoorbellStatus.ringing &&
           now - last.createdAt <= doorbellCooldownMs) {
-        throw Exception('The doorbell was just rung. Please wait a moment.');
+        throw Exception(l10n.theDoorbellWasJustRungPlease);
       }
     }
 
@@ -1315,11 +1316,11 @@ class FirestoreService {
 
   Future<String> createAnnouncement(AnnouncementModel announcement) async {
     if (!await isGroupMember(announcement.authorUid, announcement.groupId)) {
-      throw Exception('Join this family to add news.');
+      throw Exception(l10n.joinThisFamilyToAddNews);
     }
     final title = announcement.title.trim();
     if (title.isEmpty) {
-      throw Exception('Please add a title.');
+      throw Exception(l10n.pleaseAddATitle);
     }
     refuseOffensiveText([
       title,
@@ -1341,10 +1342,10 @@ class FirestoreService {
     required String displayName,
   }) async {
     if (source.groupId == intoGroup.id) {
-      throw Exception('This is already in your family’s news.');
+      throw Exception(l10n.thisIsAlreadyInYourFamilys);
     }
     if (!await isGroupMember(uid, intoGroup.id)) {
-      throw Exception('Join a family first, then you can share news.');
+      throw Exception(l10n.joinAFamilyFirstThenYouCanShare);
     }
 
     final originId = source.originId;
@@ -1356,7 +1357,7 @@ class FirestoreService {
       return item.originId == originId;
     });
     if (alreadyShared) {
-      throw Exception('This is already in your family’s news.');
+      throw Exception(l10n.thisIsAlreadyInYourFamilys);
     }
 
     final copy = AnnouncementModel(
@@ -1400,16 +1401,16 @@ class FirestoreService {
     required AnnouncementRsvp rsvp,
   }) async {
     if (announcementId.isEmpty || rsvp.uid.isEmpty) {
-      throw Exception('We couldn’t save your answer. Please try again.');
+      throw Exception(l10n.weCouldntSaveYourAnswerPlease);
     }
     final announcement = await _announcements.doc(announcementId).get();
     if (!announcement.exists) {
-      throw Exception('This news is no longer available.');
+      throw Exception(l10n.thisNewsIsNoLongerAvailable);
     }
     final data = announcement.data()!;
     final groupId = data['groupId'] as String? ?? '';
     if (!await isGroupMember(rsvp.uid, groupId)) {
-      throw Exception('Join this family to answer.');
+      throw Exception(l10n.joinThisFamilyToAnswer);
     }
     await _announcements
         .doc(announcementId)

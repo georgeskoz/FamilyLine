@@ -6,8 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/error_notice.dart';
+import '../../widgets/language_choice.dart';
 import '../../widgets/legal_links.dart';
 import '../../widgets/password_field.dart';
 
@@ -49,7 +51,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _signInEmail() async {
     if (_emailController.text.trim().isEmpty || _passwordController.text.isEmpty) {
-      setState(() => _error = 'Please enter your email and password.');
+      setState(() => _error = l10n.pleaseEnterYourEmailAndPassword);
       return;
     }
     setState(() {
@@ -78,7 +80,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'If $sentTo has an account, we’ve emailed a link to choose a new password.',
+          l10n.ifHasAnAccountWeveEmailed(sentTo),
         ),
         duration: const Duration(seconds: 8),
       ),
@@ -88,7 +90,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _sendOtp() async {
     final phone = _phoneController.text.trim();
     if (!phone.startsWith('+')) {
-      setState(() => _error = 'Start your phone number with + and your country code, like +1.');
+      setState(() => _error = l10n.startYourPhoneNumberWithAnd);
       return;
     }
     setState(() {
@@ -172,7 +174,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const Center(child: FamilyLineLogo(size: 56)),
               const SizedBox(height: 12),
               Text(
-                'Stay close to the people who matter most.',
+                l10n.stayCloseToThePeopleWho,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.textSecondary,
@@ -190,7 +192,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   autocorrect: false,
                   autofillHints: const [AutofillHints.email],
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Email'),
+                  decoration: InputDecoration(labelText: l10n.email),
                 ),
                 const SizedBox(height: 12),
                 PasswordField(
@@ -201,38 +203,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   alignment: Alignment.centerRight,
                   child: TextButton(
                     onPressed: _loading ? null : _forgotPassword,
-                    child: const Text('Forgot your password?'),
+                    child: Text(l10n.forgotYourPassword),
                   ),
                 ),
                 const SizedBox(height: 4),
-                _submitButton('Sign in', _signInEmail),
+                _submitButton(l10n.signIn, _signInEmail),
               ] else if (_verificationId == null) ...[
                 TextField(
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   autofillHints: const [AutofillHints.telephoneNumber],
-                  decoration: const InputDecoration(
-                    labelText: 'Phone number',
+                  decoration: InputDecoration(
+                    labelText: l10n.phoneNumber,
                     hintText: '+1 555 123 4567',
-                    helperText: 'Start with + and your country code. We’ll text you a code.',
+                    helperText: l10n.startWithAndYourCountryCode,
                     helperMaxLines: 2,
                   ),
                 ),
                 const SizedBox(height: 20),
-                _submitButton('Text me a code', _sendOtp),
+                _submitButton(l10n.textMeACode, _sendOtp),
               ] else ...[
                 Text(
-                  'We sent a text to ${_phoneController.text.trim()}. Type the 6-digit code here.',
+                  l10n.weSentATextToType(_phoneController.text.trim()),
                 ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _otpController,
                   keyboardType: TextInputType.number,
                   autofillHints: const [AutofillHints.oneTimeCode],
-                  decoration: const InputDecoration(labelText: '6-digit code'),
+                  decoration: InputDecoration(labelText: l10n.n6DigitCode),
                 ),
                 const SizedBox(height: 20),
-                _submitButton('Sign in', _verifyOtp),
+                _submitButton(l10n.signIn, _verifyOtp),
                 TextButton(
                   onPressed: _loading
                       ? null
@@ -241,21 +243,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             _otpController.clear();
                             _error = null;
                           }),
-                  child: const Text('Didn’t get it? Try again'),
+                  child: Text(l10n.didntGetItTryAgain),
                 ),
               ],
               const SizedBox(height: 20),
-              const Row(
+              Row(
                 children: [
-                  Expanded(child: Divider()),
+                  const Expanded(child: Divider()),
                   Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Text(
-                      'or sign in another way',
-                      style: TextStyle(color: AppColors.textSecondary),
+                      l10n.orSignInAnotherWay,
+                      style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
-                  Expanded(child: Divider()),
+                  const Expanded(child: Divider()),
                 ],
               ),
               const SizedBox(height: 12),
@@ -268,24 +270,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           _error = null;
                         }),
                 icon: Icon(_phoneMode ? Icons.email_outlined : Icons.phone_iphone),
-                label: Text(_phoneMode ? 'Use my email' : 'Use my phone number'),
+                label: Text(_phoneMode ? l10n.useMyEmail : l10n.useMyPhoneNumber),
               ),
               if (_googleSignInReady) ...[
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: _loading ? null : _signInGoogle,
-                  child: const Text('Continue with Google'),
+                  child: Text(l10n.continueWithGoogle),
                 ),
               ],
               const SizedBox(height: 28),
-              const Text('New to FamilyLine?', textAlign: TextAlign.center),
+              Text(l10n.newToFamilyline, textAlign: TextAlign.center),
               TextButton(
                 onPressed: _loading ? null : () => context.push('/signup'),
-                child: const Text(
-                  'Create an account',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                child: Text(
+                  l10n.createAnAccount,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
+              const SizedBox(height: 12),
+              const Center(child: LanguageChoice()),
               const SizedBox(height: 12),
               const TermsLinks(),
             ],
@@ -332,7 +336,7 @@ class _ResetPasswordDialogState extends ConsumerState<_ResetPasswordDialog> {
   Future<void> _send() async {
     final email = _controller.text.trim();
     if (email.isEmpty) {
-      setState(() => _error = 'Please enter your email.');
+      setState(() => _error = l10n.pleaseEnterYourEmail);
       return;
     }
     setState(() {
@@ -365,30 +369,30 @@ class _ResetPasswordDialogState extends ConsumerState<_ResetPasswordDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: const Text('Choose a new password'),
+      title: Text(l10n.chooseANewPassword),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Enter your email and we’ll send you a link.'),
+          Text(l10n.enterYourEmailAndWellSend),
           const SizedBox(height: 16),
           TextField(
             controller: _controller,
             autofocus: true,
             autocorrect: false,
             keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(labelText: 'Email', errorText: _error, errorMaxLines: 3),
+            decoration: InputDecoration(labelText: l10n.email, errorText: _error, errorMaxLines: 3),
           ),
         ],
       ),
       actions: [
         TextButton(
           onPressed: _sending ? null : () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text(l10n.cancel),
         ),
         FilledButton(
           onPressed: _sending ? null : _send,
-          child: Text(_sending ? 'Sending…' : 'Send link'),
+          child: Text(_sending ? l10n.sending : l10n.sendLink),
         ),
       ],
     );

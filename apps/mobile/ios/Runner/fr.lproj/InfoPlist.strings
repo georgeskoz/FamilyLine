@@ -1,0 +1,6 @@
+"NSCameraUsageDescription" = "FamilyLine utilise votre caméra pour les appels vidéo et pour prendre les photos et vidéos que vous choisissez de partager avec votre famille.";
+"NSMicrophoneUsageDescription" = "FamilyLine utilise votre micro pour que votre famille vous entende pendant les appels, et pour enregistrer les messages vocaux et les vidéos que vous envoyez.";
+"NSLocalNetworkUsageDescription" = "FamilyLine utilise le réseau local pour établir les appels vocaux et vidéo en famille.";
+"NSPhotoLibraryUsageDescription" = "FamilyLine vous permet de choisir des photos et des vidéos à partager avec votre famille ou à utiliser comme photo de profil.";
+"NSPhotoLibraryAddUsageDescription" = "FamilyLine a besoin d’enregistrer des photos dans votre photothèque.";
+"NSContactsUsageDescription" = "FamilyLine affiche vos contacts pour que vous puissiez appeler, écrire ou inviter quelqu’un. Vos contacts restent sur votre téléphone et ne sont pas téléversés.";

@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/constants.dart';
+import '../l10n/l10n.dart';
 
 Future<void> openSitePage(BuildContext context, String url) async {
   final messenger = ScaffoldMessenger.of(context);
   final opened = await launchUrl(Uri.parse(url), mode: LaunchMode.inAppBrowserView)
       .catchError((Object _) => false);
   if (!opened) {
-    messenger.showSnackBar(SnackBar(content: Text('We couldn’t open $url')));
+    messenger.showSnackBar(SnackBar(content: Text(l10n.weCouldntOpen(url))));
   }
 }
 
@@ -21,10 +22,10 @@ class TermsLinks extends StatelessWidget {
     return Wrap(
       alignment: WrapAlignment.center,
       children: [
-        for (final (label, url) in const [
-          ('Terms', termsUrl),
-          ('Community rules', rulesUrl),
-          ('Privacy policy', privacyUrl),
+        for (final (label, url) in [
+          (l10n.terms, termsUrl),
+          (l10n.communityRules, rulesUrl),
+          (l10n.privacyPolicy, privacyUrl),
         ])
           TextButton(onPressed: () => openSitePage(context, url), child: Text(label)),
       ],
@@ -49,11 +50,11 @@ class AgreeToTerms extends StatelessWidget {
           onChanged: onChanged == null ? null : (value) => onChanged(value ?? false),
           controlAffinity: ListTileControlAffinity.leading,
           contentPadding: EdgeInsets.zero,
-          title: const Text(
-            'I agree to the terms, the community rules and the privacy policy.',
+          title: Text(
+            l10n.iAgreeToTheTermsThe,
           ),
-          subtitle: const Text(
-            'If you are not an adult, your parent or guardian must agree too.',
+          subtitle: Text(
+            l10n.ifYouAreNotAnAdult,
           ),
         ),
         const TermsLinks(),

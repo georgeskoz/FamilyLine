@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/auth_service.dart';
 import '../../widgets/safety_actions.dart';
 
@@ -14,14 +15,13 @@ class BlockedPeopleScreen extends ConsumerWidget {
       ..sort((a, b) => a.value.toLowerCase().compareTo(b.value.toLowerCase()));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('People you’ve blocked')),
+      appBar: AppBar(title: Text(l10n.peopleYouveBlocked)),
       body: blocked.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'You haven’t blocked anyone. To block someone, open your chat with them '
-                  'and tap the three dots.',
+                  l10n.youHaventBlockedAnyoneToBlock,
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -37,7 +37,7 @@ class BlockedPeopleScreen extends ConsumerWidget {
                           title: Text(name),
                           trailing: TextButton(
                             onPressed: () => unblockPerson(context, uid, name),
-                            child: Text('Unblock', semanticsLabel: 'Unblock $name'),
+                            child: Text(l10n.unblock, semanticsLabel: l10n.unblockName(name)),
                           ),
                         ),
                     ],

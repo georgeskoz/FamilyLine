@@ -9,6 +9,10 @@ import android.widget.TextView
 
 /** The full-screen ringing screen, also over the lock screen. */
 class IncomingCallActivity : Activity() {
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(AppLanguage.words(base))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val call = CallManager.ringing
@@ -20,7 +24,7 @@ class IncomingCallActivity : Activity() {
         CallManager.showOverLockScreen(this, true)
         setContentView(R.layout.incoming_call)
         findViewById<TextView>(R.id.caller).text = call.callerName
-        findViewById<TextView>(R.id.kind).text = CallNotifications.describe(call)
+        findViewById<TextView>(R.id.kind).text = CallNotifications.describe(this, call)
         findViewById<View>(R.id.decline).setOnClickListener {
             CallManager.decline(applicationContext, call.id)
         }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/router.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../widgets/error_notice.dart';
@@ -54,15 +55,13 @@ class _AgreeToTermsScreenState extends ConsumerState<AgreeToTermsScreen> {
               const Center(child: FamilyLineLogo(size: 48)),
               const SizedBox(height: 32),
               Text(
-                'Before you continue',
+                l10n.beforeYouContinue,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Please read what we ask of everyone on FamilyLine. Be kind, be yourself, and '
-                'share only what is yours. Bullying, hate and sexual content are not allowed. '
-                'FamilyLine can’t call emergency numbers.',
+              Text(
+                l10n.pleaseReadWhatWeAskOf,
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -77,12 +76,12 @@ class _AgreeToTermsScreenState extends ConsumerState<AgreeToTermsScreen> {
               ],
               ElevatedButton(
                 onPressed: _agreed && !_saving ? _continue : null,
-                child: const Text('Continue'),
+                child: Text(l10n.continueLabel),
               ),
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () => ref.read(authServiceProvider).signOut(),
-                child: const Text('Sign out'),
+                child: Text(l10n.signOut),
               ),
             ],
           ),

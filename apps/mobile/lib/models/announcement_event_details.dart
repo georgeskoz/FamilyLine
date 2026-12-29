@@ -1,3 +1,7 @@
+import 'package:intl/intl.dart';
+
+import '../l10n/l10n.dart';
+
 /// Optional structured event info attached to an announcement.
 /// Fields used depend on category (wedding, birthday, passing, etc.).
 class AnnouncementEventDetails {
@@ -147,7 +151,7 @@ class AnnouncementRsvp {
   factory AnnouncementRsvp.fromFirestore(Map<String, dynamic> data, String uid) {
     return AnnouncementRsvp(
       uid: uid,
-      displayName: data['displayName'] as String? ?? 'Family member',
+      displayName: data['displayName'] as String? ?? l10n.familyMember,
       status: parseRsvpStatus(data['status'] as String?),
       guestCount: (data['guestCount'] as num?)?.toInt().clamp(0, 50) ?? 1,
       attendingCeremony: data['attendingCeremony'] as bool? ?? false,
@@ -199,10 +203,5 @@ String rsvpStatusToString(AnnouncementRsvpStatus status) {
 
 String formatAnnouncementDate(int? ms) {
   if (ms == null || ms <= 0) return '';
-  final d = DateTime.fromMillisecondsSinceEpoch(ms);
-  const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-  ];
-  return '${months[d.month - 1]} ${d.day}, ${d.year}';
+  return DateFormat.yMMMd().format(DateTime.fromMillisecondsSinceEpoch(ms));
 }

@@ -5,6 +5,7 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../../../core/constants.dart';
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/doorbell_event_model.dart';
 import '../../../providers/doorbell_provider.dart';
 import '../../../providers/groups_provider.dart';
@@ -39,7 +40,7 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
           );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ding dong! We’re letting your family know.')),
+          SnackBar(content: Text(l10n.dingDongWereLettingYourFamily)),
         );
       }
     } catch (err) {
@@ -78,15 +79,15 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Doorbell',
+                        l10n.doorbell,
                         style: Theme.of(context).textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.w700,
                             ),
                       ),
                       Text(
                         myRing != null
-                            ? 'Waiting for someone to answer…'
-                            : 'Tell everyone you’re at the door',
+                            ? l10n.waitingForSomeoneToAnswer
+                            : l10n.tellEveryoneYoureAtTheDoor,
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ],
@@ -97,7 +98,7 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
                   OutlinedButton(
                     onPressed: () => _cancel(myRing.id),
                     style: OutlinedButton.styleFrom(minimumSize: const Size(72, 48)),
-                    child: const Text('Stop'),
+                    child: Text(l10n.stop),
                   )
                 else
                   ElevatedButton(
@@ -113,7 +114,7 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
                             height: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Ring'),
+                        : Text(l10n.ring),
                   ),
               ],
             ),
@@ -124,7 +125,7 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
                   minimumSize: const Size(0, 44),
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                 ),
-                child: const Text('See who rang recently'),
+                child: Text(l10n.seeWhoRangRecently),
               ),
           ],
         ),
@@ -145,7 +146,7 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Who rang recently',
+                l10n.whoRangRecently,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -239,13 +240,13 @@ class _DoorbellLogTile extends StatelessWidget {
     switch (_status) {
       case DoorbellStatus.acknowledged:
         final name = event.acknowledgedByName;
-        return name != null && name.isNotEmpty ? 'Answered by $name' : 'Answered';
+        return name != null && name.isNotEmpty ? l10n.answeredBy(name) : l10n.answered;
       case DoorbellStatus.dismissed:
-        return 'Cancelled';
+        return l10n.cancelled;
       case DoorbellStatus.expired:
-        return 'No answer';
+        return l10n.noAnswer;
       case DoorbellStatus.ringing:
-        return 'Rang the doorbell';
+        return l10n.rangTheDoorbell;
     }
   }
 }

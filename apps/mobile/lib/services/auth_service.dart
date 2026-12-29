@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/constants.dart';
+import '../l10n/l10n.dart';
 import '../models/user_model.dart';
 import 'firestore_service.dart';
 
@@ -110,7 +111,7 @@ class AuthService {
     if (googleUser == null) {
       throw FirebaseAuthException(
         code: 'google-cancelled',
-        message: 'Google sign-in was cancelled.',
+        message: l10n.googleSignInWasCancelled,
       );
     }
     final googleAuth = await googleUser.authentication;

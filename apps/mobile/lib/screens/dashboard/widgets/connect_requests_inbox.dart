@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/connect_request_model.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../services/auth_service.dart';
@@ -23,15 +24,14 @@ class ConnectRequestsInbox extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'A family wants to link with yours',
+              l10n.aFamilyWantsToLinkWith,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'FamilyLine support checks and approves links. Once approved, both families can '
-              'see and call each other. If you don’t want this, tap Decline.',
+            Text(
+              l10n.familylineSupportChecksAndApprovesLinks,
             ),
             const SizedBox(height: 12),
             for (final request in requests) _RequestRow(request: request),
@@ -68,7 +68,7 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('You declined ${widget.request.fromGroupName}'),
+          content: Text(l10n.youDeclined(widget.request.fromGroupName)),
         ),
       );
     } catch (err) {
@@ -96,14 +96,14 @@ class _RequestRowState extends ConsumerState<_RequestRow> {
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           Text(
-            'Asked by ${widget.request.requestedByName ?? 'their family admin'}',
+            l10n.askedBy(widget.request.requestedByName ?? l10n.theirFamilyAdmin),
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
           OutlinedButton(
             onPressed: _loading ? null : _decline,
             style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
-            child: const Text('Decline'),
+            child: Text(l10n.decline),
           ),
         ],
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
 import '../../providers/announcement_provider.dart';
 import 'widgets/announcement_card.dart';
 
@@ -12,9 +13,9 @@ class PublicNewsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final news = ref.watch(publicNewsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('News from other families')),
+      appBar: AppBar(title: Text(l10n.newsFromOtherFamilies)),
       body: news.isEmpty
-          ? const Center(child: Text('No public news right now.'))
+          ? Center(child: Text(l10n.noPublicNewsRightNow))
           : ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: news.length,

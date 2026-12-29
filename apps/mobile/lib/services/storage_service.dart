@@ -5,6 +5,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../l10n/l10n.dart';
 import 'storage_errors.dart';
 
 class StorageService {
@@ -84,13 +85,13 @@ class StorageService {
       try {
         bytes = await file.readAsBytes();
       } on FileSystemException {
-        throw const StorageUploadException(
-          'That photo is no longer on this phone. Please pick it again.',
+        throw StorageUploadException(
+          l10n.thatPhotoIsNoLongerOn,
         );
       }
       if (bytes.isEmpty) {
-        throw const StorageUploadException(
-          'That file is empty. Please pick it again.',
+        throw StorageUploadException(
+          l10n.thatFileIsEmptyPleasePick,
         );
       }
       await _guard(ref, () => ref.putData(bytes, meta));
@@ -104,8 +105,8 @@ class StorageService {
       if (snapshot.state != TaskState.success) {
         // ignore: avoid_print
         print('[Storage] upload of ${ref.fullPath} ended as ${snapshot.state.name}');
-        throw const StorageUploadException(
-          'We couldn’t send that. Please try again.',
+        throw StorageUploadException(
+          l10n.weCouldntSendThatPleaseTry,
           stage: StorageStage.upload,
         );
       }

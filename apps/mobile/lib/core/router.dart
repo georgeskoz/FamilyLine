@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/constants.dart';
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../screens/auth/agree_to_terms_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
@@ -145,32 +146,32 @@ class AppShell extends ConsumerWidget {
               children: [
                 _NavItem(
                   icon: Icons.home_rounded,
-                  label: 'Home',
+                  label: l10n.home,
                   selected: currentIndex == 0,
                   onTap: () => context.go('/'),
                 ),
                 _NavItem(
                   icon: Icons.phone_rounded,
-                  label: 'Calls',
+                  label: l10n.calls,
                   selected: currentIndex == 1,
                   onTap: () => context.go('/calls'),
                 ),
                 _NavItem(
                   icon: Icons.chat_bubble_rounded,
-                  label: 'Messages',
+                  label: l10n.messages,
                   selected: currentIndex == 2,
                   badgeCount: unread,
                   onTap: () => context.go('/chat'),
                 ),
                 _NavItem(
                   icon: Icons.photo_library_rounded,
-                  label: 'Moments',
+                  label: l10n.moments,
                   selected: currentIndex == 3,
                   onTap: () => context.go('/moments'),
                 ),
                 _NavItem(
                   icon: Icons.settings_rounded,
-                  label: 'Settings',
+                  label: l10n.settings,
                   selected: currentIndex == 4,
                   onTap: () => context.go('/settings'),
                 ),

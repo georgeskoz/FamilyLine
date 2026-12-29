@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/constants.dart';
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/call_session_model.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../providers/members_provider.dart';
@@ -33,7 +34,7 @@ class ContactList extends ConsumerWidget {
         padding: const EdgeInsets.all(24),
         children: [
           Text(
-            'We couldn’t load your family',
+            l10n.weCouldntLoadYourFamily,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
@@ -42,13 +43,13 @@ class ContactList extends ConsumerWidget {
           Text(
             friendlyError(
               err,
-              fallback: 'Please check your internet connection and try again.',
+              fallback: l10n.pleaseCheckYourInternetConnectionAnd,
             ),
           ),
           const SizedBox(height: 16),
           ElevatedButton(
             onPressed: () => ref.invalidate(userGroupsProvider),
-            child: const Text('Try again'),
+            child: Text(l10n.tryAgain),
           ),
         ],
       ),
@@ -71,10 +72,10 @@ class ContactList extends ConsumerWidget {
             const DoorbellButton(),
             const SizedBox(height: 8),
             if (membersAsync.hasError)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 24),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Text(
-                  'We couldn’t load the people in this family. Please try again in a moment.',
+                  l10n.weCouldntLoadThePeopleIn,
                   textAlign: TextAlign.center,
                 ),
               )
@@ -109,8 +110,8 @@ class ContactList extends ConsumerWidget {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
                       isAdmin
-                          ? 'Choose how they’re related on the FamilyLine website, under Settings.'
-                          : 'Your family admin will choose how they’re related.',
+                          ? l10n.chooseHowTheyreRelatedOnThe
+                          : l10n.yourFamilyAdminWillChooseHow,
                       style: const TextStyle(color: AppColors.textSecondary),
                     ),
                   ),
@@ -130,8 +131,8 @@ class ContactList extends ConsumerWidget {
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.link, color: AppColors.primary),
-                  title: const Text('Link another family'),
-                  subtitle: const Text('For example your in-laws, so you can call each other'),
+                  title: Text(l10n.linkAnotherFamily),
+                  subtitle: Text(l10n.forExampleYourInLawsSo),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => showConnectFamiliesSheet(context, ref),
                 ),
@@ -157,7 +158,7 @@ class _WelcomeSteps extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
         Text(
-          'Welcome! Let’s find your family.',
+          l10n.welcomeLetsFindYourFamily,
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
               ),
@@ -169,13 +170,13 @@ class _WelcomeSteps extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Did someone send you a code?', style: heading),
+                Text(l10n.didSomeoneSendYouACode, style: heading),
                 const SizedBox(height: 4),
-                const Text('Your family is already here. Type the code to join them.'),
+                Text(l10n.yourFamilyIsAlreadyHereType),
                 const SizedBox(height: 12),
                 ElevatedButton(
                   onPressed: () => showJoinGroupSheet(context, ref),
-                  child: const Text('I have a code'),
+                  child: Text(l10n.iHaveACode),
                 ),
               ],
             ),
@@ -188,13 +189,13 @@ class _WelcomeSteps extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Are you the first one here?', style: heading),
+                Text(l10n.areYouTheFirstOneHere, style: heading),
                 const SizedBox(height: 4),
-                const Text('Start your family, then we’ll help you invite everyone.'),
+                Text(l10n.startYourFamilyThenWellHelp),
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: () => showCreateGroupSheet(context, ref),
-                  child: const Text('Start a new family'),
+                  child: Text(l10n.startANewFamily),
                 ),
               ],
             ),
@@ -218,21 +219,21 @@ class _JustYou extends StatelessWidget {
         child: Column(
           children: [
             Text(
-              'It’s just you so far',
+              l10n.itsJustYouSoFar,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
             const SizedBox(height: 4),
-            const Text(
-              'Invite your family and they’ll show up here, ready to call or message.',
+            Text(
+              l10n.inviteYourFamilyAndTheyllShow,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
               onPressed: onInvite,
               icon: const Icon(Icons.person_add),
-              label: const Text('Invite someone'),
+              label: Text(l10n.inviteSomeone),
             ),
           ],
         ),

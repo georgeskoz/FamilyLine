@@ -2,15 +2,18 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'l10n/l10n.dart';
 import 'models/call_session_model.dart';
 import 'models/doorbell_event_model.dart';
 import 'providers/call_provider.dart';
 import 'providers/doorbell_provider.dart';
+import 'services/app_language.dart';
 import 'services/auth_service.dart';
 import 'services/call_permissions.dart';
 import 'services/callkit_coordinator.dart';
@@ -31,6 +34,7 @@ class FamilyLineApp extends ConsumerStatefulWidget {
 class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     with WidgetsBindingObserver {
   ProviderSubscription<AsyncValue<DirectoryListing?>>? _listingSub;
+  ProviderSubscription<String>? _languageSub;
   ProviderSubscription<AsyncValue<Object?>>? _authSub;
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
   ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
@@ -42,6 +46,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _languageSub = ref.listenManual(appLanguageProvider, (_, __) => _redrawEverything());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       ref.read(notificationServiceProvider).init();
@@ -90,6 +95,22 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     });
   }
 
+  /// Many screens are constant or keep their own state, so Flutter would leave
+  /// them in the old language.
+  void _redrawEverything() {
+    void redraw(Element element) {
+      element.markNeedsBuild();
+      element.visitChildren(redraw);
+    }
+
+    redraw(context as Element);
+  }
+
+  @override
+  void didChangeLocales(List<Locale>? locales) {
+    ref.read(appLanguageProvider.notifier).followPhone(locales ?? const []);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
@@ -133,6 +154,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _languageSub?.close();
     _authSub?.close();
     _listingSub?.close();
     _doorbellSub?.close();
@@ -179,8 +201,8 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
       final inForeground =
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       await ref.read(notificationServiceProvider).showIncomingCallAlert(
-            title: 'Incoming call',
-            body: '${call.callerLabel} is calling you on FamilyLine',
+            title: l10n.incomingCall,
+            body: l10n.isCallingYouOnFamilyline(call.callerLabel),
             silent: inForeground,
           );
     }
@@ -199,6 +221,9 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
       title: 'FamilyLine',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      locale: localeFor(ref.watch(appLanguageProvider)),
+      supportedLocales: [localeFor('en'), localeFor('fr')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: router,
       builder: (_, child) => paused
           ? AccountPausedScreen(onSignOut: () => ref.read(authServiceProvider).signOut())
@@ -217,8 +242,8 @@ Future<void> _alertIncomingDoorbell(
           true;
   if (enabled) {
     await ref.read(notificationServiceProvider).showDoorbellAlert(
-          title: 'Doorbell',
-          body: '${event.ringerName} rang the doorbell in ${event.groupName}',
+          title: l10n.doorbell,
+          body: l10n.rangTheDoorbellIn(event.ringerName, event.groupName),
         );
   }
 

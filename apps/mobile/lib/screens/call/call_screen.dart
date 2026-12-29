@@ -6,6 +6,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
 import '../../providers/members_provider.dart';
@@ -123,8 +124,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   Future<void> _toggleVideo(String peerName) async {
     final video = _webrtc.video.value;
     if (!video.canSwitch) {
-      _say('$peerName needs the newest version of FamilyLine to use video '
-          'during a voice call.');
+      _say(l10n.needsTheNewestVersionOfFamilyline(peerName));
       return;
     }
     final turnOn = !video.cameraOn;
@@ -140,7 +140,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       await _webrtc.setCameraOn(turnOn);
     } catch (e) {
       _log('camera ${turnOn ? 'on' : 'off'} failed: $e');
-      _say('Your camera didn’t start. You can keep talking, and try again.');
+      _say(l10n.yourCameraDidntStartYouCan);
       return;
     }
     if (!mounted || !turnOn) return;
@@ -273,7 +273,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       if (session == null) {
         throw CallSetupException(
           'load call session',
-          'This call is no longer available.',
+          l10n.thisCallIsNoLongerAvailable,
         );
       }
 
@@ -371,7 +371,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final webrtc = ref.read(webRtcServiceProvider);
     final authUid = ref.read(authStateProvider).valueOrNull?.uid;
     if (authUid == null || authUid.isEmpty) {
-      throw CallSetupException('auth', 'You are signed out. Please sign in and try again.');
+      throw CallSetupException('auth', l10n.youAreSignedOutPleaseSign);
     }
 
     _remoteSub = webrtc.remoteStream.listen((stream) {
@@ -405,7 +405,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       }
       if (status == WebRtcCallStatus.failed) {
         _setFailure(
-          webrtc.failureReason ?? 'The call was cut off. Please try again.',
+          webrtc.failureReason ?? l10n.theCallWasCutOffPlease,
         );
       }
       _syncTimers();
@@ -418,7 +418,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           _rtc == WebRtcCallStatus.connecting ||
           _rtc == WebRtcCallStatus.idle) {
         _log('setup stuck at ${webrtc.currentStage ?? 'starting'}');
-        _setFailure('The call took too long to start. Please try again.');
+        _setFailure(l10n.theCallTookTooLongTo);
       }
     });
 
@@ -546,8 +546,8 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         .firstOrNull
         ?.photoURL;
     final displayName = widget.isCaller
-        ? (call?.receiverName ?? 'Family member')
-        : (call?.callerName ?? 'Family member');
+        ? (call?.receiverName ?? l10n.familyMember)
+        : (call?.callerName ?? l10n.familyMember);
     final ui = resolveCallUiState(
       isCaller: widget.isCaller,
       peerName: displayName,
@@ -666,7 +666,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   ),
                   if (connected && video.peerCameraOn && !video.cameraOn)
                     _notice(
-                      '$displayName’s camera is on. Tap Video to turn on yours.',
+                      l10n.sCameraIsOnTapVideo(displayName),
                     ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -674,7 +674,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                         ? FilledButton(
                             key: const Key('call-close'),
                             onPressed: _endCall,
-                            child: const Text('Close'),
+                            child: Text(l10n.close),
                           )
                         : ValueListenableBuilder(
                             valueListenable: webrtc.muted,
@@ -794,9 +794,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final note = !connected
         ? ui.detail
         : video.peerCameraOn
-            ? 'Waiting for $name’s video…'
+            ? l10n.waitingForSVideo(name)
             : video.cameraOn
-                ? '$name’s camera is off'
+                ? l10n.sCameraIsOff(name)
                 : null;
     return Center(
       child: SingleChildScrollView(

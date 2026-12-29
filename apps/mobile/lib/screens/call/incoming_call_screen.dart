@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
@@ -54,7 +55,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
           .watchCallSession(widget.callId)
           .first;
       if (session == null || session.status != CallSessionStatus.ringing) {
-        throw Exception('This call has already ended.');
+        throw Exception(l10n.thisCallHasAlreadyEnded);
       }
       final granted = await requestCallMediaPermissions(
         video: session.type == CallType.video,
@@ -140,7 +141,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       builder: (context, snap) {
         final call = snap.data;
         _leaveIfCallGone(call);
-        final name = call?.callerName ?? 'Family member';
+        final name = call?.callerName ?? l10n.familyMember;
 
         return PopScope(
           canPop: false,
@@ -163,9 +164,9 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                         color: AppColors.accent,
                         borderRadius: BorderRadius.circular(20),
                       ),
-                      child: const Text(
-                        'Calling the whole family',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      child: Text(
+                        l10n.callingTheWholeFamily,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   AnimatedBuilder(
@@ -205,15 +206,15 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                   const SizedBox(height: 8),
                   Text(
                     call?.type.name == 'video'
-                        ? 'Incoming video call'
-                        : 'Incoming voice call',
+                        ? l10n.incomingVideoCall
+                        : l10n.incomingVoiceCall,
                     style: const TextStyle(color: Colors.white70),
                   ),
                   // Anyone can choose any name, so say what we know.
                   if (call?.isOutsideFamily == true) ...[
                     const SizedBox(height: 16),
                     Text(
-                      'Not in your family\n${call!.callerNumber ?? ''}'.trim(),
+                      l10n.notInYourFamilyNumber(call!.callerNumber ?? '').trim(),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                         color: Colors.white,
@@ -229,14 +230,14 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                       CallButton(
                         icon: Icons.call_end,
                         color: AppColors.danger,
-                        label: 'Decline',
+                        label: l10n.decline,
                         size: 72,
                         onTap: _decline,
                       ),
                       CallButton(
                         icon: Icons.call,
                         color: AppColors.success,
-                        label: 'Answer',
+                        label: l10n.answer,
                         size: 72,
                         onTap: _answer,
                       ),

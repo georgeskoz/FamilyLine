@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 /// Slurs, explicit sexual terms and threats that have no place in a family.
 ///
 /// Deliberately short: ordinary swearing between relatives is theirs to judge,
@@ -38,7 +40,7 @@ bool isOffensiveText(String text) => _pattern.hasMatch(text);
 void refuseOffensiveText(Iterable<String> texts) {
   if (texts.any(isOffensiveText)) {
     throw Exception(
-      'This has words that aren’t allowed on FamilyLine. Please change them and try again.',
+      l10n.thisHasWordsThatArentAllowed,
     );
   }
 }

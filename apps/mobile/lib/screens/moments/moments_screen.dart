@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/moment_model.dart';
 import '../../providers/groups_provider.dart';
 import '../../models/report_model.dart';
@@ -81,7 +82,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyError(e, fallback: 'We couldn’t share that. Please try again.'))),
+          SnackBar(content: Text(friendlyError(e, fallback: l10n.weCouldntShareThatPleaseTry))),
         );
       }
     } finally {
@@ -115,7 +116,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Close',
+                    tooltip: l10n.close,
                     color: Colors.white,
                     onPressed: () => Navigator.pop(ctx),
                     icon: const Icon(Icons.close),
@@ -150,7 +151,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Moments'),
+        title: Text(l10n.moments),
       ),
       floatingActionButton: group == null
           ? null
@@ -163,14 +164,14 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.add_a_photo),
-              label: Text(_uploading ? 'Sharing…' : 'Share'),
+              label: Text(_uploading ? l10n.sharing : l10n.share),
             ),
       body: group == null
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Join or start a family on the Home screen, then share moments with them here.',
+                  l10n.joinOrStartAFamilyOnThe,
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -192,7 +193,7 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                       sliver: SliverToBoxAdapter(
                         child: Text(
-                          'Photos and videos',
+                          l10n.photosAndVideos,
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
@@ -204,18 +205,18 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 24, 16, 88),
                           child: Text(
-                            'We couldn’t load your family’s photos. Please try again in a moment.',
+                            l10n.weCouldntLoadYourFamilysPhotos,
                             textAlign: TextAlign.center,
                           ),
                         ),
                       )
                     else if (moments.isEmpty)
-                      const SliverToBoxAdapter(
+                      SliverToBoxAdapter(
                         child: Padding(
-                          padding: EdgeInsets.fromLTRB(16, 24, 16, 88),
+                          padding: const EdgeInsets.fromLTRB(16, 24, 16, 88),
                           child: Center(
                             child: Text(
-                              'Nothing here yet. Tap Share to add the first photo.',
+                              l10n.nothingHereYetTapShareTo,
                               textAlign: TextAlign.center,
                             ),
                           ),

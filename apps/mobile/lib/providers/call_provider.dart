@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/constants.dart';
+import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 import '../models/family_member_model.dart';
 import '../providers/groups_provider.dart';
@@ -207,7 +208,7 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     } on FirebaseException catch (e) {
       // They changed their number, or don't take calls from this person.
       if (e.code != 'permission-denied') rethrow;
-      throw Exception('You can’t call this person on FamilyLine right now.');
+      throw Exception(l10n.youCantCallThisPersonOn);
     }
   }
 

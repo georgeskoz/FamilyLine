@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/router.dart';
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 
 /// Shown instead of the app when an admin has suspended this account.
 class AccountPausedScreen extends StatelessWidget {
@@ -22,22 +23,20 @@ class AccountPausedScreen extends StatelessWidget {
                 const FamilyLineLogo(size: 48),
                 const SizedBox(height: 32),
                 Text(
-                  'Your account is paused',
+                  l10n.yourAccountIsPaused,
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'A FamilyLine admin has paused this account, so you can’t call, message '
-                  'or see your family’s photos for now.\n\n'
-                  'If you think this is a mistake, ask your family to contact FamilyLine for you.',
+                Text(
+                  l10n.aFamilylineAdminHasPausedThis,
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16, height: 1.4),
+                  style: const TextStyle(fontSize: 16, height: 1.4),
                 ),
                 const SizedBox(height: 28),
-                OutlinedButton(onPressed: onSignOut, child: const Text('Sign out')),
+                OutlinedButton(onPressed: onSignOut, child: Text(l10n.signOut)),
               ],
             ),
           ),

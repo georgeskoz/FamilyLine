@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 
 /// Stored format shared with the website, e.g. 1956-03-14.
-String formatDateOfBirth(DateTime date) => DateFormat('yyyy-MM-dd').format(date);
+String formatDateOfBirth(DateTime date) => DateFormat('yyyy-MM-dd', 'en').format(date);
 
 /// Tap-to-choose date of birth, so nobody has to type a date format.
 class DateOfBirthField extends StatelessWidget {
@@ -34,7 +35,7 @@ class DateOfBirthField extends StatelessWidget {
       firstDate: first,
       lastDate: now,
       initialDatePickerMode: DatePickerMode.year,
-      helpText: 'Choose the year, then the day',
+      helpText: l10n.chooseTheYearThenTheDay,
     );
     if (picked != null) onChanged(formatDateOfBirth(picked));
   }
@@ -50,7 +51,7 @@ class DateOfBirthField extends StatelessWidget {
         child: InputDecorator(
           isEmpty: date == null,
           decoration: InputDecoration(
-            labelText: 'Date of birth',
+            labelText: l10n.dateOfBirth,
             helperText: helperText,
             helperMaxLines: 2,
             suffixIcon: const Icon(Icons.calendar_today, color: AppColors.primary),
@@ -58,7 +59,7 @@ class DateOfBirthField extends StatelessWidget {
           child: date == null
               ? null
               : Text(
-                  DateFormat('MMMM d, yyyy').format(date),
+                  DateFormat.yMMMMd().format(date),
                   style: const TextStyle(fontSize: 16),
                 ),
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 
 /// Lets people close the keyboard on every screen.
 ///
@@ -92,7 +93,7 @@ class _KeyboardCloserState extends State<KeyboardCloser> {
                     minimumSize: const Size(88, _barHeight),
                     textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                   ),
-                  child: const Text('Done'),
+                  child: Text(l10n.done),
                 ),
               ),
             ),

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../models/chat_message_model.dart';
 import '../../models/family_member_model.dart';
@@ -110,7 +111,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         return conversation.otherName(uid);
       }
     }
-    return 'Family member';
+    return l10n.familyMember;
   }
 
   String _peerDisplayPhoto(FamilyMemberModel? member) {
@@ -155,7 +156,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final groupId = user == null ? null : _resolveGroupId(user.uid);
     if (user == null) return;
     if (groupId == null) {
-      _showError('Join a family first, then you can send messages.');
+      _showError(l10n.joinAFamilyFirstThenYou);
       return;
     }
     final members = ref.read(groupMembersProvider).valueOrNull ?? const [];
@@ -189,7 +190,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final groupId = user == null ? null : _resolveGroupId(user.uid);
     if (user == null) return;
     if (groupId == null) {
-      _showError('Join a family first, then you can send messages.');
+      _showError(l10n.joinAFamilyFirstThenYou);
       return;
     }
     final conversationId = _conversationIdFor(user.uid);
@@ -247,7 +248,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       ref.read(groupMembersProvider).valueOrNull ?? const [],
     );
     if (member == null) {
-      _showError('They’re in another family. Choose that family on the Home screen, then call.');
+      _showError(l10n.theyreInAnotherFamilyChooseThatFamily);
       return;
     }
 
@@ -312,12 +313,12 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         actions: [
           if (canCall) ...[
             IconButton(
-              tooltip: 'Voice call',
+              tooltip: l10n.voiceCall,
               onPressed: () => _call(CallType.voice),
               icon: const Icon(Icons.phone, color: AppColors.voiceCall),
             ),
             IconButton(
-              tooltip: 'Video call',
+              tooltip: l10n.videoCall,
               onPressed: () => _call(CallType.video),
               icon: const Icon(Icons.videocam, color: AppColors.videoCall),
             ),
@@ -340,7 +341,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 child: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Text(
-                    'We couldn’t load these messages. Please try again in a moment.',
+                    l10n.weCouldntLoadTheseMessagesPlease,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: AppColors.danger),
                   ),
@@ -350,7 +351,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 if (messages.isEmpty) {
                   return Center(
                     child: Text(
-                      'Say hello to $peerName',
+                      l10n.sayHelloTo(peerName),
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         color: AppColors.textSecondary,
@@ -434,7 +435,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 await _sendText(text, reply);
                 if (mounted) setState(() => _replyTo = null);
               } catch (err) {
-                _showError(friendlyError(err, fallback: 'That didn’t send. Please try again.'));
+                _showError(friendlyError(err, fallback: l10n.thatDidntSendPleaseTryAgain));
                 rethrow;
               }
             },
@@ -459,7 +460,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                 );
                 if (mounted) setState(() => _replyTo = null);
               } catch (err) {
-                _showError(friendlyError(err, fallback: 'That didn’t send. Please try again.'));
+                _showError(friendlyError(err, fallback: l10n.thatDidntSendPleaseTryAgain));
                 rethrow;
               }
             },
@@ -488,8 +489,8 @@ class _BlockedBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Row(
             children: [
-              Expanded(child: Text('You blocked $name.')),
-              TextButton(onPressed: onUnblock, child: const Text('Unblock')),
+              Expanded(child: Text(l10n.youBlocked(name))),
+              TextButton(onPressed: onUnblock, child: Text(l10n.unblock)),
             ],
           ),
         ),

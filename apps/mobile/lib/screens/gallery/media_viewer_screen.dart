@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../../l10n/l10n.dart';
 import '../../models/album_model.dart';
 import '../../models/report_model.dart';
 import '../../providers/gallery_provider.dart';
@@ -34,7 +35,7 @@ class MediaViewerScreen extends ConsumerWidget {
       appBar: AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
-        title: Text(item?.isVideo == true ? 'Video' : 'Photo'),
+        title: Text(item?.isVideo == true ? l10n.video : l10n.photo),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/gallery/$albumId'),
@@ -61,9 +62,9 @@ class MediaViewerScreen extends ConsumerWidget {
           ? Center(
               child: mediaAsync.isLoading
                   ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text(
-                      'This is no longer in the album.',
-                      style: TextStyle(color: Colors.white),
+                  : Text(
+                      l10n.thisIsNoLongerInThe,
+                      style: const TextStyle(color: Colors.white),
                     ),
             )
           : Column(
@@ -113,7 +114,7 @@ class MediaViewerScreen extends ConsumerWidget {
                                 foregroundColor: Colors.white,
                                 side: const BorderSide(color: Colors.white54),
                               ),
-                              child: const Text('Previous'),
+                              child: Text(l10n.previous),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -126,7 +127,7 @@ class MediaViewerScreen extends ConsumerWidget {
                                 foregroundColor: Colors.white,
                                 side: const BorderSide(color: Colors.white54),
                               ),
-                              child: const Text('Next'),
+                              child: Text(l10n.next),
                             ),
                           ),
                         ],

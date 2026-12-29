@@ -1,3 +1,5 @@
+import '../l10n/l10n.dart';
+
 enum CallType { voice, video }
 
 enum CallSessionStatus {
@@ -64,7 +66,7 @@ class CallSessionModel {
   /// does the same when the app is closed.
   String get callerLabel {
     if (!isOutsideFamily) return callerName;
-    return '${callerName.isEmpty ? 'Someone' : callerName} (not in your family)';
+    return l10n.notInYourFamily(callerName.isEmpty ? l10n.someone : callerName);
   }
 
   factory CallSessionModel.fromFirestore(Map<String, dynamic> data, String id) {
