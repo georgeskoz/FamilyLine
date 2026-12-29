@@ -41,7 +41,7 @@ class AppTheme {
         headlineMedium: GoogleFonts.inter(
           fontSize: 28,
           height: 34 / 28,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           letterSpacing: -0.5,
           color: AppColors.textPrimary,
         ),

@@ -39,6 +39,7 @@ export {
   rejectMinorJoinRequest,
 } from './minorJoin';
 export { updateCallSession, endCallSession, CALL_RING_TIMEOUT_MS } from './callSession';
+export { ringPhones } from './ringPhones';
 export { useIncomingConnectRequests } from './hooks/useConnectRequests';
 export { useCallQueue, orderMembersForQueue, listFamilyCallCandidates } from './hooks/useCallQueue';
 export type {

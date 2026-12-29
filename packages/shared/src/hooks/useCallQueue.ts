@@ -9,6 +9,7 @@ import {
   RELATIONSHIP_ORDER,
   getFamilyMemberRole,
 } from '../constants';
+import { ringPhones } from '../ringPhones';
 import { registerCallParticipants, updateCallStatus } from '../useWebRTC';
 import { CallSessionStatus, CallType, FamilyMember } from '../types';
 
@@ -241,6 +242,7 @@ export function useCallQueue({
         queuePosition: index + 1,
         queueSize: members.length,
       });
+      void ringPhones(callId);
 
       const nextStatuses = { ...statuses, [member.uid]: 'calling' as const };
       setState({

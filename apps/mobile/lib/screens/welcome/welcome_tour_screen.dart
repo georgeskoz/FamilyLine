@@ -260,7 +260,7 @@ class _TitleState extends State<_Title> {
     super.dispose();
   }
 
-  /// The app's font arrives after the first screen on a new phone.
+  /// The app's font loads just after the first screen is drawn.
   void _measureAgain() {
     if (mounted) setState(() {});
   }

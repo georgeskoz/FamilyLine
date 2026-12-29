@@ -136,7 +136,10 @@ describe('ringing the receiver', () => {
   /** The few Firestore calls ringReceiver makes. */
   const db = {
     collection: (name) => ({
-      doc: (id) => ({ get: async () => ({ data: () => docs[`${name}/${id}`] }) }),
+      doc: (id) => ({
+        path: `${name}/${id}`,
+        get: async () => ({ data: () => docs[`${name}/${id}`] }),
+      }),
       where: (field, _op, value) => ({
         get: async () => {
           const found = Object.entries(docs)
@@ -150,6 +153,11 @@ describe('ringing the receiver', () => {
         },
       }),
     }),
+    runTransaction: (work) =>
+      work({
+        get: (ref) => ref.get(),
+        update: (ref, patch) => (docs[ref.path] = { ...docs[ref.path], ...patch }),
+      }),
   };
   const call = {
     status: 'ringing',
@@ -218,6 +226,11 @@ describe('ringing the receiver', () => {
     assert.equal(await ring({ now: () => NOW + MAX_CALL_AGE_MS + 1 }), 'too-old');
     assert.equal(await ring({ call: { ...call, status: 'active' } }), 'not-ringing');
     assert.equal(sent.length, 0);
+  });
+  test('rings once, even if both servers are asked', async () => {
+    assert.equal(await ring(), 'sent');
+    assert.equal(await ring(), 'already-rung');
+    assert.equal(sent.length, 2);
   });
   test('respects the notifications switch', async () => {
     docs['users/bob'] = { notificationsEnabled: false };

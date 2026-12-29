@@ -89,6 +89,8 @@ Phones on mobile data often can't reach each other directly, so a relay carries 
 
 A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends a push to each of the receiver's `voipTokens`: an Apple VoIP push to iPhones, a data-only FCM message (`environment: 'android'`) to Android. Native code rings at once and never waits for Dart: `ios/Runner/CallKitManager.swift` must report every push to CallKit or iOS stops delivering them; `CallManager.kt` on Android shows a full-screen `IncomingCallActivity`. Both speak the same `familyline/callkit` channel, so `callkit_coordinator.dart` connects the call on either. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes.
 
+Until the project is on Blaze, the website's server does the same job: whoever starts a call asks `apps/web/src/app/api/calls/ring` (`ring_phones.dart`, `ringPhones.ts`), which runs the code in `functions/`. It needs `FIREBASE_SERVICE_ACCOUNT`, `APNS_AUTH_KEY` and `APNS_KEY_ID` in the website's Vercel settings, never with a `NEXT_PUBLIC_` name, and answers 503 without the first. `callSessions.ringSentAt` makes a call ring once, so both can be switched on.
+
 On Android a push starts the one Flutter engine without a screen, and `MainActivity` later attaches to it. During any call `OngoingCallService` keeps the microphone on when the app is not on screen. Google Play asks for a declaration for full-screen notifications and for the phone-call and microphone services.
 
 ## Calling people outside the family
@@ -97,7 +99,7 @@ Any adult can call any other adult on FamilyLine whose number they know, free an
 
 ## English and French
 
-The app opens in French on a phone set to French and in English otherwise; Settings and the sign-in screen switch it. Every word a person sees goes in both `lib/l10n/app_en.arb` and `app_fr.arb` (Canadian French, "vous", no gendered guesses about people) and is used as `l10n.key`; `language_test.dart` fails if one is missing. `flutter pub get` writes the Dart files. The choice stays on the phone (`app_language.dart`), because native code rings with the app closed: Android words are in `res/values*/strings.xml`, iPhone words in `ios/Runner/*.lproj`. Text saved to Firestore stays English, and `savedChatText` translates it when shown. The website and `site/` pages are English only.
+The app opens in French on a phone set to French and in English otherwise; Settings and the sign-in screen switch it. Every word a person sees goes in both `lib/l10n/app_en.arb` and `app_fr.arb` (Canadian French, "vous", no gendered guesses about people) and is used as `l10n.key`; `language_test.dart` fails if one is missing. `flutter pub get` writes the Dart files. The choice stays on the phone (`app_language.dart`), because native code rings with the app closed: Android words are in `res/values*/strings.xml`, iPhone words in `ios/Runner/*.lproj`. Text saved to Firestore stays English, and `savedChatText` translates it when shown. The website is English only. The terms, privacy, community rules and support pages in `site/` have French copies under the same names in `site/fr/`, which the app opens when it is in French: change both together, including the date.
 
 ## Welcome tour
 
