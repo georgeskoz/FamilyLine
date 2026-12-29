@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/call_provider.dart';
 import '../../services/auth_service.dart';
@@ -145,9 +146,9 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Person $position of $total'),
+        title: Text(l10n.personOf(position, total)),
         leading: IconButton(
-          tooltip: 'Stop calling',
+          tooltip: l10n.stopCalling,
           icon: const Icon(Icons.close),
           onPressed: () => ref.read(callQueueProvider.notifier).endEntireQueue(),
         ),
@@ -174,7 +175,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Ringing…',
+                l10n.ringing,
                 style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                       color: AppColors.textSecondary,
                     ),
@@ -204,7 +205,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
                   child: OutlinedButton(
                     onPressed: () =>
                         ref.read(callQueueProvider.notifier).skipCurrent(),
-                    child: const Text('Next person'),
+                    child: Text(l10n.nextPerson),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -215,7 +216,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
                     ),
                     onPressed: () =>
                         ref.read(callQueueProvider.notifier).endEntireQueue(),
-                    child: const Text('Stop calling'),
+                    child: Text(l10n.stopCalling),
                   ),
                 ),
               ],
@@ -235,11 +236,11 @@ class _StatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
-      CallQueueMemberStatus.waiting => ('Waiting', AppColors.textSecondary),
-      CallQueueMemberStatus.calling => ('Ringing…', AppColors.primary),
-      CallQueueMemberStatus.answered => ('Answered', AppColors.voiceCallText),
-      CallQueueMemberStatus.skipped => ('Skipped', AppColors.textSecondary),
-      CallQueueMemberStatus.noAnswer => ('No answer', AppColors.dangerText),
+      CallQueueMemberStatus.waiting => (l10n.waiting, AppColors.textSecondary),
+      CallQueueMemberStatus.calling => (l10n.ringing, AppColors.primary),
+      CallQueueMemberStatus.answered => (l10n.answered, AppColors.voiceCallText),
+      CallQueueMemberStatus.skipped => (l10n.skipped, AppColors.textSecondary),
+      CallQueueMemberStatus.noAnswer => (l10n.noAnswer, AppColors.dangerText),
     };
     return Text(
       label,
@@ -260,7 +261,7 @@ class _SummaryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Finished calling')),
+      appBar: AppBar(title: Text(l10n.finishedCalling)),
       body: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -273,9 +274,9 @@ class _SummaryScreen extends StatelessWidget {
             const SizedBox(height: 16),
             Text(
               switch (answered) {
-                0 => 'No one answered this time',
-                1 => '1 person answered',
-                _ => '$answered people answered',
+                0 => l10n.noOneAnsweredThisTime,
+                1 => l10n.n1PersonAnswered,
+                _ => l10n.peopleAnswered(answered),
               },
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -284,13 +285,13 @@ class _SummaryScreen extends StatelessWidget {
             ),
             if (answered == 0) ...[
               const SizedBox(height: 8),
-              const Text(
-                'You can send a message, and they’ll see it later.',
+              Text(
+                l10n.youCanSendAMessageAnd,
                 textAlign: TextAlign.center,
               ),
             ],
             const Spacer(),
-            ElevatedButton(onPressed: onDone, child: const Text('Done')),
+            ElevatedButton(onPressed: onDone, child: Text(l10n.done)),
           ],
         ),
       ),

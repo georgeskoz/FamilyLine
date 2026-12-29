@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
+import '../../l10n/l10n.dart';
 import '../../widgets/date_of_birth_field.dart';
+import '../../widgets/language_choice.dart';
 import '../../widgets/legal_links.dart';
 import '../../widgets/media_source_sheet.dart';
 import '../../core/theme.dart';
@@ -76,7 +78,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyError(err, fallback: 'We couldn’t change your photo. Please try again.'))),
+          SnackBar(content: Text(friendlyError(err, fallback: l10n.weCouldntChangeYourPhotoPlease))),
         );
       }
     } finally {
@@ -90,7 +92,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final user = ref.read(authStateProvider).valueOrNull;
     if (user == null) return;
     if (_nameController.text.trim().isEmpty) {
-      _tell('Please enter your name.');
+      _tell(l10n.pleaseEnterYourName);
       return;
     }
 
@@ -107,13 +109,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Saved')),
+          SnackBar(content: Text(l10n.saved)),
         );
       }
     } catch (_) {
       _tell(
-        'We couldn’t save that. If you’re under 18, only a FamilyLine admin can '
-        'change your date of birth.',
+        l10n.weCouldntSaveThatIfYoure,
       );
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -122,17 +123,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   String _phoneHelp(DirectoryListing? listing) => switch (listing) {
         DirectoryListing.listed =>
-          'Any adult on FamilyLine who knows this number can call you for free. Remove it '
-              'to only get calls from your family.',
+          l10n.anyAdultOnFamilylineWhoKnows,
         DirectoryListing.noNumber =>
-          'Add it so that people on FamilyLine who know your number can call you for free.',
+          l10n.addItSoThatPeopleOn,
         DirectoryListing.unclearNumber =>
-          'Add your country code, such as +1, so that people who know this number can call '
-              'you for free.',
+          l10n.addYourCountryCodeSuchAs,
         DirectoryListing.taken =>
-          'Someone else on FamilyLine already uses this number, so calls to it won’t reach '
-              'you. Please contact support.',
-        DirectoryListing.minor || null => 'Your family sees this number.',
+          l10n.someoneElseOnFamilylineAlreadyUses,
+        DirectoryListing.minor || null => l10n.yourFamilySeesThisNumber,
       };
 
   void _tell(String message) {
@@ -144,13 +142,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text('You won’t get calls on this phone until you sign in again.'),
+        title: Text(l10n.signOutQuestion),
+        content: Text(l10n.youWontGetCallsOnThis),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Stay signed in')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.staySignedIn)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out', style: TextStyle(color: AppColors.dangerText)),
+            child: Text(l10n.signOut, style: const TextStyle(color: AppColors.dangerText)),
           ),
         ],
       ),
@@ -168,9 +166,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       await ref
           .read(firestoreServiceProvider)
           .updateMemberRelationship(uid, groupId, relationship);
-      _tell('Saved');
+      _tell(l10n.saved);
     } catch (err) {
-      _tell(friendlyError(err, fallback: 'We couldn’t save that. Please try again.'));
+      _tell(friendlyError(err, fallback: l10n.weCouldntSaveThatPleaseTry));
     }
   }
 
@@ -197,13 +195,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Delete $groupName?'),
-        content: const Text('It will be removed for everyone in it. This can’t be undone.'),
+        title: Text(l10n.deleteQuestion(groupName)),
+        content: Text(l10n.itWillBeRemovedForEveryone),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+            child: Text(l10n.delete, style: const TextStyle(color: AppColors.danger)),
           ),
         ],
       ),
@@ -220,7 +218,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ref.read(selectedGroupIdProvider.notifier).state = null;
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$groupName deleted')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.deleted(groupName))));
       }
     } catch (err) {
       if (mounted) {
@@ -257,11 +255,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         selectedGroup != null && selectedGroup.adminUid == profile?.uid;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: Text(l10n.settings)),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          Text('About you', style: heading),
+          Text(l10n.aboutYou, style: heading),
           const SizedBox(height: 8),
           Card(
             child: Padding(
@@ -282,15 +280,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   TextButton.icon(
                     onPressed: _saving ? null : _uploadPhoto,
                     icon: const Icon(Icons.photo_camera_outlined),
-                    label: Text(hasPhoto ? 'Change photo' : 'Add a photo'),
+                    label: Text(hasPhoto ? l10n.changePhoto : l10n.addAPhoto),
                   ),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _nameController,
                     textCapitalization: TextCapitalization.words,
-                    decoration: const InputDecoration(
-                      labelText: 'Your name',
-                      helperText: 'The name your family sees',
+                    decoration: InputDecoration(
+                      labelText: l10n.yourName,
+                      helperText: l10n.theNameYourFamilySees,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -298,7 +296,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(
-                      labelText: 'Phone number (optional)',
+                      labelText: l10n.phoneNumberOptional,
                       helperText: _phoneHelp(ref.watch(directoryListingProvider).valueOrNull),
                       helperMaxLines: 4,
                     ),
@@ -307,7 +305,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   DateOfBirthField(
                     value: _dateOfBirth,
                     onChanged: (value) => setState(() => _dateOfBirth = value),
-                    helperText: 'Helps us protect children on FamilyLine',
+                    helperText: l10n.helpsUsProtectChildrenOnFamilyline,
                   ),
                   const SizedBox(height: 16),
                   ElevatedButton(
@@ -318,26 +316,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             width: 20,
                             child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                           )
-                        : const Text('Save changes'),
+                        : Text(l10n.saveChanges),
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(height: 28),
-          Text(groups.length > 1 ? 'Your families' : 'Your family', style: heading),
+          Text(groups.length > 1 ? l10n.yourFamilies : l10n.yourFamily, style: heading),
           const SizedBox(height: 8),
           if (groups.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('You’re not in a family yet. Join one with a code, or start your own.'),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(l10n.youreNotInAFamilyYet),
             ),
           for (final group in groups)
             _FamilyCard(
               name: group.name,
               details: [
                 formatGroupRosterCount(group.memberUids),
-                if (group.adminUid == profile?.uid) 'You’re the admin',
+                if (group.adminUid == profile?.uid) l10n.youreTheAdmin,
               ].join(' · '),
               showing: groups.length > 1 ? group.id == selectedGroup?.id : null,
               onShow: () => ref.read(selectedGroupIdProvider.notifier).state = group.id,
@@ -361,7 +359,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ? null
                   : currentMember?.relationship,
               isExpanded: true,
-              decoration: InputDecoration(labelText: 'In ${selectedGroup.name}, I’m a…'),
+              decoration: InputDecoration(labelText: l10n.inImA(selectedGroup.name)),
               items: [
                 for (final entry in relationshipChoiceLabels.entries)
                   DropdownMenuItem(value: entry.key, child: Text(entry.value)),
@@ -376,16 +374,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.group_add_outlined),
-                  title: const Text('Join a family'),
-                  subtitle: const Text('Use the code someone sent you'),
+                  title: Text(l10n.joinAFamily),
+                  subtitle: Text(l10n.useTheCodeSomeoneSentYou),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => showJoinGroupSheet(context, ref),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.add_home_outlined),
-                  title: const Text('Start a new family'),
-                  subtitle: const Text('Then invite everyone'),
+                  title: Text(l10n.startANewFamily),
+                  subtitle: Text(l10n.thenInviteEveryone),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => showCreateGroupSheet(context, ref),
                 ),
@@ -393,8 +391,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.link),
-                    title: const Text('Link another family'),
-                    subtitle: const Text('For example your in-laws, so you can call each other'),
+                    title: Text(l10n.linkAnotherFamily),
+                    subtitle: Text(l10n.forExampleYourInLawsSo),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => showConnectFamiliesSheet(context, ref),
                   ),
@@ -403,7 +401,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 28),
-          Text('More', style: heading),
+          Text(l10n.more, style: heading),
           const SizedBox(height: 8),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -411,24 +409,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.photo_library_outlined),
-                  title: const Text('Photo albums'),
-                  subtitle: const Text('Photos and videos your family shares'),
+                  title: Text(l10n.photoAlbums),
+                  subtitle: Text(l10n.photosAndVideosYourFamilyShares),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.go('/gallery'),
                 ),
                 const Divider(height: 1),
                 SwitchListTile(
                   secondary: const Icon(Icons.notifications_outlined),
-                  title: const Text('Alerts'),
-                  subtitle: const Text('Show calls and the doorbell on this phone'),
+                  title: Text(l10n.alerts),
+                  subtitle: Text(l10n.showCallsAndTheDoorbellOn),
                   value: _notifications,
                   onChanged: _setNotifications,
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.language),
+                  title: Text(l10n.language),
+                  subtitle: const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Align(alignment: Alignment.centerLeft, child: LanguageChoice()),
+                  ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 28),
-          Text('Help and safety', style: heading),
+          Text(l10n.helpAndSafety, style: heading),
           const SizedBox(height: 8),
           Card(
             clipBehavior: Clip.antiAlias,
@@ -436,36 +443,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               children: [
                 ListTile(
                   leading: const Icon(Icons.help_outline),
-                  title: const Text('Get help'),
-                  subtitle: const Text('Write to FamilyLine'),
+                  title: Text(l10n.getHelp),
+                  subtitle: Text(l10n.writeToFamilyline),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => openSitePage(context, supportUrl),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.block),
-                  title: const Text('People you’ve blocked'),
+                  title: Text(l10n.peopleYouveBlocked),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => context.go('/settings/blocked'),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.lock_outline),
-                  title: const Text('Privacy'),
+                  title: Text(l10n.privacy),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => openSitePage(context, privacyUrl),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.description_outlined),
-                  title: const Text('Terms'),
+                  title: Text(l10n.terms),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => openSitePage(context, termsUrl),
                 ),
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.favorite_border),
-                  title: const Text('Community rules'),
+                  title: Text(l10n.communityRules),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => openSitePage(context, rulesUrl),
                 ),
@@ -480,7 +487,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               side: const BorderSide(color: AppColors.dangerText),
             ),
             icon: const Icon(Icons.logout),
-            label: const Text('Sign out'),
+            label: Text(l10n.signOut),
           ),
           const SizedBox(height: 8),
           TextButton(
@@ -489,7 +496,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               foregroundColor: AppColors.dangerText,
               minimumSize: const Size(0, 48),
             ),
-            child: const Text('Delete my account'),
+            child: Text(l10n.deleteMyAccount),
           ),
         ],
       ),
@@ -544,15 +551,15 @@ class _FamilyCard extends StatelessWidget {
                   ),
                 ),
                 PopupMenuButton<void>(
-                  tooltip: 'More choices for $name',
+                  tooltip: l10n.moreChoicesFor(name),
                   itemBuilder: (_) => [
-                    PopupMenuItem(onTap: onLeave, child: const Text('Leave this family')),
+                    PopupMenuItem(onTap: onLeave, child: Text(l10n.leaveThisFamily)),
                     if (onDelete != null)
                       PopupMenuItem(
                         onTap: onDelete,
-                        child: const Text(
-                          'Delete this family',
-                          style: TextStyle(color: AppColors.dangerText),
+                        child: Text(
+                          l10n.deleteThisFamily,
+                          style: const TextStyle(color: AppColors.dangerText),
                         ),
                       ),
                   ],
@@ -568,24 +575,24 @@ class _FamilyCard extends StatelessWidget {
                   onPressed: onInvite,
                   style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                   icon: const Icon(Icons.person_add, size: 20),
-                  label: const Text('Invite'),
+                  label: Text(l10n.invite),
                 ),
                 OutlinedButton.icon(
                   onPressed: onPeople,
                   style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                   icon: const Icon(Icons.people_outline, size: 20),
-                  label: const Text('People'),
+                  label: Text(l10n.people),
                 ),
                 if (showing == true)
-                  const Text(
-                    'Showing on Home',
-                    style: TextStyle(color: AppColors.textSecondary),
+                  Text(
+                    l10n.showingOnHome,
+                    style: const TextStyle(color: AppColors.textSecondary),
                   )
                 else if (showing == false)
                   TextButton(
                     onPressed: onShow,
                     style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
-                    child: const Text('Show on Home'),
+                    child: Text(l10n.showOnHome),
                   ),
               ],
             ),

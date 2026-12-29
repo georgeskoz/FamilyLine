@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 
 const _maxCalls = 50;
@@ -45,5 +46,5 @@ Stream<List<CallSessionModel>> mergeCallHistory(
 /// The other person on the call, whoever started it.
 String callPeerName(CallSessionModel call, String? selfUid) {
   final name = call.callerUid == selfUid ? call.receiverName : call.callerName;
-  return name == null || name.isEmpty ? 'Family member' : name;
+  return name == null || name.isEmpty ? l10n.familyMember : name;
 }

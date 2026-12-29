@@ -59,7 +59,7 @@
                 android:layout_width="80dp"
                 android:layout_height="80dp"
                 android:background="@drawable/call_decline_background"
-                android:contentDescription="Decline"
+                android:contentDescription="@string/decline"
                 android:padding="22dp"
                 android:rotation="135"
                 android:scaleType="fitCenter"
@@ -70,7 +70,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:importantForAccessibility="no"
-                android:text="Decline"
+                android:text="@string/decline"
                 android:textColor="#FFFFFF"
                 android:textSize="18sp"/>
         </LinearLayout>
@@ -87,7 +87,7 @@
                 android:layout_width="80dp"
                 android:layout_height="80dp"
                 android:background="@drawable/call_answer_background"
-                android:contentDescription="Answer"
+                android:contentDescription="@string/answer"
                 android:padding="22dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_call"/>
@@ -97,7 +97,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
                 android:importantForAccessibility="no"
-                android:text="Answer"
+                android:text="@string/answer"
                 android:textColor="#FFFFFF"
                 android:textSize="18sp"/>
         </LinearLayout>

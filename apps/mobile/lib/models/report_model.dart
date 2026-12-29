@@ -1,15 +1,21 @@
+import '../l10n/l10n.dart';
+
 enum ReportType { moment, media, announcement, message, person }
 
 enum ReportReason {
-  bullying('Bullying or hate'),
-  sexual('Nudity or sexual content'),
-  violence('Violence or threats'),
-  child('A child may be at risk'),
-  other('Something else');
+  bullying,
+  sexual,
+  violence,
+  child,
+  other;
 
-  const ReportReason(this.label);
-
-  final String label;
+  String get label => switch (this) {
+        bullying => l10n.bullyingOrHate,
+        sexual => l10n.nudityOrSexualContent,
+        violence => l10n.violenceOrThreats,
+        child => l10n.aChildMayBeAtRisk,
+        other => l10n.somethingElse,
+      };
 }
 
 /// What someone is reporting, with enough for an admin to judge it.

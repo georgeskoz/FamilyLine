@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/friendly_errors.dart';
+import '../l10n/l10n.dart';
 import 'call_diagnostics.dart';
 
 class CallPermissionDeniedException implements FriendlyException {
   @override
   String get message =>
-      'FamilyLine needs your microphone, and your camera for video calls. Turn '
-      'them on for FamilyLine in your phone Settings, then try again.';
+      l10n.familylineNeedsYourMicrophoneAndYour;
 
   @override
   String toString() => message;
@@ -54,26 +54,24 @@ Future<void> showCallPermissionDeniedDialog(
     context: context,
     builder: (_) => AlertDialog(
       title: Text(
-        cameraOnly ? 'Turn on your camera' : 'Turn on your microphone',
+        cameraOnly ? l10n.turnOnYourCamera : l10n.turnOnYourMicrophone,
       ),
       content: Text(
         cameraOnly
-            ? 'FamilyLine needs your camera so your family can see you. Tap Open '
-                'Settings and turn it on. Your phone may end this call when you do.'
-            : 'FamilyLine needs your microphone so your family can hear you, and '
-                'your camera for video calls. Tap Open Settings and turn them on.',
+            ? l10n.familylineNeedsYourCameraSoYour
+            : l10n.familylineNeedsYourMicrophoneSoYour,
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Not now'),
+          child: Text(l10n.notNow),
         ),
         TextButton(
           onPressed: () {
             Navigator.of(context).pop();
             openAppSettings();
           },
-          child: const Text('Open Settings'),
+          child: Text(l10n.openSettings),
         ),
       ],
     ),
@@ -84,7 +82,7 @@ Future<void> showCallErrorDialog(BuildContext context, Object error) {
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: const Text('The call didn’t start'),
+      title: Text(l10n.theCallDidntStart),
       content: Text(describeCallError(error)),
       actions: [
         TextButton(

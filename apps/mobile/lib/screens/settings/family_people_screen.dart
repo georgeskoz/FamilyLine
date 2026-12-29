@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/family_group_model.dart';
 import '../../models/family_member_model.dart';
 import '../../models/report_model.dart';
@@ -27,11 +28,11 @@ class FamilyPeopleScreen extends ConsumerWidget {
     final group = groupsAsync.valueOrNull?.where((g) => g.id == groupId).firstOrNull;
     if (group == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('People')),
+        appBar: AppBar(title: Text(l10n.people)),
         body: Center(
           child: groupsAsync.isLoading
               ? const CircularProgressIndicator()
-              : const Text('You’re not in this family any more.'),
+              : Text(l10n.youreNotInThisFamilyAny),
         ),
       );
     }
@@ -47,10 +48,10 @@ class FamilyPeopleScreen extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
           if (peopleAsync.hasError)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
               child: Text(
-                'We couldn’t load the people in this family. Please try again in a moment.',
+                l10n.weCouldntLoadThePeopleIn,
                 textAlign: TextAlign.center,
               ),
             )
@@ -89,7 +90,7 @@ class FamilyPeopleScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
-                  'Plus ${linked == 1 ? '1 person' : '$linked people'} from linked families.',
+                  l10n.plusFromLinkedFamilies(linked == 1 ? l10n.n1Person : l10n.peopleCount(linked)),
                   style: const TextStyle(color: AppColors.textSecondary),
                 ),
               ),
@@ -106,7 +107,7 @@ class FamilyPeopleScreen extends ConsumerWidget {
               side: const BorderSide(color: AppColors.dangerText),
             ),
             icon: const Icon(Icons.logout),
-            label: const Text('Leave this family'),
+            label: Text(l10n.leaveThisFamily),
           ),
         ],
       ),
@@ -138,7 +139,7 @@ List<FamilyMemberModel> _inOrder(
 }
 
 String _nameOf(FamilyMemberModel person) =>
-    person.displayName.trim().isEmpty ? 'this person' : person.displayName.trim();
+    person.displayName.trim().isEmpty ? l10n.thisPerson : person.displayName.trim();
 
 class _PersonAvatar extends StatelessWidget {
   const _PersonAvatar(this.person);
@@ -182,31 +183,31 @@ class _PersonTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final details = isBlocked
-        ? 'Blocked'
+        ? l10n.blocked
         : isAdmin
-        ? 'Family admin'
+        ? l10n.familyAdmin
         : person.relationshipPending == true
             ? null
             : relationshipChoiceLabels[person.relationship];
     return ListTile(
       leading: _PersonAvatar(person),
-      title: Text(isSelf ? '${person.displayName} (you)' : person.displayName),
+      title: Text(isSelf ? l10n.nameIsYou(person.displayName) : person.displayName),
       subtitle: details == null ? null : Text(details),
       trailing: isSelf
           ? null
           : PopupMenuButton<void>(
-              tooltip: 'Choices for ${person.displayName}',
+              tooltip: l10n.choicesFor(person.displayName),
               itemBuilder: (_) => [
                 if (canManage)
-                  PopupMenuItem(onTap: onMakeAdmin, child: const Text('Make family admin')),
-                PopupMenuItem(onTap: onReport, child: const Text('Report')),
-                PopupMenuItem(onTap: onBlock, child: Text(isBlocked ? 'Unblock' : 'Block')),
+                  PopupMenuItem(onTap: onMakeAdmin, child: Text(l10n.makeFamilyAdmin)),
+                PopupMenuItem(onTap: onReport, child: Text(l10n.report)),
+                PopupMenuItem(onTap: onBlock, child: Text(isBlocked ? l10n.unblock : l10n.block)),
                 if (canManage)
                   PopupMenuItem(
                     onTap: onRemove,
-                    child: const Text(
-                      'Remove from family',
-                      style: TextStyle(color: AppColors.dangerText),
+                    child: Text(
+                      l10n.removeFromFamily,
+                      style: const TextStyle(color: AppColors.dangerText),
                     ),
                   ),
               ],
@@ -228,7 +229,7 @@ Future<bool> _confirm(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(
@@ -285,9 +286,9 @@ Future<void> _makeAdmin(
   final service = ref.read(firestoreServiceProvider);
   final confirmed = await _confirm(
     context,
-    title: 'Make $name the admin?',
-    message: 'You’ll stay in ${group.name}, but only $name will be able to manage it.',
-    action: 'Make admin',
+    title: l10n.makeTheAdmin(name),
+    message: l10n.youllStayInButOnlyWill(group.name, name),
+    action: l10n.makeAdmin,
     danger: false,
   );
   if (!confirmed || !context.mounted) return;
@@ -298,8 +299,8 @@ Future<void> _makeAdmin(
       adminUid: group.adminUid,
       newAdminUid: person.uid,
     ),
-    done: '$name is now the admin. You can choose how you’re related in Settings.',
-    fallback: 'We couldn’t change the admin. Please try again.',
+    done: l10n.isNowTheAdminYouCan(name),
+    fallback: l10n.weCouldntChangeTheAdminPlease,
   );
 }
 
@@ -314,14 +315,13 @@ Future<void> _remove(
   final hasLinks = group.connectedGroupIds?.isNotEmpty ?? false;
   final confirmed = await _confirm(
     context,
-    title: 'Remove $name from ${group.name}?',
+    title: l10n.removeFrom(name, group.name),
     message: [
-      'They won’t be able to call this family or see its moments, albums and news. '
-          'What they shared stays.',
-      'Your family code will change, so the old one stops working.',
-      if (hasLinks) 'They may still see families that are linked to yours.',
+      l10n.theyWontBeAbleToCall,
+      l10n.yourFamilyCodeWillChangeSo,
+      if (hasLinks) l10n.theyMayStillSeeFamiliesThat,
     ].join('\n\n'),
-    action: 'Remove',
+    action: l10n.remove,
   );
   if (!confirmed || !context.mounted) return;
   await _runAndTell(
@@ -331,8 +331,8 @@ Future<void> _remove(
       adminUid: group.adminUid,
       memberUid: person.uid,
     ),
-    done: '$name was removed. Your family has a new code.',
-    fallback: 'We couldn’t remove $name. Please try again.',
+    done: l10n.wasRemovedYourFamilyHasA(name),
+    fallback: l10n.weCouldntRemovePleaseTryAgain(name),
   );
 }
 
@@ -358,10 +358,9 @@ Future<void> startLeavingFamily(
   if (group.adminUid != uid) {
     final confirmed = await _confirm(
       context,
-      title: 'Leave ${group.name}?',
-      message: 'You won’t see its moments, albums and news any more. What you shared stays. '
-          'You’ll need the family code to come back.',
-      action: 'Leave',
+      title: l10n.leaveQuestion(group.name),
+      message: l10n.youWontSeeItsMomentsAlbums,
+      action: l10n.leave,
     );
     if (!confirmed) return;
   } else {
@@ -375,10 +374,9 @@ Future<void> startLeavingFamily(
     if (others.isEmpty) {
       final confirmed = await _confirm(
         context,
-        title: 'Leave and close ${group.name}?',
-        message: 'You’re the only one here, so the family will close and its code will stop '
-            'working. Nothing is deleted. FamilyLine support can open it again if you ask.',
-        action: 'Leave and close',
+        title: l10n.leaveAndCloseQuestion(group.name),
+        message: l10n.youreTheOnlyOneHereSo,
+        action: l10n.leaveAndClose,
       );
       if (!confirmed) return;
     } else {
@@ -387,9 +385,9 @@ Future<void> startLeavingFamily(
       final name = _nameOf(newAdmin);
       final confirmed = await _confirm(
         context,
-        title: 'Leave ${group.name}?',
-        message: '$name will be the new admin. You’ll need the family code to come back.',
-        action: 'Leave',
+        title: l10n.leaveQuestion(group.name),
+        message: l10n.willBeTheNewAdminYoull(name),
+        action: l10n.leave,
       );
       if (!confirmed) return;
     }
@@ -400,8 +398,8 @@ Future<void> startLeavingFamily(
   final left = await _runAndTell(
     context,
     work: () => service.leaveFamilyGroup(group: group, uid: uid, newAdminUid: newAdmin?.uid),
-    done: 'You left ${group.name}.',
-    fallback: 'We couldn’t take you out of the family. Please try again.',
+    done: l10n.youLeft(group.name),
+    fallback: l10n.weCouldntTakeYouOutOf,
   );
   if (!left) return;
   if (selected.state == group.id) selected.state = null;
@@ -418,7 +416,7 @@ Future<bool> _load(BuildContext context, Future<void> Function() work) async {
     messenger.showSnackBar(SnackBar(
       content: Text(friendlyError(
         err,
-        fallback: 'We couldn’t load the people in this family. Please try again in a moment.',
+        fallback: l10n.weCouldntLoadThePeopleIn,
       )),
     ));
     return false;
@@ -446,13 +444,13 @@ Future<FamilyMemberModel?> _chooseNewAdmin(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Who should be the new admin?',
+                    l10n.whoShouldBeTheNewAdmin,
                     style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
                   ),
                   const SizedBox(height: 8),
-                  Text('You’re the admin of ${group.name}. Choose who takes over before you leave.'),
+                  Text(l10n.youreTheAdminOfChooseWho(group.name)),
                 ],
               ),
             ),

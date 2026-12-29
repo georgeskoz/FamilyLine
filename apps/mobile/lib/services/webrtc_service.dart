@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 import 'call_diagnostics.dart';
 import 'call_permissions.dart';
@@ -193,7 +194,7 @@ class WebRtcService {
             .map((event) => event.snapshot.value == true)
             .firstWhere((connected) => connected);
       },
-      stageLabel: 'Connecting to FamilyLine…',
+      stageLabel: l10n.connectingToFamilyline,
       timeout: signalingTimeouts.signalingOnline,
       timeoutMessage: callServerUnreachableMessage,
     );
@@ -261,10 +262,11 @@ class WebRtcService {
       );
       return stream;
     },
-        stageLabel: camera ? 'Starting camera…' : 'Starting microphone…',
+        stageLabel: camera ? l10n.startingCamera : l10n.startingMicrophone,
         timeout: signalingTimeouts.userMedia,
-        timeoutMessage:
-            'The ${camera ? 'camera' : 'microphone'} did not start within 20 seconds. Close other apps using it and try again.');
+        timeoutMessage: camera
+            ? l10n.theCameraDidNotStartWithin
+            : l10n.theMicrophoneDidNotStartWithin);
   }
 
   /// Opens the microphone or camera, and closes it again if the call ended
@@ -308,7 +310,7 @@ class WebRtcService {
       final offer = await _step(
         'createOffer',
         () => pc.createOffer(),
-        stageLabel: 'Getting ready…',
+        stageLabel: l10n.gettingReady,
         timeout: signalingTimeouts.sdp,
       );
       _localSdpSummary = summarizeSdp(offer.sdp);
@@ -324,7 +326,7 @@ class WebRtcService {
           'type': offer.type,
           'sdp': offer.sdp,
         }),
-        stageLabel: 'Calling…',
+        stageLabel: l10n.calling,
         timeout: signalingTimeouts.signalingWrite,
         timeoutMessage: callServerUnreachableMessage,
       );
@@ -398,21 +400,21 @@ class WebRtcService {
       final offerSnap = await _step(
         'wait for offer from RTDB',
         () => _waitForSignal('${_callPath(callId)}/offer'),
-        stageLabel: 'Connecting…',
+        stageLabel: l10n.connecting,
       );
       final sdp = offerSnap['sdp'] as String?;
       final type = offerSnap['type'] as String?;
       if (sdp == null || type == null) {
         throw CallSetupException(
           'wait for offer from RTDB',
-          'They may have hung up or lost their connection. Try calling them back.',
+          l10n.theyMayHaveHungUpOr,
         );
       }
 
       await _step(
         'setRemoteDescription(offer)',
         () => _setRemoteDescription(RTCSessionDescription(sdp, type)),
-        stageLabel: 'Connecting…',
+        stageLabel: l10n.connecting,
         timeout: signalingTimeouts.sdp,
       );
       await _acceptVideoLine(pc);
@@ -435,7 +437,7 @@ class WebRtcService {
           'type': answer.type,
           'sdp': answer.sdp,
         }),
-        stageLabel: 'Connecting…',
+        stageLabel: l10n.connecting,
         timeout: signalingTimeouts.signalingWrite,
         timeoutMessage: callServerUnreachableMessage,
       );
@@ -518,7 +520,7 @@ class WebRtcService {
       final granted = await _step(
         'requestCallMediaPermissions',
         () => requestCallMediaPermissions(video: callType == CallType.video),
-        stageLabel: 'Getting ready…',
+        stageLabel: l10n.gettingReady,
       );
       if (!granted) {
         throw CallPermissionDeniedException();
@@ -567,7 +569,7 @@ class WebRtcService {
     final iceServers = await _step(
       'get call relay',
       () => relay,
-      stageLabel: 'Getting ready…',
+      stageLabel: l10n.gettingReady,
     );
     final pc = await _step(
       'createPeerConnection',
@@ -576,7 +578,7 @@ class WebRtcService {
         'sdpSemantics': 'unified-plan',
         'iceCandidatePoolSize': 10,
       }),
-      stageLabel: 'Getting ready…',
+      stageLabel: l10n.gettingReady,
       timeout: signalingTimeouts.peerConnection,
     );
     if (_currentCallId != callId) {
@@ -841,7 +843,7 @@ class WebRtcService {
         signalingTimeouts.offerWait,
         onTimeout: () => throw CallSetupException(
           'wait for offer from RTDB',
-          'They may have hung up or lost their connection. Try calling them back.',
+          l10n.theyMayHaveHungUpOr,
         ),
       );
     } finally {

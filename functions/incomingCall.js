@@ -30,6 +30,8 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
     callId,
     // Anyone can choose any name, so a caller from outside the family is marked.
     callerName: call.groupId ? name : `${name || 'Someone'} (not in your family)`,
+    // Apps that speak French too mark the name themselves, in the phone's language.
+    ...(call.groupId ? {} : { outsiderName: name }),
     type: call.type === 'video' ? 'video' : 'voice',
     startedAt: createdAtMs,
   };

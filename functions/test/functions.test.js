@@ -218,6 +218,7 @@ describe('ringing the receiver', () => {
       ['t1', 't2']
     );
     assert.equal(sent[0].payload.callerName, 'Ann (not in your family)');
+    assert.equal(sent[0].payload.outsiderName, 'Ann');
   });
   test('does not ring for a call that is over or too old', async () => {
     docs['callSessions/c'] = { ...call, status: 'ended' };

@@ -5,6 +5,7 @@ import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/chat_message_model.dart';
 import '../../models/conversation_model.dart';
 import '../../models/family_member_model.dart';
@@ -34,10 +35,10 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Messages'),
+        title: Text(l10n.messages),
         actions: [
           IconButton(
-            tooltip: 'Search',
+            tooltip: l10n.search,
             onPressed: uid.isEmpty
                 ? null
                 : () => Navigator.of(context).push(
@@ -57,7 +58,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
             child: Text(
               friendlyError(
                 err,
-                fallback: 'We couldn’t load your messages. Please try again in a moment.',
+                fallback: l10n.weCouldntLoadYourMessagesPlease,
               ),
               textAlign: TextAlign.center,
             ),
@@ -111,7 +112,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.archive_outlined, color: AppColors.primary),
                   title: Text(
-                    'Archived chats (${archived.length})',
+                    l10n.archivedChats(archived.length),
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   trailing: Icon(
@@ -160,7 +161,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                   onPressed: () =>
                       _openNewMessageSheet(context, ref, otherMembers),
                   icon: const Icon(Icons.edit),
-                  label: const Text('New message'),
+                  label: Text(l10n.newMessage),
                 ),
     );
   }
@@ -180,7 +181,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
             children: [
               Text(
-                'Who do you want to message?',
+                l10n.whoDoYouWantToMessage,
                 style: Theme.of(sheetContext).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -263,7 +264,7 @@ class _SwipeConversationTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
         ),
         child: Text(
-          archived ? 'Unarchive' : 'Archive',
+          archived ? l10n.unarchive : l10n.archive,
           style: const TextStyle(
             color: Colors.white,
             fontWeight: FontWeight.w700,
@@ -306,7 +307,7 @@ class _EmptyInbox extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              'No messages yet',
+              l10n.noMessagesYet,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -315,8 +316,8 @@ class _EmptyInbox extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               canStart
-                  ? 'Send a private note to someone in your family.'
-                  : 'When someone joins your family, you can message them here.',
+                  ? l10n.sendAPrivateNoteToSomeone
+                  : l10n.whenSomeoneJoinsYourFamilyYou,
               textAlign: TextAlign.center,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
@@ -325,7 +326,7 @@ class _EmptyInbox extends StatelessWidget {
               ElevatedButton.icon(
                 onPressed: onNewMessage,
                 icon: const Icon(Icons.edit_square),
-                label: const Text('Send a message'),
+                label: Text(l10n.sendAMessage),
               ),
             ],
           ],
@@ -355,8 +356,8 @@ class _ConversationTile extends StatelessWidget {
     final unread = conversation.unreadFor(selfUid);
     final name = conversation.otherName(selfUid);
     final preview = conversation.lastMessageText.trim().isEmpty
-        ? 'No messages yet'
-        : conversation.lastMessageText;
+        ? l10n.noMessagesYet
+        : savedChatText(conversation.lastMessageText);
     final when = conversation.lastMessageAt > 0
         ? timeago.format(
             DateTime.fromMillisecondsSinceEpoch(conversation.lastMessageAt),
@@ -390,7 +391,7 @@ class _ConversationTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      isMine ? 'You: $preview' : preview,
+                      isMine ? l10n.youWrote(preview) : preview,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -436,11 +437,11 @@ class _ConversationTile extends StatelessWidget {
                 ),
               ],
               PopupMenuButton<void>(
-                tooltip: 'More choices for $name',
+                tooltip: l10n.moreChoicesFor(name),
                 itemBuilder: (_) => [
                   PopupMenuItem(
                     onTap: () => onArchiveChanged(!archived),
-                    child: Text(archived ? 'Move back to messages' : 'Archive this chat'),
+                    child: Text(archived ? l10n.moveBackToMessages : l10n.archiveThisChat),
                   ),
                 ],
               ),
@@ -531,8 +532,8 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
         title: TextField(
           controller: _controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Search chats',
+          decoration: InputDecoration(
+            hintText: l10n.searchChats,
             border: InputBorder.none,
           ),
           onChanged: (value) {
@@ -549,9 +550,9 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
               padding: const EdgeInsets.all(16),
               children: [
                 if (_nameMatches.isNotEmpty) ...[
-                  const Text(
-                    'People',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                  Text(
+                    l10n.people,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
                   for (final c in _nameMatches)
@@ -578,9 +579,9 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                   const SizedBox(height: 16),
                 ],
                 if (_hits.isNotEmpty) ...[
-                  const Text(
-                    'Messages',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+                  Text(
+                    l10n.messages,
+                    style: const TextStyle(fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
                   for (final hit in _hits)
@@ -588,7 +589,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                       contentPadding: EdgeInsets.zero,
                       title: Text(hit.conversation.otherName(widget.selfUid)),
                       subtitle: Text(
-                        hit.message.previewText,
+                        savedChatText(hit.message.previewText),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -612,12 +613,12 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                     _controller.text.trim().isNotEmpty &&
                     _nameMatches.isEmpty &&
                     _hits.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 40),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 40),
                     child: Center(
                       child: Text(
-                        'Nothing found. Try a different word or name.',
-                        style: TextStyle(color: AppColors.textSecondary),
+                        l10n.nothingFoundTryADifferentWord,
+                        style: const TextStyle(color: AppColors.textSecondary),
                       ),
                     ),
                   ),

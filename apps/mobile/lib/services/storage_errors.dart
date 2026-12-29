@@ -2,6 +2,7 @@
 // can be unit tested without a device or Firebase.
 
 import '../core/friendly_errors.dart';
+import '../l10n/l10n.dart';
 
 enum StorageStage { upload, downloadUrl }
 
@@ -24,20 +25,19 @@ String storageErrorMessage({required String? code, required StorageStage stage})
     case 'bucket-not-found':
     case 'project-not-found':
       return stage == StorageStage.upload
-          ? 'Photo and video storage is not switched on for FamilyLine yet, so '
-              'nothing was sent.'
-          : 'We couldn’t finish sending that. Please try again.';
+          ? l10n.photoAndVideoStorageIsNot
+          : l10n.weCouldntFinishSendingThatPlease;
     case 'unauthorized':
     case 'unauthenticated':
-      return 'You can’t add that here. Sign out, sign in again, and retry.';
+      return l10n.youCantAddThatHereSign;
     case 'quota-exceeded':
-      return 'FamilyLine’s photo and video storage is full for now.';
+      return l10n.familylinesPhotoAndVideoStorageIs;
     case 'retry-limit-exceeded':
     case 'network-request-failed':
-      return 'The connection was lost. Check your internet and try again.';
+      return l10n.theConnectionWasLostCheckYour;
     case 'canceled':
-      return 'Sending was cancelled.';
+      return l10n.sendingWasCancelled;
     default:
-      return 'We couldn’t send that. Please try again.';
+      return l10n.weCouldntSendThatPleaseTry;
   }
 }

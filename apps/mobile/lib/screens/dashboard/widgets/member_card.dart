@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/constants.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/family_member_model.dart';
 
 class MemberCard extends StatelessWidget {
@@ -44,23 +45,23 @@ class MemberCard extends StatelessWidget {
               children: [
                 if (onMessage != null) _ContactAction(
                   icon: Icons.chat_bubble,
-                  label: 'Message',
+                  label: l10n.message,
                   color: AppColors.primary,
-                  semanticsLabel: 'Message ${member.displayName}',
+                  semanticsLabel: l10n.messageName(member.displayName),
                   onPressed: onMessage!,
                 ),
                 _ContactAction(
                   icon: Icons.phone,
-                  label: 'Call',
+                  label: l10n.call,
                   color: AppColors.voiceCallText,
-                  semanticsLabel: 'Call ${member.displayName}',
+                  semanticsLabel: l10n.callName(member.displayName),
                   onPressed: onVoiceCall,
                 ),
                 _ContactAction(
                   icon: Icons.videocam,
-                  label: 'Video',
+                  label: l10n.video,
                   color: AppColors.videoCall,
-                  semanticsLabel: 'Video call ${member.displayName}',
+                  semanticsLabel: l10n.videoCallName(member.displayName),
                   onPressed: onVideoCall,
                 ),
               ],

@@ -124,6 +124,18 @@ final class CallKitManager: NSObject {
 
   // MARK: - Calls
 
+  /// Who is calling, in this phone's language.
+  private func label(_ data: [AnyHashable: Any]) -> String? {
+    // Only pushes for calls from outside the family have the name by itself.
+    guard let outsider = data["outsiderName"] as? String else {
+      return data["callerName"] as? String
+    }
+    let name = outsider.isEmpty
+      ? NSLocalizedString("Someone", comment: "A caller with no name") : outsider
+    return String(
+      format: NSLocalizedString("%@ (not in your family)", comment: "A caller"), name)
+  }
+
   private func ring(
     callId: String,
     callerName: String?,
@@ -150,7 +162,7 @@ final class CallKitManager: NSObject {
   }
 
   private func update(_ callerName: String?, video: Bool) -> CXCallUpdate {
-    let name = callerName.flatMap { $0.isEmpty ? nil : $0 } ?? "Family member"
+    let name = callerName.flatMap { $0.isEmpty ? nil : $0 } ?? NSLocalizedString("Family member", comment: "A caller with no name")
     let update = CXCallUpdate()
     update.remoteHandle = CXHandle(type: .generic, value: name)
     update.localizedCallerName = name
@@ -229,7 +241,7 @@ extension CallKitManager: PKPushRegistryDelegate {
   ) {
     let data = payload.dictionaryPayload
     let callId = data["callId"] as? String
-    let callerName = data["callerName"] as? String
+    let callerName = label(data)
     let video = data["type"] as? String == "video"
     stayAwake()
 

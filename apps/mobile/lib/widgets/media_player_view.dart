@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import '../l10n/l10n.dart';
+
 /// Plays a shared video or voice clip, with a scrubber and tap to pause.
 class MediaPlayerView extends StatefulWidget {
   const MediaPlayerView({super.key, required this.url, this.audioOnly = false});
@@ -51,14 +53,13 @@ class _MediaPlayerViewState extends State<MediaPlayerView> {
   Widget build(BuildContext context) {
     final value = _controller.value;
     if (_failed || value.hasError) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Text(
-            'This clip cannot be played on this phone. Try opening it on the '
-            'FamilyLine website.',
+            l10n.thisClipCannotBePlayedOn,
             textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white),
+            style: const TextStyle(color: Colors.white),
           ),
         ),
       );
@@ -84,7 +85,7 @@ class _MediaPlayerViewState extends State<MediaPlayerView> {
                   ),
                 if (widget.audioOnly || !value.isPlaying)
                   IconButton(
-                    tooltip: value.isPlaying ? 'Pause' : 'Play',
+                    tooltip: value.isPlaying ? l10n.pause : l10n.play,
                     onPressed: _toggle,
                     iconSize: 72,
                     color: Colors.white70,

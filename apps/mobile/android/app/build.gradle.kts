@@ -32,6 +32,12 @@ android {
         versionName = flutter.versionName
     }
 
+    bundle {
+        // Google Play would leave out French on an English phone, where someone
+        // can still pick it in the app.
+        language { enableSplit = false }
+    }
+
     buildTypes {
         release {
             // GitHub builds with a throwaway debug key. tool/sign_android.sh then signs

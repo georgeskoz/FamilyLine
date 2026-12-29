@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/friendly_errors.dart';
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/album_model.dart';
 import '../../providers/gallery_provider.dart';
 import '../../services/auth_service.dart';
@@ -49,13 +50,13 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete this album?'),
-        content: Text('“${album.name}” and all its photos and videos will be gone for everyone. You can’t undo this.'),
+        title: Text(l10n.deleteThisAlbum),
+        content: Text(l10n.andAllItsPhotosAndVideos(album.name)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.keepIt)),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: AppColors.danger)),
+            child: Text(l10n.delete, style: const TextStyle(color: AppColors.danger)),
           ),
         ],
       ),
@@ -117,20 +118,20 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(isVideo ? 'Add this video?' : 'Add this photo?'),
+        title: Text(isVideo ? l10n.addThisVideo : l10n.addThisPhoto),
         content: TextField(
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Say something about it (optional)',
+          decoration: InputDecoration(
+            labelText: l10n.saySomethingAboutItOptional,
           ),
           onChanged: (value) => caption = value,
           onSubmitted: (_) => Navigator.pop(ctx, caption),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, caption),
-            child: const Text('Add to album'),
+            child: Text(l10n.addToAlbum),
           ),
         ],
       ),
@@ -149,7 +150,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(_album?.name ?? 'Album'),
+        title: Text(_album?.name ?? l10n.album),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.go('/gallery'),
@@ -158,7 +159,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
           if (_album != null &&
               _album!.createdByUid == ref.watch(authStateProvider).valueOrNull?.uid)
             IconButton(
-              tooltip: 'Delete album',
+              tooltip: l10n.deleteAlbum,
               icon: const Icon(Icons.delete_outline),
               onPressed: () => _deleteAlbum(),
             ),
@@ -170,7 +171,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
           if (_loadingAlbum)
             const LinearProgressIndicator()
           else if (_album == null)
-            const Text('This album is no longer available.')
+            Text(l10n.thisAlbumIsNoLongerAvailable)
           else
             ElevatedButton.icon(
               onPressed: _uploading ? null : _add,
@@ -181,20 +182,20 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.add_a_photo_outlined),
-              label: Text(_uploading ? 'Adding…' : 'Add a photo or video'),
+              label: Text(_uploading ? l10n.adding : l10n.addAPhotoOrVideo),
             ),
           const SizedBox(height: 20),
           mediaAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (_, __) => const ErrorNotice(
-              'We couldn’t load these photos. Please try again in a moment.',
+            error: (_, __) => ErrorNotice(
+              l10n.weCouldntLoadThesePhotosPlease,
             ),
             data: (media) {
               if (media.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 32),
                   child: Center(child: Text(
-                      'This album is empty. Add the first photo or video.',
+                      l10n.thisAlbumIsEmptyAddThe,
                       textAlign: TextAlign.center,
                     )),
                 );

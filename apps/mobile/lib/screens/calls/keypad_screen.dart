@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
+import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
 import '../../providers/contacts_provider.dart';
 import '../../providers/members_provider.dart';
@@ -40,7 +41,7 @@ class _KeypadScreenState extends ConsumerState<KeypadScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Keypad')),
+      appBar: AppBar(title: Text(l10n.keypad)),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -88,7 +89,7 @@ class _KeypadScreenState extends ConsumerState<KeypadScreen> {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
-                _number.isEmpty ? 'Type a number' : _number,
+                _number.isEmpty ? l10n.typeANumber : _number,
                 style: TextStyle(
                   fontSize: _number.isEmpty ? 20 : 34,
                   fontWeight: FontWeight.w600,
@@ -105,7 +106,7 @@ class _KeypadScreenState extends ConsumerState<KeypadScreen> {
                     onLongPress: () => setState(() => _number = ''),
                     child: IconButton(
                       onPressed: _delete,
-                      icon: const Icon(Icons.backspace_outlined, semanticLabel: 'Delete'),
+                      icon: Icon(Icons.backspace_outlined, semanticLabel: l10n.delete),
                     ),
                   ),
           ),
@@ -121,21 +122,21 @@ class _KeypadScreenState extends ConsumerState<KeypadScreen> {
 
     if (relative != null) {
       return _stack([
-        _note('${relative.displayName} is on FamilyLine, so this call is free.'),
+        _note(l10n.isOnFamilylineSoThisCall(relative.displayName)),
         ElevatedButton.icon(
           onPressed: () => callMember(context, relative, CallType.voice),
           icon: const Icon(Icons.phone),
-          label: Text('Call ${relative.displayName}'),
+          label: Text(l10n.callName(relative.displayName)),
         ),
         OutlinedButton.icon(
           onPressed: () => callMember(context, relative, CallType.video),
           icon: const Icon(Icons.videocam),
-          label: const Text('Video call'),
+          label: Text(l10n.videoCall),
         ),
       ]);
     }
 
-    var who = 'this number';
+    var who = l10n.thisNumber;
     for (final (:contact, relative: _) in ref.watch(contactEntriesProvider)) {
       if (contact.name.isNotEmpty &&
           contact.numbers.any((number) => isSamePhone(number, _number))) {

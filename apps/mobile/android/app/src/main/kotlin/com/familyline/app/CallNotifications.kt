@@ -30,10 +30,11 @@ object CallNotifications {
 
     private fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val words = AppLanguage.words(context)
         val ringing = NotificationChannel(
-            RINGING_CHANNEL, "Incoming calls", NotificationManager.IMPORTANCE_HIGH,
+            RINGING_CHANNEL, words.getString(R.string.incoming_calls), NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = "Rings when someone calls you"
+            description = words.getString(R.string.incoming_calls_description)
             setSound(
                 RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
                 AudioAttributes.Builder()
@@ -46,7 +47,9 @@ object CallNotifications {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
         val ongoing = NotificationChannel(
-            ONGOING_CHANNEL, "Call in progress", NotificationManager.IMPORTANCE_LOW,
+            ONGOING_CHANNEL,
+            words.getString(R.string.call_in_progress),
+            NotificationManager.IMPORTANCE_LOW,
         )
         context.getSystemService(NotificationManager::class.java)
             .createNotificationChannels(listOf(ringing, ongoing))
@@ -70,7 +73,7 @@ object CallNotifications {
         return NotificationCompat.Builder(context, RINGING_CHANNEL)
             .setSmallIcon(R.drawable.ic_call)
             .setContentTitle(call.callerName)
-            .setContentText(describe(call))
+            .setContentText(describe(context, call))
             .setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(caller, decline, answer)
                     .setIsVideo(call.video),
@@ -92,6 +95,7 @@ object CallNotifications {
 
     fun ongoing(context: Context): Notification {
         createChannels(context)
+        val words = AppLanguage.words(context)
         val open = PendingIntent.getActivity(
             context,
             3,
@@ -100,16 +104,18 @@ object CallNotifications {
         )
         return NotificationCompat.Builder(context, ONGOING_CHANNEL)
             .setSmallIcon(R.drawable.ic_call)
-            .setContentTitle("FamilyLine call")
-            .setContentText("Tap to go back to your call")
+            .setContentTitle(words.getString(R.string.familyline_call))
+            .setContentText(words.getString(R.string.back_to_call))
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setContentIntent(open)
             .setOngoing(true)
             .build()
     }
 
-    fun describe(call: CallManager.Call) =
-        if (call.video) "Incoming video call" else "Incoming voice call"
+    fun describe(context: Context, call: CallManager.Call): String =
+        AppLanguage.words(context).getString(
+            if (call.video) R.string.incoming_video_call else R.string.incoming_voice_call,
+        )
 
     fun answerIntent(context: Context, callId: String): Intent =
         Intent(context, MainActivity::class.java)

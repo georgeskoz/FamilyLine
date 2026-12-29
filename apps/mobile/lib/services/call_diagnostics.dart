@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../core/friendly_errors.dart';
+import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 
 enum WebRtcCallStatus { idle, connecting, ringing, active, ended, failed }
@@ -17,9 +18,8 @@ class CallSetupException implements FriendlyException {
   String toString() => message;
 }
 
-const callServerUnreachableMessage =
-    'We can’t reach FamilyLine right now. Check your internet connection and '
-    'try again.';
+String get callServerUnreachableMessage =>
+    l10n.weCantReachFamilylineRightNow;
 
 const signalingTimeouts = (
   userMedia: Duration(seconds: 20),
@@ -42,7 +42,7 @@ Future<T> withStepTimeout<T>(
     timeout,
     onTimeout: () => throw CallSetupException(
       step,
-      message ?? 'The call took too long to start. Please try again.',
+      message ?? l10n.theCallTookTooLongTo,
     ),
   );
 }
@@ -53,13 +53,12 @@ String describeCallError(Object error) {
   if (error is TimeoutException) return callServerUnreachableMessage;
   return friendlyError(
     error,
-    fallback: 'We couldn’t connect this call. Please try again in a moment.',
+    fallback: l10n.weCouldntConnectThisCallPlease,
   );
 }
 
-const connectTimeoutMessage =
-    'You were both there, but the sound couldn’t get through. This can happen '
-    'on mobile data. Try again with both phones on Wi-Fi.';
+String get connectTimeoutMessage =>
+    l10n.youWereBothThereButThe;
 
 /// Counts local ICE candidates by type so a failed call shows whether STUN
 /// reached Google (srflx) or only local (host) addresses were found.
@@ -136,8 +135,8 @@ bool shouldPlayRingback({
 
 CallUiState _declined(String peerName) => CallUiState(
       phase: CallPhase.declined,
-      title: 'Call declined',
-      detail: '$peerName can’t talk right now. Try sending them a message.',
+      title: l10n.callDeclined,
+      detail: l10n.cantTalkRightNowTrySending(peerName),
     );
 
 /// Single source of truth for what the call screen shows. Pure so the stuck
@@ -154,7 +153,7 @@ CallUiState resolveCallUiState({
   if (failure != null) {
     return CallUiState(
       phase: CallPhase.failed,
-      title: 'The call didn’t work',
+      title: l10n.theCallDidntWork,
       detail: failure,
     );
   }
@@ -164,7 +163,7 @@ CallUiState resolveCallUiState({
   // The media link outlives the call by several seconds when the other person
   // hangs up, so a finished call wins over a live connection.
   if (rtc == WebRtcCallStatus.active && (status == null || !status.isOver)) {
-    return const CallUiState(phase: CallPhase.connected, title: 'Connected');
+    return CallUiState(phase: CallPhase.connected, title: l10n.connected);
   }
 
   final answered = session?.answeredAt != null;
@@ -173,62 +172,60 @@ CallUiState resolveCallUiState({
   if (ringTimedOut || status == CallSessionStatus.noAnswer) {
     return CallUiState(
       phase: CallPhase.noAnswer,
-      title: 'No answer',
+      title: l10n.noAnswer,
       detail: delivered
-          ? '$peerName didn’t pick up. Try sending them a message.'
-          : '$peerName’s phone didn’t ring. Ask them to open FamilyLine, then '
-              'call again.',
+          ? l10n.didntPickUpTrySendingThem(peerName)
+          : l10n.sPhoneDidntRingAskThem(peerName),
     );
   }
 
   if (status == CallSessionStatus.skipped) {
     return isCaller
         ? _declined(peerName)
-        : const CallUiState(phase: CallPhase.ended, title: 'Call ended');
+        : CallUiState(phase: CallPhase.ended, title: l10n.callEnded);
   }
 
   if (status == CallSessionStatus.ended) {
     if (!answered && isCaller) {
       return _declined(peerName);
     }
-    return const CallUiState(phase: CallPhase.ended, title: 'Call ended');
+    return CallUiState(phase: CallPhase.ended, title: l10n.callEnded);
   }
 
   if (rtc == WebRtcCallStatus.failed) {
-    return const CallUiState(
+    return CallUiState(
       phase: CallPhase.failed,
-      title: 'The call didn’t work',
-      detail: 'Please try again.',
+      title: l10n.theCallDidntWork,
+      detail: l10n.pleaseTryAgain,
     );
   }
   if (rtc == WebRtcCallStatus.ended) {
-    return const CallUiState(phase: CallPhase.ended, title: 'Call ended');
+    return CallUiState(phase: CallPhase.ended, title: l10n.callEnded);
   }
 
   if (status == CallSessionStatus.active) {
     return CallUiState(
       phase: CallPhase.connecting,
-      title: 'Connecting…',
+      title: l10n.connecting,
       detail: isCaller
-          ? '$peerName answered. One moment…'
-          : 'One moment…',
+          ? l10n.answeredOneMoment(peerName)
+          : l10n.oneMoment,
     );
   }
 
   if (rtc == WebRtcCallStatus.ringing && isCaller) {
     return CallUiState(
       phase: CallPhase.ringing,
-      title: delivered ? 'Ringing…' : 'Calling…',
+      title: delivered ? l10n.ringing : l10n.calling,
       detail: delivered
-          ? '$peerName’s phone is ringing.'
-          : 'Trying to reach $peerName. If their phone doesn’t ring, ask them '
-              'to open FamilyLine.',
+          ? l10n.sPhoneIsRinging(peerName)
+          : l10n.tryingToReachIfTheirPhone(peerName),
     );
   }
 
   return CallUiState(
     phase: CallPhase.preparing,
-    title: isCaller ? 'Calling…' : 'Connecting…',
+    title: isCaller ? l10n.calling : l10n.connecting,
     detail: stage,
   );
 }

@@ -13,6 +13,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../../core/constants.dart';
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/chat_message_model.dart';
 import '../../../widgets/media_source_sheet.dart';
 
@@ -100,8 +101,8 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
     if (!allowed) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(
-              'Turn on Microphone for FamilyLine in your phone Settings to record.',
+          SnackBar(content: Text(
+              l10n.turnOnMicrophoneForFamilylineIn,
             )),
         );
       }
@@ -250,7 +251,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            widget.replyTo!.senderName,
+                            savedChatText(widget.replyTo!.senderName),
                             style: const TextStyle(
                               fontWeight: FontWeight.w700,
                               color: AppColors.primary,
@@ -258,7 +259,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                             ),
                           ),
                           Text(
-                            widget.replyPreview ?? widget.replyTo!.preview,
+                            savedChatText(widget.replyPreview ?? widget.replyTo!.preview),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -345,7 +346,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
-                    tooltip: 'Add a photo or video',
+                    tooltip: l10n.addAPhotoOrVideo,
                     onPressed: _sending || _recording ? null : _pickAttachment,
                     style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
                     icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
@@ -361,11 +362,11 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                       textCapitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendText(),
-                      decoration: const InputDecoration(
-                        hintText: 'Message',
+                      decoration: InputDecoration(
+                        hintText: l10n.message,
                         counterText: '',
                         contentPadding:
-                            EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       ),
                     ),
                   ),
@@ -375,7 +376,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                       onLongPressStart: (_) => _startRecording(),
                       onLongPressEnd: (_) => _stopRecording(),
                       child: IconButton.filled(
-                        tooltip: _recording ? 'Stop recording' : 'Record a voice message',
+                        tooltip: _recording ? l10n.stopRecording : l10n.recordAVoiceMessage,
                         // Tap to start and tap to stop, or hold while talking.
                         onPressed: _recording ? _stopRecording : _startRecording,
                         style: IconButton.styleFrom(
@@ -389,7 +390,7 @@ class _ChatComposerBarState extends State<ChatComposerBar> {
                     )
                   else if (!_recordedReady)
                     IconButton.filled(
-                      tooltip: 'Send',
+                      tooltip: l10n.send,
                       onPressed: _sending ? null : _sendText,
                       style: IconButton.styleFrom(
                         backgroundColor: AppColors.primary,
@@ -459,7 +460,7 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('React', style: TextStyle(fontWeight: FontWeight.w700)),
+              Text(l10n.react, style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -481,7 +482,7 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
               const SizedBox(height: 8),
               ListTile(
                 leading: const Icon(Icons.reply),
-                title: const Text('Reply'),
+                title: Text(l10n.reply),
                 onTap: () {
                   Navigator.pop(ctx);
                   widget.onReply();
@@ -490,9 +491,9 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
               if (widget.onReport case final onReport?)
                 ListTile(
                   leading: const Icon(Icons.flag_outlined, color: AppColors.dangerText),
-                  title: const Text(
-                    'Report',
-                    style: TextStyle(color: AppColors.dangerText),
+                  title: Text(
+                    l10n.report,
+                    style: const TextStyle(color: AppColors.dangerText),
                   ),
                   onTap: () {
                     Navigator.pop(ctx);
@@ -593,7 +594,7 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    message.replyTo!.senderName,
+                                    savedChatText(message.replyTo!.senderName),
                                     style: TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 12,
@@ -601,7 +602,7 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                                     ),
                                   ),
                                   Text(
-                                    message.replyTo!.preview,
+                                    savedChatText(message.replyTo!.preview),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -654,7 +655,7 @@ class _ChatMessageBubbleState extends State<ChatMessageBubble> {
                   const SizedBox(height: 2),
                   Text(
                     isMine
-                        ? (message.read ? 'Read · $time' : 'Sent · $time')
+                        ? (message.read ? l10n.read(time) : l10n.sent(time))
                         : time,
                     style: const TextStyle(
                       fontSize: 11,
@@ -853,8 +854,8 @@ class _VideoMessageState extends State<_VideoMessage> {
         unawaited(c.dispose());
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('This video cannot be played on this phone.'),
+            SnackBar(
+              content: Text(l10n.thisVideoCannotBePlayedOn),
             ),
           );
         }

@@ -6,6 +6,7 @@ import 'package:timeago/timeago.dart' as timeago;
 
 import '../../../core/friendly_errors.dart';
 import '../../../core/theme.dart';
+import '../../../l10n/l10n.dart';
 import '../../../models/announcement_model.dart';
 import '../../../providers/announcement_provider.dart';
 import '../../../providers/groups_provider.dart';
@@ -105,10 +106,10 @@ class AnnouncementCard extends ConsumerWidget {
                     const SizedBox(width: 4),
                     Text(
                       item.isDirect
-                          ? (announcement.isPublic ? 'Your family · Public' : 'Your family')
+                          ? (announcement.isPublic ? l10n.yourFamilyPublic : l10n.yourFamily)
                           : isPublicNews
-                              ? 'Public'
-                              : 'Linked family',
+                              ? l10n.public
+                              : l10n.linkedFamily,
                       style: TextStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -164,9 +165,9 @@ class AnnouncementCard extends ConsumerWidget {
                 ],
                 if (announcement.eventDetails?.rsvpEnabled == true && !isPublicNews) ...[
                   const SizedBox(height: 6),
-                  const Text(
-                    'Are you coming? Tap to answer',
-                    style: TextStyle(
+                  Text(
+                    l10n.areYouComingTapToAnswer,
+                    style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       color: AppColors.announcementBorder,
@@ -220,7 +221,7 @@ class AnnouncementCard extends ConsumerWidget {
                   [
                     announcement.authorName,
                     announcement.isSharedCopy
-                        ? 'shared from ${announcement.sharedFromGroupName}'
+                        ? l10n.sharedFromInSentence(announcement.sharedFromGroupName ?? '')
                         : announcement.groupName,
                     if (when.isNotEmpty) when,
                   ].where((part) => part.trim().isNotEmpty).join(' · '),
@@ -233,7 +234,7 @@ class AnnouncementCard extends ConsumerWidget {
                     child: OutlinedButton.icon(
                       onPressed: () => _share(context, ref, announcement),
                       icon: const Icon(Icons.ios_share, size: 18),
-                      label: const Text('Share to my family'),
+                      label: Text(l10n.shareToMyFamily),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(0, 40),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -270,13 +271,13 @@ class AnnouncementCard extends ConsumerWidget {
           );
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Shared with your family.')),
+          SnackBar(content: Text(l10n.sharedWithYourFamily)),
         );
       }
     } catch (err) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyError(err, fallback: 'We couldn’t share that. Please try again.'))),
+          SnackBar(content: Text(friendlyError(err, fallback: l10n.weCouldntShareThatPleaseTry))),
         );
       }
     }
@@ -294,9 +295,9 @@ class _FlyerBadge extends StatelessWidget {
         color: AppColors.primary.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: const Text(
-        'Card',
-        style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+      child: Text(
+        l10n.card,
+        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -322,7 +323,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Family news',
+                l10n.familyNews,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: AppColors.primary,
@@ -332,7 +333,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
             TextButton.icon(
               onPressed: () => context.push('/moments/new-announcement'),
               icon: const Icon(Icons.campaign_outlined),
-              label: const Text('Add news'),
+              label: Text(l10n.addNews),
             ),
           ],
         ),
@@ -342,9 +343,9 @@ class AnnouncementFeedSection extends ConsumerWidget {
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Center(child: CircularProgressIndicator()),
           ),
-          error: (_, __) => const Text(
-            'We couldn’t load the news. Please try again in a moment.',
-            style: TextStyle(color: AppColors.dangerText),
+          error: (_, __) => Text(
+            l10n.weCouldntLoadTheNewsPlease,
+            style: const TextStyle(color: AppColors.dangerText),
           ),
           data: (_) {
             if (ranked.isEmpty) {
@@ -356,9 +357,9 @@ class AnnouncementFeedSection extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: AppColors.announcementBorder.withValues(alpha: 0.5)),
                 ),
-                child: const Text(
-                  'No news yet. Share a birthday, a wedding, a new baby or anything the family should know.',
-                  style: TextStyle(color: AppColors.textSecondary),
+                child: Text(
+                  l10n.noNewsYetShareABirthday,
+                  style: const TextStyle(color: AppColors.textSecondary),
                 ),
               );
             }
@@ -367,14 +368,14 @@ class AnnouncementFeedSection extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (direct.isNotEmpty) ...[
-                  const _SectionLabel(text: 'Your family'),
+                  _SectionLabel(text: l10n.yourFamily),
                   for (final item in direct) ...[
                     AnnouncementCard(item: item, compact: true),
                     const SizedBox(height: 10),
                   ],
                 ],
                 if (connected.isNotEmpty) ...[
-                  const _SectionLabel(text: 'Linked families'),
+                  _SectionLabel(text: l10n.linkedFamilies),
                   for (final item in connected) ...[
                     AnnouncementCard(item: item, compact: true),
                     const SizedBox(height: 10),
@@ -386,7 +387,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
         ),
         if (public.isNotEmpty) ...[
           const SizedBox(height: 8),
-          const _SectionLabel(text: 'News from other families'),
+          _SectionLabel(text: l10n.newsFromOtherFamilies),
           for (final news in public.take(3)) ...[
             AnnouncementCard(
               item: RankedAnnouncement(announcement: news, isDirect: false),
@@ -397,7 +398,7 @@ class AnnouncementFeedSection extends ConsumerWidget {
           if (public.length > 3)
             TextButton(
               onPressed: () => context.push('/moments/public-news'),
-              child: const Text('See more public news'),
+              child: Text(l10n.seeMorePublicNews),
             ),
         ],
       ],

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/friendly_errors.dart';
 import '../core/theme.dart';
+import '../l10n/l10n.dart';
 import '../models/report_model.dart';
 import '../providers/safety_provider.dart';
 import '../services/auth_service.dart';
@@ -24,12 +25,12 @@ class SafetyMenu extends ConsumerWidget {
     if (uid == null || uid == target.personUid) return const SizedBox.shrink();
     final blocked = ref.watch(blockedUidsProvider).contains(target.personUid);
     return PopupMenuButton<void>(
-      tooltip: 'Report or block',
+      tooltip: l10n.reportOrBlock,
       icon: Icon(Icons.more_vert, color: color),
       itemBuilder: (_) => [
         PopupMenuItem(
           onTap: () => _then(reportContent(context, target)),
-          child: const Text('Report'),
+          child: Text(l10n.report),
         ),
         PopupMenuItem(
           onTap: () => _then(
@@ -37,7 +38,7 @@ class SafetyMenu extends ConsumerWidget {
                 ? unblockPerson(context, target.personUid, target.personName)
                 : blockPerson(context, target.personUid, target.personName),
           ),
-          child: Text('${blocked ? 'Unblock' : 'Block'} ${_name(target.personName)}'),
+          child: Text('${blocked ? l10n.unblock : l10n.block} ${_name(target.personName)}'),
         ),
       ],
     );
@@ -48,7 +49,7 @@ class SafetyMenu extends ConsumerWidget {
   }
 }
 
-String _name(String name) => name.trim().isEmpty ? 'this person' : name.trim();
+String _name(String name) => name.trim().isEmpty ? l10n.thisPerson : name.trim();
 
 /// Asks why, then sends the report. False if the person changed their mind or
 /// it could not be sent.
@@ -68,8 +69,8 @@ Future<bool> reportContent(BuildContext context, ReportTarget target) async {
       reason: reason,
       note: note,
     ),
-    done: 'Thank you. FamilyLine will look at this within 24 hours.',
-    fallback: 'We couldn’t send your report. Please try again.',
+    done: l10n.thankYouFamilylineWillLookAt,
+    fallback: l10n.weCouldntSendYourReportPlease,
   );
 }
 
@@ -78,16 +79,15 @@ Future<bool> blockPerson(BuildContext context, String personUid, String personNa
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('Block $name?'),
-      content: const Text(
-        'They won’t be able to call or message you, and you won’t see what they share. '
-        'We don’t tell them. You can unblock them in Settings.',
+      title: Text(l10n.blockQuestion(name)),
+      content: Text(
+        l10n.theyWontBeAbleToCallOr,
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
         TextButton(
           onPressed: () => Navigator.pop(ctx, true),
-          child: const Text('Block', style: TextStyle(color: AppColors.dangerText)),
+          child: Text(l10n.block, style: const TextStyle(color: AppColors.dangerText)),
         ),
       ],
     ),
@@ -96,8 +96,8 @@ Future<bool> blockPerson(BuildContext context, String personUid, String personNa
   return _save(
     context,
     (service, uid) => service.blockPerson(uid, personUid, name),
-    done: '$name is blocked.',
-    fallback: 'We couldn’t block $name. Please try again.',
+    done: l10n.isBlocked(name),
+    fallback: l10n.weCouldntBlockPleaseTryAgain(name),
   );
 }
 
@@ -106,8 +106,8 @@ Future<bool> unblockPerson(BuildContext context, String personUid, String person
   return _save(
     context,
     (service, uid) => service.unblockPerson(uid, personUid),
-    done: '$name is unblocked.',
-    fallback: 'We couldn’t unblock $name. Please try again.',
+    done: l10n.isUnblocked(name),
+    fallback: l10n.weCouldntUnblockPleaseTryAgain(name),
   );
 }
 
@@ -169,8 +169,8 @@ class _ReportSheetState extends State<_ReportSheet> {
           children: [
             Text(
               target.type == ReportType.person
-                  ? 'Report ${_name(target.personName)}'
-                  : 'What’s wrong with this?',
+                  ? l10n.reportName(_name(target.personName))
+                  : l10n.whatsWrongWithThis,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -178,9 +178,8 @@ class _ReportSheetState extends State<_ReportSheet> {
             const SizedBox(height: 4),
             Text(
               target.type == ReportType.message
-                  ? 'FamilyLine will see this one message, not the rest of your chat. '
-                      'Your family won’t know you reported it.'
-                  : 'Only FamilyLine will see your report. Your family won’t know you sent it.',
+                  ? l10n.familylineWillSeeThisOneMessage
+                  : l10n.onlyFamilylineWillSeeYourReport,
               style: const TextStyle(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 8),
@@ -204,18 +203,18 @@ class _ReportSheetState extends State<_ReportSheet> {
               minLines: 1,
               maxLines: 3,
               textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(labelText: 'Anything else? (optional)'),
+              decoration: InputDecoration(labelText: l10n.anythingElseOptional),
             ),
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: _reason == null
                   ? null
                   : () => Navigator.pop(context, (_reason!, _note.text)),
-              child: const Text('Send report'),
+              child: Text(l10n.sendReport),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
+              child: Text(l10n.cancel),
             ),
           ],
         ),

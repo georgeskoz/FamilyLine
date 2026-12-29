@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants.dart';
+import '../l10n/l10n.dart';
 import '../models/family_member_model.dart';
 import '../providers/groups_provider.dart';
+import '../services/app_language.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import 'safety_provider.dart';
@@ -35,6 +37,7 @@ final relativesProvider = Provider.autoDispose<List<FamilyMemberModel>>((ref) {
 typedef GroupedMembers = Map<String, List<FamilyMemberModel>>;
 
 final groupedMembersProvider = Provider<GroupedMembers>((ref) {
+  ref.watch(appLanguageProvider); // The headings are words.
   final members = ref.watch(groupMembersProvider).valueOrNull ?? [];
   final group = ref.watch(selectedGroupProvider);
   if (group == null) return {};
@@ -54,7 +57,7 @@ final groupedMembersProvider = Provider<GroupedMembers>((ref) {
     if (role == FamilyGroupRole.admin) {
       key = relationshipLabels[Relationship.admin]!;
     } else {
-      key = relationshipLabels[member.relationship] ?? 'Other';
+      key = relationshipLabels[member.relationship] ?? l10n.other;
     }
     grouped.putIfAbsent(key, () => []).add(member);
   }
