@@ -170,20 +170,19 @@ void main() {
     expect(book.reads, 0);
   });
 
-  testWidgets('a contact who is new can be called or texted the invite', (tester) async {
+  testWidgets('a contact who is new can only be texted the invite', (tester) async {
     final opened = await _open(tester, _FakePhoneBook(ContactsAccess.all));
     await tester.tap(find.text('Contacts'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Nadia'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Call'));
+    expect(find.text('Call'), findsNothing);
     await tester.tap(find.text('Text invite'));
     await tester.pumpAndSettle();
-    expect(opened.first.toString(), 'tel:+15145550188');
-    expect(opened.last.toString(), startsWith('sms:+15145550188'));
-    expect(opened.last.toString(), contains('ABC234'));
-    expect(opened.last.toString(), contains(Uri.encodeComponent('https://')));
+    expect(opened.single.toString(), startsWith('sms:+15145550188'));
+    expect(opened.single.toString(), contains('ABC234'));
+    expect(opened.single.toString(), contains(Uri.encodeComponent('https://')));
   });
 
   testWidgets('a contact who is a relative can be messaged on FamilyLine', (tester) async {
@@ -197,7 +196,7 @@ void main() {
     expect(find.text('chat samir'), findsOneWidget);
   });
 
-  testWidgets('the keypad reaches any number', (tester) async {
+  testWidgets('the keypad can invite any number', (tester) async {
     final opened = await _open(tester, _FakePhoneBook(ContactsAccess.notAsked));
     await tester.tap(find.text('Keypad'));
     await tester.pumpAndSettle();
@@ -208,11 +207,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('+9613123456'), findsOneWidget);
 
-    await tester.tap(find.text('Call'));
+    expect(find.text('Call'), findsNothing);
     await tester.tap(find.text('Text invite'));
     await tester.pumpAndSettle();
-    expect(opened.first.toString(), 'tel:+9613123456');
-    expect(opened.last.toString(), startsWith('sms:+9613123456'));
+    expect(opened.single.toString(), startsWith('sms:+9613123456'));
   });
 
   testWidgets('the keypad knows a relative’s number', (tester) async {
@@ -290,16 +288,29 @@ void main() {
     expect(find.text('Text invite'), findsOneWidget);
   });
 
-  testWidgets('without internet the phone plan still works', (tester) async {
+  testWidgets('a failed check is never shown as not on FamilyLine', (tester) async {
+    final directory = _FakeDirectory()..offline = true;
     await _open(
       tester,
       _FakePhoneBook(ContactsAccess.notAsked),
       at: '/keypad',
-      directory: _FakeDirectory()..offline = true,
+      directory: directory,
     );
     await _dial(tester, '5145550177');
     expect(find.textContaining('couldn’t check'), findsOneWidget);
-    expect(find.text('Call'), findsOneWidget);
+    expect(find.textContaining('couldn’t find'), findsNothing);
+
+    directory.offline = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('Free call'), findsOneWidget);
+  });
+
+  testWidgets('short and emergency numbers are sent to the Phone app', (tester) async {
+    await _open(tester, _FakePhoneBook(ContactsAccess.notAsked), at: '/keypad');
+    await _dial(tester, '911');
+    expect(find.textContaining('emergency'), findsOneWidget);
+    expect(find.text('Text invite'), findsNothing);
   });
 
   testWidgets('a stranger in Recent is marked', (tester) async {

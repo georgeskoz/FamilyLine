@@ -91,7 +91,7 @@ A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which
 
 ## Calling people outside the family
 
-Any adult can call any other adult on FamilyLine whose number they know, free and with no request to accept. `phone_directory.dart` lists each adult under the number in their profile (`users.directoryNumber` names the entry that counts) and looks up only the number being dialled or the one contact opened; never send the contact list. Such a call has `groupId: ''` and a `receiverNumber`, which `firestore.rules` checks along with blocking and age. People under 18 only call and get calls within their families. Numbers are typed in, not verified, so screens say a caller is "Not in your family" and show the name as one the person chose. The website rings for these calls but can't make them.
+Any adult can call any other adult on FamilyLine whose number they know, free and with no request to accept. `phone_directory.dart` lists each adult under the number in their profile (`users.directoryNumber` names the entry that counts) and looks up only the number being dialled or the one contact opened; never send the contact list. Such a call has `groupId: ''` and a `receiverNumber`, which `firestore.rules` checks along with blocking and age. People under 18 only call and get calls within their families. Numbers are typed in, not verified, so screens say a caller is "Not in your family" and show the name as one the person chose. The app never places phone-plan calls (Georges wants it to work like WhatsApp): a number that isn't on FamilyLine gets an invite, and a failed lookup says it couldn't check. The website rings for these calls but can't make them.
 
 ## Running a family
 

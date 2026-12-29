@@ -94,19 +94,35 @@ final directoryListingProvider = FutureProvider<DirectoryListing?>((ref) async {
   return listed ? DirectoryListing.listed : DirectoryListing.taken;
 });
 
-/// Who uses a phone number on FamilyLine, or null. Only a complete number is
+enum LookupResult {
+  found,
+  notFound,
+
+  /// Not a whole phone number, so nothing was looked up.
+  incomplete,
+
+  /// The signed-in person is a child, who can't look up strangers.
+  familyOnly,
+}
+
+typedef NumberLookup = ({LookupResult result, DirectoryPerson? person});
+
+/// Who uses a phone number on FamilyLine. An error means it couldn't be
+/// checked, which must not be shown as "not on FamilyLine". Only a complete number is
 /// looked up, and only the one asked about: never the whole contact list.
 final numberLookupProvider =
-    FutureProvider.autoDispose.family<DirectoryPerson?, String>((ref, number) async {
+    FutureProvider.autoDispose.family<NumberLookup, String>((ref, number) async {
   final me = ref.watch(currentUserProfileProvider.select((profile) {
     final user = profile.valueOrNull;
     return user == null ? null : (phone: user.phone, isMinor: isUserMinor(user));
   }));
-  if (me == null || me.isMinor) return null;
+  if (me == null) throw StateError('The profile has not loaded');
   final full = fullPhoneNumber(number, country: homeCountry(me.phone));
-  if (full == null) return null;
-  return ref
+  if (full == null) return (result: LookupResult.incomplete, person: null);
+  if (me.isMinor) return (result: LookupResult.familyOnly, person: null);
+  final person = await ref
       .read(firestoreServiceProvider)
       .findByPhoneNumber(full)
       .timeout(const Duration(seconds: 6));
+  return (result: person == null ? LookupResult.notFound : LookupResult.found, person: person);
 });

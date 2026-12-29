@@ -17,8 +17,8 @@ const _keys = [
   ('*', ''), ('0', '+'), ('#', ''),
 ];
 
-/// Dials any number. It rings on FamilyLine if someone uses it there; any other
-/// can be called with the phone's own Phone app or texted an invite.
+/// Dials any number. It rings if someone uses it on FamilyLine; any other can
+/// only be texted an invite.
 class KeypadScreen extends ConsumerStatefulWidget {
   const KeypadScreen({super.key});
 
