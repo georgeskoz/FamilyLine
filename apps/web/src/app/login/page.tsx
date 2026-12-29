@@ -12,6 +12,7 @@ import {
 } from 'firebase/auth';
 import { getAuthInstance, ensureUserProfile, minorFieldsFromDateOfBirth } from '@familyline/shared';
 import { Eye, EyeOff, Lock, Mail, Phone, User } from 'lucide-react';
+import { AgreeToTermsBox, agreedToTerms } from '@/components/AgreeToTerms';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
 import { friendlyError } from '@/lib/friendlyError';
 
@@ -28,6 +29,7 @@ export default function LoginPage() {
   const [displayName, setDisplayName] = useState('');
   const [dateOfBirth, setDateOfBirth] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +50,7 @@ export default function LoginPage() {
           displayName: displayName || email.split('@')[0] || 'New User',
           phone: profilePhone.trim(),
           email,
+          ...agreedToTerms(),
           ...(dateOfBirth ? minorFieldsFromDateOfBirth(dateOfBirth) : {}),
         });
       } else {
@@ -226,6 +229,8 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+
+            {isSignUp && <AgreeToTermsBox agreed={agreed} onChange={setAgreed} />}
 
             <button type="submit" disabled={loading} className="btn-navy w-full py-4">
               {loading ? 'Please wait…' : isSignUp ? 'Create account' : 'Sign in'}

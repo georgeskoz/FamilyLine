@@ -50,7 +50,7 @@ All apps share a single Firebase project:
 
 | Collection | Key Fields |
 |------------|------------|
-| `users` | uid, displayName, phone, email, photoURL, role |
+| `users` | uid, displayName, phone, email, photoURL, role, acceptedTerms |
 | `familyGroups` | name, adminUid, memberUids[], createdAt |
 | `familyMembers` | groupId, uid, displayName, relationship |
 | `moments` | groupId, senderUid, type, url, duration, createdAt |
@@ -102,6 +102,10 @@ Each family has one admin (`familyGroups.adminUid`). An admin who leaves must na
 Apple requires all three (guidelines 1.2 and 5.1.1(v)). Blocking is `users.blockedPeople`; the app and the website hide that person and `firestore.rules` refuses their calls and messages. Reports go to `reports` and are handled on the admin panel's Reports page; both promise a look within 24 hours. On the website, `components/Safety.tsx` holds the menu and the report form; it only works inside `AppShell`. `core/content_filter.dart` (`contentFilter.ts` on the website) refuses the worst words before they are saved. Deleting an account deletes the sign-in, and `eraseDeletedAccount` in `functions/` erases the rest, so deletion is only complete once functions are deployed. Any new collection that holds someone's data must be added to `functions/eraseAccount.js` and to `site/privacy.html`.
 
 The app links to `https://familyline-51af8.web.app` for privacy, terms, support and invites (`/get`). Deploy hosting before a build with those links reaches people. Google sign-in is hidden on iPhone: it needs an iOS OAuth client, and Apple would then also require Sign in with Apple.
+
+## Agreeing to the terms
+
+Nobody uses the app or website without agreeing to the terms, the community rules and the privacy policy in `site/`. Sign-up has a box to tick, and `AppShell` (both the app's and the website's) shows the same box to anyone whose `users.acceptedTerms` is not the current version. After a change that matters, change the date on the page and both `termsVersion` in `core/constants.dart` and `TERMS_VERSION` in `packages/shared/src/constants.ts`, and deploy hosting before the app and website that link to it. Calls still ring for someone who hasn't agreed yet.
 
 ## Public news
 

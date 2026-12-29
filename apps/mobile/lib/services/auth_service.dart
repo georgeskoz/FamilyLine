@@ -48,6 +48,7 @@ class AuthService {
     return profile;
   }
 
+  /// Only call this once the person has agreed to the terms.
   Future<UserModel> signUpWithEmail({
     required String email,
     required String password,
@@ -72,6 +73,7 @@ class AuthService {
       isMinor: dateOfBirth.trim().isEmpty
           ? false
           : dateOfBirthIsMinor(dateOfBirth.trim()),
+      acceptedTerms: termsVersion,
     );
     await _firestore.createUser(user);
     return user;

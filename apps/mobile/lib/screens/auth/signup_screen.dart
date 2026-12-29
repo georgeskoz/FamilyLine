@@ -23,6 +23,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   String _dateOfBirth = '';
+  bool _agreed = false;
   bool _loading = false;
   String? _error;
 
@@ -39,6 +40,7 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
     if (_emailController.text.trim().isEmpty) return 'Please enter your email.';
     if (_passwordController.text.isEmpty) return 'Please choose a password.';
     if (_dateOfBirth.isEmpty) return 'Please choose your date of birth.';
+    if (!_agreed) return 'Please tick the box to agree to the terms.';
     return null;
   }
 
@@ -111,7 +113,12 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                 onChanged: (value) => setState(() => _dateOfBirth = value),
                 helperText: 'Helps us protect children on FamilyLine',
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              AgreeToTerms(
+                agreed: _agreed,
+                onChanged: _loading ? null : (value) => setState(() => _agreed = value),
+              ),
+              const SizedBox(height: 16),
               if (_error != null) ...[
                 ErrorNotice(_error!),
                 const SizedBox(height: 16),
@@ -127,7 +134,6 @@ class _SignupScreenState extends ConsumerState<SignupScreen> {
                     : const Text('Create account'),
               ),
               const SizedBox(height: 12),
-              const TermsNotice(action: 'creating an account'),
               TextButton(
                 onPressed: () => context.pop(),
                 child: const Text('Already have an account? Sign in'),

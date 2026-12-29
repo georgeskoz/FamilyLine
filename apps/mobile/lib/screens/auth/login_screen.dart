@@ -286,7 +286,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              const TermsNotice(action: 'signing in'),
+              const TermsLinks(),
             ],
           ),
         ),

@@ -181,6 +181,11 @@ class FirestoreService {
     );
   }
 
+  Future<void> acceptTerms(String uid) => _users.doc(uid).update({
+        'acceptedTerms': termsVersion,
+        'acceptedTermsAt': DateTime.now().millisecondsSinceEpoch,
+      });
+
   /// Stops [otherUid] calling and messaging [uid]. The security rules and the
   /// server that rings phones read the same list.
   Future<void> blockPerson(String uid, String otherUid, String name) =>
