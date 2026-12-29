@@ -16,7 +16,7 @@
     <!-- Being heard while the screen is off or another app is open. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
     <application
-        android:label="familyline"
+        android:label="FamilyLine"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round">
