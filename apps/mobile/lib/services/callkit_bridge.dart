@@ -10,7 +10,8 @@ class VoipToken {
 
   final String token;
 
-  /// `production` for TestFlight and App Store builds, else `development`.
+  /// On iPhones, `production` for TestFlight and App Store builds and
+  /// `development` for others. On Android phones, `android`.
   final String environment;
 
   static VoipToken? fromMap(Map<dynamic, dynamic>? map) {
@@ -23,7 +24,7 @@ class VoipToken {
   }
 }
 
-/// What the person, or iOS, did with a call on the system call screen.
+/// What the person, or their phone, did with a call on the system call screen.
 sealed class CallKitEvent {
   const CallKitEvent();
 
@@ -78,17 +79,18 @@ class CallKitMuted extends CallKitEvent {
   final bool muted;
 }
 
-/// Talks to `CallKitManager.swift`. Does nothing on other platforms.
+/// Talks to `CallKitManager.swift` on iPhones and `CallManager.kt` on Android,
+/// which show the ringing screen. Does nothing on the web.
 class CallKitBridge {
   CallKitBridge({bool? supported})
-      : isSupported = supported ?? (!kIsWeb && Platform.isIOS);
+      : isSupported = supported ?? (!kIsWeb && (Platform.isIOS || Platform.isAndroid));
 
   static const _channel = MethodChannel('familyline/callkit');
 
   final bool isSupported;
 
   /// Starts delivering events, beginning with any from before Flutter was
-  /// running, and returns the push token if iOS has issued one.
+  /// running, and returns the push token if there is one yet.
   Future<VoipToken?> start(void Function(CallKitEvent) onEvent) async {
     if (!isSupported) return null;
     void deliver(Object? raw) {
@@ -105,7 +107,7 @@ class CallKitBridge {
     return VoipToken.fromMap(state?['token'] as Map?);
   }
 
-  /// Rings with the system call screen. False means iOS could not, and the
+  /// Rings with the system call screen. False means the phone could not, and the
   /// app has to ring by itself.
   Future<bool> reportIncoming({
     required String callId,
@@ -141,6 +143,18 @@ class CallKitBridge {
     } catch (e) {
       // ignore: avoid_print
       print('[CallKit] could not end call $callId: $e');
+    }
+  }
+
+  /// Android silences the microphone of an app that is not on screen unless a
+  /// notification says a call is going on. iPhones need nothing.
+  static Future<void> holdMicrophone(bool hold) async {
+    if (kIsWeb || !Platform.isAndroid) return;
+    try {
+      await _channel.invokeMethod<void>(hold ? 'holdMicrophone' : 'releaseMicrophone');
+    } catch (e) {
+      // ignore: avoid_print
+      print('[CallKit] could not ${hold ? 'hold' : 'release'} the microphone: $e');
     }
   }
 }

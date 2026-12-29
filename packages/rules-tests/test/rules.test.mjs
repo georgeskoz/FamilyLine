@@ -788,6 +788,12 @@ describe('phones that ring', () => {
     await assertFails(register('bob', { environment: 'other' }));
     await assertFails(register('bob', { note: 'x' }));
   });
+  test('an Android phone registers the longer token it gets from Google', async () => {
+    const android = `cX3_a-9:APA91b${'Zz0-_'.repeat(26)}`;
+    await assertSucceeds(register('bob', { environment: 'android' }, android));
+    await assertFails(register('bob', { environment: 'android' }));
+    await assertFails(register('bob', { environment: 'production' }, android));
+  });
   test('a shared phone passes to the next person who signs in', async () => {
     await register('bob');
     await assertFails(deleteDoc(at('ann', `voipTokens/${phone}`)));

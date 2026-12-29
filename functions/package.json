@@ -1,7 +1,7 @@
 {
   "name": "familyline-functions",
   "private": true,
-  "description": "Cloud Functions: rings iPhones for incoming calls, connects calls through a relay and erases deleted accounts",
+  "description": "Cloud Functions: rings phones for incoming calls, connects calls through a relay and erases deleted accounts",
   "type": "module",
   "main": "index.js",
   "engines": {

@@ -1,4 +1,5 @@
-// iOS values match apps/mobile/ios/Runner/GoogleService-Info.plist.
+// iOS values match ios/Runner/GoogleService-Info.plist, and Android values match
+// android/app/google-services.json.
 
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart'
@@ -13,7 +14,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.iOS:
         return ios;
       case TargetPlatform.android:
-        throw UnsupportedError('Android is not configured for FamilyLine.');
+        return android;
       default:
         throw UnsupportedError(
           'DefaultFirebaseOptions are not supported for this platform.',
@@ -29,6 +30,15 @@ class DefaultFirebaseOptions {
     authDomain: 'familyline-51af8.firebaseapp.com',
     storageBucket: 'familyline-51af8.firebasestorage.app',
     measurementId: 'G-GDBXEPCN9G',
+    databaseURL: 'https://familyline-51af8-default-rtdb.firebaseio.com',
+  );
+
+  static const FirebaseOptions android = FirebaseOptions(
+    apiKey: 'AIzaSyBJZPFrb0J2zCzh2EUm5K93l-75PN0q4Nc',
+    appId: '1:6541454931:android:f3d92d3ab4bf139403e0a6',
+    messagingSenderId: '6541454931',
+    projectId: 'familyline-51af8',
+    storageBucket: 'familyline-51af8.firebasestorage.app',
     databaseURL: 'https://familyline-51af8-default-rtdb.firebaseio.com',
   );
 

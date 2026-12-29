@@ -13,6 +13,7 @@ import 'call_permissions.dart';
 import 'call_relay.dart';
 import 'call_signaling.dart';
 import 'call_video.dart';
+import 'callkit_bridge.dart';
 import 'media_diagnostics.dart';
 
 export 'call_diagnostics.dart' show WebRtcCallStatus;
@@ -552,6 +553,7 @@ class WebRtcService {
     final relay = getIceServers(callId);
     final startsWithCamera = callType == CallType.video;
     _localStream = await _openForCall(callId, camera: false);
+    unawaited(CallKitBridge.holdMicrophone(true));
     if (startsWithCamera) {
       _cameraStream = await _openForCall(callId, camera: true);
     }
@@ -1162,6 +1164,7 @@ class WebRtcService {
     final camera = _cameraStream;
     final pc = _peerConnection;
     final subscriptions = List.of(_rtdbSubscriptions);
+    if (microphone != null) unawaited(CallKitBridge.holdMicrophone(false));
     _localStream = null;
     _cameraStream = null;
     _videoSender = null;

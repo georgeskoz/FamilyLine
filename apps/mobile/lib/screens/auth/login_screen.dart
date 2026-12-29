@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +10,11 @@ import '../../services/auth_service.dart';
 import '../../widgets/error_notice.dart';
 import '../../widgets/legal_links.dart';
 import '../../widgets/password_field.dart';
+
+/// Google sign-in has no client IDs for either phone in Firebase, so tapping
+/// it can only fail, and on iPhone it closes the app. Apple also asks apps that
+/// offer it to offer Sign in with Apple, so add both together.
+bool get _googleSignInReady => false;
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -266,10 +270,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 icon: Icon(_phoneMode ? Icons.email_outlined : Icons.phone_iphone),
                 label: Text(_phoneMode ? 'Use my email' : 'Use my phone number'),
               ),
-              // Google sign-in has no iPhone client ID, so tapping it there would
-              // close the app. Apple also asks apps that offer it to offer Sign in
-              // with Apple, so add both together.
-              if (defaultTargetPlatform != TargetPlatform.iOS) ...[
+              if (_googleSignInReady) ...[
                 const SizedBox(height: 12),
                 OutlinedButton(
                   onPressed: _loading ? null : _signInGoogle,

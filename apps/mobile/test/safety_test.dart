@@ -207,11 +207,13 @@ void main() {
     expect(find.textContaining('sign in again'), findsOneWidget);
   });
 
-  testWidgets('iPhones do not offer Google, which is not set up there', (tester) async {
-    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
-    await tester.pumpWidget(const ProviderScope(child: MaterialApp(home: LoginScreen())));
-    expect(find.text('Continue with Google'), findsNothing);
-    expect(find.text('Terms'), findsOneWidget);
-    debugDefaultTargetPlatformOverride = null;
-  });
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('${platform.name} does not offer Google, which is not set up', (tester) async {
+      debugDefaultTargetPlatformOverride = platform;
+      await tester.pumpWidget(const ProviderScope(child: MaterialApp(home: LoginScreen())));
+      expect(find.text('Continue with Google'), findsNothing);
+      expect(find.text('Terms'), findsOneWidget);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
 }

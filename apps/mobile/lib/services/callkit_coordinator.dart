@@ -9,7 +9,8 @@ import 'callkit_bridge.dart';
 import 'firestore_service.dart';
 import 'webrtc_service.dart';
 
-/// Connects calls that were answered on the iPhone's own call screen.
+/// Connects calls that were answered on the phone's ringing screen: CallKit on
+/// iPhones, `IncomingCallActivity` on Android.
 ///
 /// This runs while the phone is locked, when Flutter draws no frames. Riverpod
 /// only refreshes providers during a frame, and screens are not built, so
@@ -69,7 +70,7 @@ class CallKitCoordinator {
     }
   }
 
-  /// Rings for a call the open app saw first. False if iOS could not.
+  /// Rings for a call the open app saw first. False if the phone could not.
   Future<bool> ring(CallSessionModel call) async {
     final rang = await _bridge.reportIncoming(
       callId: call.id,

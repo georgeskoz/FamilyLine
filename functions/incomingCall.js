@@ -5,7 +5,7 @@ export const MAX_CALL_AGE_MS = 40_000;
 const PUSH_LIFETIME_MS = 15_000;
 
 /**
- * Rings every iPhone the receiver is signed in on.
+ * Rings every phone the receiver is signed in on.
  *
  * @param db Firestore
  * @param call the new callSessions document
@@ -23,7 +23,7 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
   if (receiver.data()?.notificationsEnabled === false) return 'notifications-off';
   if (call.callerUid in (receiver.data()?.blockedPeople ?? {})) return 'blocked';
   if (latest.data()?.status !== 'ringing') return 'already-over';
-  if (tokens.empty) return 'no-iphone';
+  if (tokens.empty) return 'no-phone';
 
   const name = String(call.callerName ?? '').slice(0, 60);
   const payload = {

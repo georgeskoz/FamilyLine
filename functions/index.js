@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import { getStorage } from 'firebase-admin/storage';
 import { logger } from 'firebase-functions';
 import { defineSecret, defineString } from 'firebase-functions/params';
@@ -9,6 +10,7 @@ import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { reusableProviderToken, sendVoipPush } from './apns.js';
 import { createRelayServers, isInCall } from './callRelay.js';
 import { eraseAccount } from './eraseAccount.js';
+import { sendAndroidPush } from './fcm.js';
 import { ringReceiver } from './incomingCall.js';
 
 initializeApp();
@@ -26,7 +28,7 @@ const relayKeyId = defineString('TURN_KEY_ID', {
   description: 'The Turn Token ID of the Cloudflare Realtime TURN key',
 });
 
-/** Rings the other person's iPhone when a call starts, even if the app is closed. */
+/** Rings the other person's phones when a call starts, even if the app is closed. */
 export const ringIncomingCall = onDocumentCreated(
   {
     document: 'callSessions/{callId}',
@@ -38,17 +40,23 @@ export const ringIncomingCall = onDocumentCreated(
   async (event) => {
     if (!event.data) return;
     const { callId } = event.params;
-    const providerToken = reusableProviderToken({
-      key: apnsKey.value(),
-      keyId: apnsKeyId.value(),
-      teamId: appleTeamId.value(),
-    });
     const outcome = await ringReceiver({
       db: getFirestore(),
       callId,
       call: event.data.data(),
       createdAtMs: event.data.createTime.toMillis(),
-      send: (push) => sendVoipPush({ ...push, providerToken, bundleId: bundleId.value() }),
+      send: async (push) =>
+        push.environment === 'android'
+          ? sendAndroidPush({ ...push, messaging: getMessaging() })
+          : sendVoipPush({
+              ...push,
+              bundleId: bundleId.value(),
+              providerToken: reusableProviderToken({
+                key: apnsKey.value(),
+                keyId: apnsKeyId.value(),
+                teamId: appleTeamId.value(),
+              }),
+            }),
       log: (message) => logger.warn(message),
     });
     logger.info(`call ${callId}: ${outcome}`);
