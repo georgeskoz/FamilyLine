@@ -39,6 +39,7 @@ dependencies:
   flutter_contacts: ^2.6.4
   phone_numbers_parser: ^9.2.8
   cloud_functions: ^5.6.2
+  http: ^1.7.0
 
 dev_dependencies:
   flutter_test:

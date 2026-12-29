@@ -21,6 +21,7 @@ import {
   submitMinorJoinRequest,
   addUserToFamilyGroup,
   registerCallParticipants,
+  ringPhones,
   endCallSession,
   updateCallSession,
   CALL_RING_TIMEOUT_MS,
@@ -206,6 +207,7 @@ export default function DashboardPage() {
         answeredAt: null,
         endedAt: null,
       });
+      void ringPhones(callId);
     } catch (err) {
       console.error('[home] could not start the call:', err);
       setNotice(friendlyError(err, 'The call didn’t start. Please try again.'));
