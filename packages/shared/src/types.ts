@@ -16,6 +16,9 @@ export interface User {
   /** Set when an admin removed this person. Their account is also suspended. */
   removedAt?: number;
   notificationsEnabled?: boolean;
+  /** Which terms they agreed to (a TERMS_VERSION), and when. */
+  acceptedTerms?: string;
+  acceptedTermsAt?: number;
   /** People who may not call or message this person: uid to the name they had. */
   blockedPeople?: Record<string, string>;
   /** Ids of things this person reported and no longer sees. */

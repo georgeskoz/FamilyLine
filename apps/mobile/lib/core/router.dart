@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/constants.dart';
 import '../core/theme.dart';
+import '../screens/auth/agree_to_terms_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/call/call_queue_screen.dart';
@@ -117,6 +119,10 @@ class AppShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final profile = ref.watch(currentUserProfileProvider).valueOrNull;
+    if (profile != null && profile.acceptedTerms != termsVersion) {
+      return AgreeToTermsScreen(uid: profile.uid);
+    }
     final unread = ref.watch(unreadChatCountProvider);
 
     return Scaffold(

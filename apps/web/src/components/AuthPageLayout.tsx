@@ -1,7 +1,7 @@
 'use client';
 
 import { ReactNode } from 'react';
-import { PRIVACY_URL, TERMS_URL } from '@/lib/site';
+import { PRIVACY_URL, RULES_URL, TERMS_URL } from '@/lib/site';
 import { FamilyLineLogo } from './FamilyLineLogo';
 
 interface AuthPageLayoutProps {
@@ -30,15 +30,17 @@ export function AuthPageLayout({
         </div>
         {children}
         <p className="mt-auto pt-8 text-center text-sm text-navy/60">
-          By using FamilyLine you agree to our{' '}
           <a className="underline" href={TERMS_URL}>
-            terms
-          </a>{' '}
-          and{' '}
-          <a className="underline" href={PRIVACY_URL}>
-            privacy policy
+            Terms
           </a>
-          .
+          {' · '}
+          <a className="underline" href={RULES_URL}>
+            Community rules
+          </a>
+          {' · '}
+          <a className="underline" href={PRIVACY_URL}>
+            Privacy policy
+          </a>
         </p>
       </div>
     </div>
