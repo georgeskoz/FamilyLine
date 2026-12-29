@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:familyline/app.dart';
+import 'package:familyline/core/constants.dart';
 import 'package:familyline/l10n/l10n.dart';
 import 'package:familyline/models/announcement_event_details.dart';
 import 'package:familyline/services/auth_service.dart';
@@ -48,6 +49,18 @@ void main() {
     expect(french.keys.toSet(), english.keys.toSet());
     for (final key in english.keys) {
       expect(_blanks(french[key]), _blanks(english[key]), reason: key);
+    }
+  });
+
+  test('opens the public pages in the same language', () {
+    List<String> pages() => [privacyUrl, termsUrl, supportUrl, rulesUrl];
+    final english = pages();
+    useLanguage('fr');
+    final french = pages();
+    expect(french, [for (final url in english) url.replaceFirst('$siteUrl/', '$siteUrl/fr/')]);
+    for (final url in [...english, ...french]) {
+      expect(File('../../site${url.substring(siteUrl.length)}.html').existsSync(), isTrue,
+          reason: url);
     }
   });
 
