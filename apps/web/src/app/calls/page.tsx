@@ -16,6 +16,7 @@ import {
 import {
   getDb,
   registerCallParticipants,
+  ringPhones,
   CallSession,
   formatRelativeTime,
   useFamilyGroups,
@@ -231,6 +232,7 @@ export default function CallsPage() {
         answeredAt: null,
         endedAt: null,
       });
+      void ringPhones(callId);
     } catch (err) {
       console.error('[calls] could not start the call:', err);
       setNotice(friendlyError(err, 'The call didn’t start. Please try again.'));
