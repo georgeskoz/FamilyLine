@@ -36,6 +36,7 @@ object CallManager {
 
     /** Slightly longer than the caller's 45 second ring, which normally ends it. */
     private const val RING_MS = 50_000L
+    private const val ENGINE_DELAY_MS = 1_000L
 
     data class Call(val id: String, val callerName: String, val video: Boolean)
 
@@ -159,7 +160,8 @@ object CallManager {
         if (!ring(context, call, data["startedAt"]?.toLongOrNull())) return
         send(mapOf("type" to "incoming", "callId" to callId))
         // Dart tells the caller this phone is ringing, and stops it if they hang up.
-        engine(context)
+        // Starting it holds up the main thread, so let the ringing screen draw first.
+        handler.postDelayed({ engine(context) }, ENGINE_DELAY_MS)
     }
 
     /** False if the phone cannot ring, or already rings for someone else. */

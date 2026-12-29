@@ -49,7 +49,7 @@
             android:launchMode="singleInstance"
             android:screenOrientation="portrait"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Material.NoActionBar"/>
+            android:theme="@style/IncomingCallTheme"/>
         <service
             android:name=".CallMessagingService"
             android:exported="false">
