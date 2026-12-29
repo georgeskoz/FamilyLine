@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'firebase_options.dart';
 import 'app.dart';
 import 'services/app_language.dart';
+import 'services/welcome_tour.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,10 +30,13 @@ void main() async {
     print('Firebase initialization error: $e');
   }
 
-  final savedLanguage = await AppLanguage.saved();
+  final (savedLanguage, tourSeen) = await (AppLanguage.saved(), WelcomeTour.seen()).wait;
   runApp(
     ProviderScope(
-      overrides: [savedLanguageProvider.overrideWithValue(savedLanguage)],
+      overrides: [
+        savedLanguageProvider.overrideWithValue(savedLanguage),
+        tourSeenAtStartProvider.overrideWithValue(tourSeen),
+      ],
       child: const FamilyLineApp(),
     ),
   );

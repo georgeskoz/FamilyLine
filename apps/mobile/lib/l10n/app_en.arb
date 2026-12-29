@@ -1135,5 +1135,48 @@
   "photoPreview": "📷 Photo",
   "videoPreview": "🎬 Video",
   "language": "Language",
-  "you": "You"
+  "you": "You",
+  "howFamilylineWorks": "How FamilyLine works",
+  "seeTheWelcomeTourAgain": "See the welcome tour again",
+  "skip": "Skip",
+  "seeHowItWorks": "See how it works",
+  "iAlreadyHaveAnAccount": "I already have an account",
+  "tourScreenOf": "Screen {number} of {total}",
+  "@tourScreenOf": {
+    "placeholders": {
+      "number": {},
+      "total": {}
+    }
+  },
+  "tourWelcomeTitle": "Your family, all in one place",
+  "tourWelcomeText": "Call, message, and share photos and news with the people you love.",
+  "tourCodeTitle": "One code brings everyone in",
+  "tourCodeText": "Start your family and send them your code. If someone sent you a code, type it to join.",
+  "tourCallsTitle": "See them and hear them, for free",
+  "tourCallsText": "Make voice and video calls. Tap {callEveryone} and we’ll ring your family one by one until someone answers.",
+  "@tourCallsText": {
+    "placeholders": {
+      "callEveryone": {}
+    }
+  },
+  "tourMessagesTitle": "Say it your way",
+  "tourMessagesText": "Write a message, send a photo or video, or just record your voice.",
+  "tourMomentsTitle": "Never miss a moment",
+  "tourMomentsText": "Share photos and videos in Moments. Post family news, like a birthday, and see who’s coming.",
+  "tourDoorbellTitle": "Ring when you’re at the door",
+  "tourDoorbellText": "Tap {ring} on the Home screen and your whole family knows you’ve arrived. Anyone can answer.",
+  "@tourDoorbellText": {
+    "placeholders": {
+      "ring": {}
+    }
+  },
+  "tourPrivacyTitle": "Your photos stay in the family",
+  "tourPrivacyText": "Only people in your family see your photos and albums. You can block or report anyone, at any time.",
+  "tourSampleFamily": "The Bennetts",
+  "tourSampleMessage": "The first batch is out of the oven!",
+  "tourSampleReply": "Save me two!",
+  "tourSampleNews": "Rose turns 70!",
+  "tourSampleNewsDetails": "Saturday, 5:00 PM, Clara’s house",
+  "tourSamplePerson": "Theo Bennett",
+  "tourSampleAtTheDoor": "is at the door"
 }

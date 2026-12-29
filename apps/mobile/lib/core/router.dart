@@ -28,14 +28,24 @@ import '../screens/settings/blocked_people_screen.dart';
 import '../screens/settings/delete_account_screen.dart';
 import '../screens/settings/family_people_screen.dart';
 import '../screens/settings/settings_screen.dart';
+import '../screens/welcome/welcome_tour_screen.dart';
 import '../services/auth_service.dart';
+import '../services/welcome_tour.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class FamilyLineLogo extends StatelessWidget {
-  const FamilyLineLogo({super.key, this.size = 40, this.showText = true});
+  const FamilyLineLogo({
+    super.key,
+    this.size = 40,
+    this.showText = true,
+    this.onDark = false,
+  });
 
   final double size;
   final bool showText;
+
+  /// White with a navy tree, for a navy background.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +56,7 @@ class FamilyLineLogo extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: AppColors.primary,
+            color: onDark ? Colors.white : AppColors.primary,
             borderRadius: BorderRadius.circular(size * 0.25),
             boxShadow: [
               BoxShadow(
@@ -59,7 +69,7 @@ class FamilyLineLogo extends StatelessWidget {
           child: Center(
             child: CustomPaint(
               size: Size(size * 0.55, size * 0.55),
-              painter: _FamilyTreeIconPainter(),
+              painter: _FamilyTreeIconPainter(onDark ? AppColors.primary : Colors.white),
             ),
           ),
         ),
@@ -81,14 +91,18 @@ class FamilyLineLogo extends StatelessWidget {
 }
 
 class _FamilyTreeIconPainter extends CustomPainter {
+  const _FamilyTreeIconPainter(this.color);
+
+  final Color color;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = Colors.white;
+    final paint = Paint()..color = color;
     canvas.drawCircle(Offset(size.width * 0.5, size.height * 0.25), size.width * 0.11, paint);
     canvas.drawCircle(Offset(size.width * 0.25, size.height * 0.69), size.width * 0.09, paint);
     canvas.drawCircle(Offset(size.width * 0.75, size.height * 0.69), size.width * 0.09, paint);
     final line = Paint()
-      ..color = Colors.white
+      ..color = color
       ..strokeWidth = size.width * 0.05
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(
@@ -109,7 +123,7 @@ class _FamilyTreeIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(_FamilyTreeIconPainter oldDelegate) => oldDelegate.color != color;
 }
 
 class AppShell extends ConsumerWidget {
@@ -243,6 +257,7 @@ class _NavItem extends StatelessWidget {
 
 final routerProvider = Provider<GoRouter>((ref) {
   final authState = ref.watch(authStateProvider);
+  ref.listen(welcomeTourProvider, (_, __) {});
 
   return GoRouter(
     initialLocation: '/',
@@ -251,11 +266,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isAuthRoute = state.matchedLocation == '/login' ||
           state.matchedLocation == '/signup';
 
+      // Anyone may open the tour; Settings has it too.
+      if (state.matchedLocation == '/welcome') return null;
+      // Until the phone knows whether someone is signed in, don't greet them
+      // as a new person.
+      if (!isLoggedIn && authState.hasValue && !ref.read(welcomeTourProvider)) {
+        return '/welcome';
+      }
       if (!isLoggedIn && !isAuthRoute) return '/login';
       if (isLoggedIn && isAuthRoute) return '/';
       return null;
     },
     routes: [
+      GoRoute(
+        path: '/welcome',
+        builder: (_, __) => const WelcomeTourScreen(),
+      ),
       GoRoute(
         path: '/login',
         builder: (_, __) => const LoginScreen(),
