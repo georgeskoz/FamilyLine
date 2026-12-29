@@ -147,6 +147,8 @@ npm run format       # Prettier format all files
 - **Public pages**: `firebase deploy --only hosting --project familyline-51af8`. When the app reaches the App Store, change the two links in `site/get.html`.
 - **Functions** (ringing, call relay and account erasure): `firebase functions:secrets:set APNS_AUTH_KEY --data-file AuthKey_XXXX.p8`, `firebase functions:secrets:set TURN_KEY_API_TOKEN` (from the Cloudflare TURN key), then `firebase deploy --only functions --project familyline-51af8`, which asks for the Apple Key ID and the Cloudflare TURN key ID. Use a current Firebase CLI (15 or newer): 13 can't run functions v7. Needs the Blaze plan. Test with `npm test` in `functions/`.
 
+- **Android test build**: the "Android test build" workflow builds the APK and opens it on an emulator. Sign the result with `apps/mobile/tool/sign_android.sh`; the key is never in this public repository. The application ID is `com.familyline.app`, the one registered in Firebase (the iPhone app is `com.ezetech.familyline`). Google Play fixes it at the first upload.
+
 ## Design Tokens
 
 **Consumer web**: Navy `#1e3a5f`, warm white `#faf8f5`, accent coral `#e07a5f`, Inter font, 48px min touch targets.

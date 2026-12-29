@@ -59,7 +59,7 @@ Future<void> showCallPermissionDeniedDialog(
       content: Text(
         cameraOnly
             ? 'FamilyLine needs your camera so your family can see you. Tap Open '
-                'Settings and turn it on. iPhone may end this call when you do.'
+                'Settings and turn it on. Your phone may end this call when you do.'
             : 'FamilyLine needs your microphone so your family can hear you, and '
                 'your camera for video calls. Tap Open Settings and turn them on.',
       ),

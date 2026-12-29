@@ -1,4 +1,4 @@
-package com.example.familyline
+package com.familyline.app
 
 import io.flutter.embedding.android.FlutterActivity
 
