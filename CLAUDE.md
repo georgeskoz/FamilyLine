@@ -13,7 +13,7 @@ familyline/
 │   └── admin/        # Super-admin dashboard (Next.js 16 + shadcn/ui)
 ├── packages/
 │   └── shared/       # Firebase init, TypeScript types, WebRTC hook
-├── functions/             # Cloud Functions: ring iPhones, erase deleted accounts (own npm install)
+├── functions/             # Cloud Functions: ring phones, erase deleted accounts (own npm install)
 ├── site/                  # Public pages: privacy, terms, support, app download (Firebase Hosting)
 ├── firestore.rules        # Firestore security rules
 ├── database.rules.json    # RTDB WebRTC signaling rules
@@ -58,7 +58,7 @@ All apps share a single Firebase project:
 | `connectRequests` | fromGroupId, toGroupId, status |
 | `conversations` | participantUids[], groupId, lastMessageText, lastMessageAt, unreadCounts |
 | `conversations/{id}/messages` | senderUid, recipientUid, text, createdAt, read |
-| `voipTokens` | {pushToken}: uid, environment (iPhones that ring; server-read only) |
+| `voipTokens` | {pushToken}: uid, environment (phones that ring; server-read only) |
 | `phoneDirectory` | {+number}: uid, displayName (look up one number; can't be listed) |
 | `doorbellEvents` | groupId, ringerUid, ringerName, createdAt, status |
 | `announcements` | groupId, title, body, category, media[], pinned, originAnnouncementId, visibility (`everyone` = public, else family) |
@@ -85,9 +85,11 @@ Signaling happens once per call, so every offer includes a video line even for a
 
 Phones on mobile data often can't reach each other directly, so a relay carries the call. `getCallRelay` in `functions/` gives someone in a ringing or active call a 12-hour password for Cloudflare's relay; the Cloudflare token never leaves the server. The app (`call_relay.dart`) and website (`iceServers.ts`) ask while the microphone starts, wait at most 4 seconds, and call without a relay if there is none. A relay on one side is enough.
 
-## Ringing a closed iPhone
+## Ringing a closed phone
 
-A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends an Apple VoIP push to each of the receiver's `voipTokens`. `ios/Runner/CallKitManager.swift` must report every push to CallKit at once, or iOS stops delivering them. `callkit_coordinator.dart` then connects the call. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes. Android does not ring when closed yet.
+A new `callSessions` document triggers `ringIncomingCall` in `functions/`, which sends a push to each of the receiver's `voipTokens`: an Apple VoIP push to iPhones, a data-only FCM message (`environment: 'android'`) to Android. Native code rings at once and never waits for Dart: `ios/Runner/CallKitManager.swift` must report every push to CallKit or iOS stops delivering them; `CallManager.kt` on Android shows a full-screen `IncomingCallActivity`. Both speak the same `familyline/callkit` channel, so `callkit_coordinator.dart` connects the call on either. It runs with the phone locked, when Flutter draws no frames, so it must not depend on widgets or Riverpod refreshes.
+
+On Android a push starts the one Flutter engine without a screen, and `MainActivity` later attaches to it. During any call `OngoingCallService` keeps the microphone on when the app is not on screen. Google Play asks for a declaration for full-screen notifications and for the phone-call and microphone services.
 
 ## Calling people outside the family
 

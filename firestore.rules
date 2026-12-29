@@ -374,14 +374,16 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // One document per iPhone, named by its push token. Only the server reads
+    // One document per phone, named by its push token. Only the server reads
     // them. A phone passes to whoever signs in on it next; knowing the token
     // is what proves they hold that phone.
     match /voipTokens/{token} {
       allow create, update: if isSignedIn() &&
-        token.matches('^[0-9a-f]{64,200}$') &&
         request.resource.data.uid == request.auth.uid &&
-        request.resource.data.environment in ['production', 'development'] &&
+        (request.resource.data.environment == 'android'
+          ? token.matches('^[A-Za-z0-9_:-]{100,1000}$')
+          : (request.resource.data.environment in ['production', 'development'] &&
+             token.matches('^[0-9a-f]{64,200}$'))) &&
         request.resource.data.keys().hasOnly(['uid', 'environment', 'updatedAt']);
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
     }

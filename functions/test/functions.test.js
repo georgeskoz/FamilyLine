@@ -3,6 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import http2 from 'node:http2';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import { createProviderToken, reusableProviderToken, sendVoipPush } from '../apns.js';
+import { sendAndroidPush } from '../fcm.js';
 import { MAX_CALL_AGE_MS, ringReceiver } from '../incomingCall.js';
 
 const NOW = 1_760_000_000_000;
@@ -90,6 +91,40 @@ describe('Apple push', () => {
     const refused = await send();
     assert.equal(refused.tokenIsDead, false);
     assert.equal(refused.ok, false);
+  });
+});
+
+describe('Android push', () => {
+  const send = (messaging) =>
+    sendAndroidPush({
+      messaging,
+      token: 'abc',
+      payload: { callId: 'c', startedAt: NOW },
+      expiresAtMs: NOW + 15_000,
+      now: () => NOW,
+    });
+  const refuse = (error) => ({ send: () => Promise.reject(error) });
+
+  test('is urgent, expires, and leaves the ringing to the app', async () => {
+    let message;
+    const result = await send({ send: async (m) => (message = m) });
+    assert.equal(result.ok, true);
+    assert.deepEqual(message, {
+      token: 'abc',
+      data: { callId: 'c', startedAt: String(NOW) },
+      android: { priority: 'high', ttl: 15_000 },
+    });
+  });
+  test('recognises phones that no longer have the app', async () => {
+    const gone = Object.assign(new Error(), {
+      code: 'messaging/registration-token-not-registered',
+    });
+    assert.equal((await send(refuse(gone))).tokenIsDead, true);
+    const busy = Object.assign(new Error(), { code: 'messaging/server-unavailable' });
+    const refused = await send(refuse(busy));
+    assert.equal(refused.ok, false);
+    assert.equal(refused.tokenIsDead, false);
+    await assert.rejects(send(refuse(new Error('offline'))), /offline/);
   });
 });
 
