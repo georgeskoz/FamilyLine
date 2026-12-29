@@ -97,7 +97,7 @@ Any adult can call any other adult on FamilyLine whose number they know, free an
 
 ## English and French
 
-The app opens in French on a phone set to French and in English otherwise; Settings and the sign-in screen switch it. Every word a person sees goes in both `lib/l10n/app_en.arb` and `app_fr.arb` (Canadian French, "vous", no gendered guesses about people) and is used as `l10n.key`; `language_test.dart` fails if one is missing. `flutter pub get` writes the Dart files. The choice stays on the phone (`app_language.dart`), because native code rings with the app closed: Android words are in `res/values*/strings.xml`, iPhone words in `ios/Runner/*.lproj`. Text saved to Firestore stays English, and `savedChatText` translates it when shown. The website and `site/` pages are English only.
+The app opens in French on a phone set to French and in English otherwise; Settings and the sign-in screen switch it. Every word a person sees goes in both `lib/l10n/app_en.arb` and `app_fr.arb` (Canadian French, "vous", no gendered guesses about people) and is used as `l10n.key`; `language_test.dart` fails if one is missing. `flutter pub get` writes the Dart files. The choice stays on the phone (`app_language.dart`), because native code rings with the app closed: Android words are in `res/values*/strings.xml`, iPhone words in `ios/Runner/*.lproj`. Text saved to Firestore stays English, and `savedChatText` translates it when shown. The website is English only. The terms, privacy, community rules and support pages in `site/` have French copies under the same names in `site/fr/`, which the app opens when it is in French: change both together, including the date.
 
 ## Running a family
 

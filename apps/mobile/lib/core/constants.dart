@@ -32,10 +32,14 @@ const appName = 'FamilyLine';
 
 /// Public pages, kept in the repository's `site` folder.
 const siteUrl = 'https://familyline-51af8.web.app';
-const privacyUrl = '$siteUrl/privacy';
-const termsUrl = '$siteUrl/terms';
-const supportUrl = '$siteUrl/support';
-const rulesUrl = '$siteUrl/rules';
+String get privacyUrl => _page('privacy');
+String get termsUrl => _page('terms');
+String get supportUrl => _page('support');
+String get rulesUrl => _page('rules');
+
+/// The French pages are in `site/fr`, under the same names.
+String _page(String name) =>
+    l10n.localeName.startsWith('fr') ? '$siteUrl/fr/$name' : '$siteUrl/$name';
 
 /// The date on the terms in `site/`. Changing it asks everyone to agree again.
 /// The same as `TERMS_VERSION` in the shared package.
