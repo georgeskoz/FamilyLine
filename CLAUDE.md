@@ -99,6 +99,10 @@ Any adult can call any other adult on FamilyLine whose number they know, free an
 
 The app opens in French on a phone set to French and in English otherwise; Settings and the sign-in screen switch it. Every word a person sees goes in both `lib/l10n/app_en.arb` and `app_fr.arb` (Canadian French, "vous", no gendered guesses about people) and is used as `l10n.key`; `language_test.dart` fails if one is missing. `flutter pub get` writes the Dart files. The choice stays on the phone (`app_language.dart`), because native code rings with the app closed: Android words are in `res/values*/strings.xml`, iPhone words in `ios/Runner/*.lproj`. Text saved to Firestore stays English, and `savedChatText` translates it when shown. The website and `site/` pages are English only.
 
+## Welcome tour
+
+Seven screens (`screens/welcome/`) greet someone new to the phone before sign-in, and Settings opens them again. `welcome_tour.dart` keeps a file on the phone once the tour is done or anyone signs in. The pictures are drawn in Flutter with real text, so both languages work; the sample people are AI-made. Screens 4, 5 and 7 mention photos, videos and voice messages: change them if those change.
+
 ## Running a family
 
 Each family has one admin (`familyGroups.adminUid`). An admin who leaves must name a successor in the same write. If nobody else is left, the family gets `archived: true` and its invite code is deleted; nothing else is. Removing someone also replaces the invite code, because they know the old one. Code: `transferFamilyAdmin`, `removeFamilyMember` and `leaveFamilyGroup` in the app's `firestore_service.dart`; the same steps in `familyGroupActions.ts` for the website. Keep the two together.

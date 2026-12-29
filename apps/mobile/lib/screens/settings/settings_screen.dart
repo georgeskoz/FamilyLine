@@ -442,6 +442,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             child: Column(
               children: [
                 ListTile(
+                  leading: const Icon(Icons.lightbulb_outline),
+                  title: Text(l10n.howFamilylineWorks),
+                  subtitle: Text(l10n.seeTheWelcomeTourAgain),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.push('/welcome'),
+                ),
+                const Divider(height: 1),
+                ListTile(
                   leading: const Icon(Icons.help_outline),
                   title: Text(l10n.getHelp),
                   subtitle: Text(l10n.writeToFamilyline),

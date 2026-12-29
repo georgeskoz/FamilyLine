@@ -37,6 +37,14 @@ class AppTheme {
       textTheme: GoogleFonts.interTextTheme(base.textTheme).apply(
         bodyColor: AppColors.textPrimary,
         displayColor: AppColors.textPrimary,
+      ).copyWith(
+        headlineMedium: GoogleFonts.inter(
+          fontSize: 28,
+          height: 34 / 28,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
+          color: AppColors.textPrimary,
+        ),
       ),
       appBarTheme: AppBarTheme(
         backgroundColor: AppColors.background,
