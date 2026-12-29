@@ -15,15 +15,15 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
   if (call.status !== 'ringing' || !call.receiverUid) return 'not-ringing';
   if (now() - createdAtMs > MAX_CALL_AGE_MS) return 'too-old';
 
-  const [receiver, tokens, latest] = await Promise.all([
+  const [receiver, tokens] = await Promise.all([
     db.collection('users').doc(call.receiverUid).get(),
     db.collection('voipTokens').where('uid', '==', call.receiverUid).get(),
-    db.collection('callSessions').doc(callId).get(),
   ]);
   if (receiver.data()?.notificationsEnabled === false) return 'notifications-off';
   if (call.callerUid in (receiver.data()?.blockedPeople ?? {})) return 'blocked';
-  if (latest.data()?.status !== 'ringing') return 'already-over';
   if (tokens.empty) return 'no-phone';
+  const refusal = await claimRing({ db, callId, nowMs: now() });
+  if (refusal) return refusal;
 
   const name = String(call.callerName ?? '').slice(0, 60);
   const payload = {
@@ -55,4 +55,19 @@ export async function ringReceiver({ db, callId, call, createdAtMs, send, log, n
     })
   );
   return results.includes(true) ? 'sent' : 'failed';
+}
+
+/**
+ * Each call rings phones once, however often and by whichever server it is
+ * asked for. Resolves to the reason not to ring, if there is one.
+ */
+function claimRing({ db, callId, nowMs }) {
+  const ref = db.collection('callSessions').doc(callId);
+  return db.runTransaction(async (transaction) => {
+    const latest = (await transaction.get(ref)).data();
+    if (latest?.status !== 'ringing') return 'already-over';
+    if (latest.ringSentAt) return 'already-rung';
+    transaction.update(ref, { ringSentAt: nowMs });
+    return null;
+  });
 }

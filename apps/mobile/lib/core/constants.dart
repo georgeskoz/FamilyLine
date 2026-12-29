@@ -40,6 +40,8 @@ const rulesUrl = '$siteUrl/rules';
 /// The date on the terms in `site/`. Changing it asks everyone to agree again.
 /// The same as `TERMS_VERSION` in the shared package.
 const termsVersion = '2026-12-29';
+/// The website's server, which rings phones whose app is closed.
+const ringPhonesUrl = 'https://www.familylineapp.com/api/calls/ring';
 const deepLinkScheme = 'familyline';
 
 Map<Relationship, String> get relationshipLabels => {

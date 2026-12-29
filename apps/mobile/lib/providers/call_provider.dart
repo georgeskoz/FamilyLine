@@ -14,6 +14,7 @@ import '../providers/safety_provider.dart';
 import '../services/auth_service.dart';
 import '../services/firestore_service.dart';
 import '../services/phone_directory.dart';
+import '../services/ring_phones.dart';
 import '../services/webrtc_service.dart';
 
 enum CallQueueMemberStatus {
@@ -220,6 +221,7 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
         .read(webRtcServiceProvider)
         .registerParticipants(session.id, [session.callerUid, ...session.receiverUids]);
     await ref.read(firestoreServiceProvider).createCallSession(session);
+    unawaited(ringPhones(session.id));
     ref.read(activeCallProvider.notifier).state = session;
   }
 
