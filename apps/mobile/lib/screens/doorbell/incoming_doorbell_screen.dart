@@ -260,7 +260,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                         child: ElevatedButton.icon(
                           onPressed: _busy || event == null ? null : _coming,
                           icon: const Icon(Icons.check),
-                          label: Text(_busy ? l10n.answering : l10n.imComing),
+                          label: Text(_busy ? l10n.answering : l10n.coming),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.accent,
                             foregroundColor: AppColors.primary,

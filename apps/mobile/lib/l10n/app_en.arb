@@ -495,7 +495,7 @@
     }
   },
   "tapToSendAQuickReply": "Tap to send “Coming” or “Later”.",
-  "doorbellComingMeans": "“I'm coming”: you’ll join or call in a moment",
+  "doorbellComingMeans": "“Coming”: you’ll join or call in a moment",
   "doorbellLaterMeans": "“Later”: you’re not available now",
   "answerAlsoSentAsMessage": "{name} also gets your answer as a message.",
   "@answerAlsoSentAsMessage": {
@@ -640,7 +640,6 @@
   },
   "later": "Later",
   "answering": "Answering…",
-  "imComing": "I'm coming",
   "deleteThisAlbum": "Delete this album?",
   "andAllItsPhotosAndVideos": "“{album}” and all its photos and videos will be gone for everyone. You can’t undo this.",
   "@andAllItsPhotosAndVideos": {

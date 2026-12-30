@@ -149,7 +149,8 @@ export default function DashboardPage() {
         const status = snap.data()?.status;
         if (status === 'skipped' || status === 'ended' || status === 'no_answer') {
           if (!snap.data()?.answeredAt) {
-            const { callId, participantName } = activeCall;
+            const callId = activeCall.callId;
+            const participantName = activeCall.participantName;
             setNotice(`${participantName} didn’t answer.`);
             // Asked for before endCall() clears the call away.
             void readCallReply(callId).then((reply) => {

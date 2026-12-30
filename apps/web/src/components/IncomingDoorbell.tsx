@@ -115,7 +115,7 @@ function DoorbellAlert({
             {error}
           </p>
         )}
-        <p className="mt-5 text-navy">“I’m coming”: you’ll join or call in a moment</p>
+        <p className="mt-5 text-navy">“Coming”: you’ll join or call in a moment</p>
         <p className="mt-1 text-navy">“Later”: you’re not available now</p>
         <p className="mt-2 text-sm text-navy/70">
           {event.ringerName} also gets your answer as a message.
@@ -130,7 +130,7 @@ function DoorbellAlert({
             disabled={busy}
             className="btn-primary flex-1"
           >
-            {busy ? 'Answering…' : 'I’m coming'}
+            {busy ? 'Answering…' : 'Coming'}
           </button>
         </div>
       </div>

@@ -124,7 +124,7 @@ void main() {
 
   testWidgets('"coming" closes only the bell, without an error', (tester) async {
     await open(tester);
-    await tester.tap(find.text("I'm coming"));
+    await tester.tap(find.text('Coming'));
     await settle(tester);
     expect(service.answers, [true]);
     expect(find.text('Chat'), findsOneWidget);
@@ -144,12 +144,12 @@ void main() {
   testWidgets('an answer that was not sent can be tried again', (tester) async {
     await open(tester);
     service.works = false;
-    await tester.tap(find.text("I'm coming"));
+    await tester.tap(find.text('Coming'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('No connection'), findsOneWidget);
     service.works = true;
-    await tester.tap(find.text("I'm coming"), warnIfMissed: false);
+    await tester.tap(find.text('Coming'), warnIfMissed: false);
     await settle(tester);
     expect(find.text('Chat'), findsOneWidget);
   });

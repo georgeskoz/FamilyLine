@@ -252,6 +252,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   void _setFailure(String message) {
     if (_leaving) return;
     _log('FAILURE: $message');
+    // They declined while this phone was still starting the call. That is what
+    // the screen should say, not that the call broke.
+    if (_session?.status.isOver ?? false) return;
     _ringTimer?.cancel();
     _connectTimer?.cancel();
     _setupTimer?.cancel();
