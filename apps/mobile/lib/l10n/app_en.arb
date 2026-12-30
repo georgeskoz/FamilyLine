@@ -965,6 +965,19 @@
       "name": {}
     }
   },
+  "phoneNotReadyToRing": "{name}’s phone isn’t set up to ring yet. Ask them to update FamilyLine, open it and allow notifications.",
+  "@phoneNotReadyToRing": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "ringSignalNotSent": "We couldn’t make {name}’s phone ring. Please try again. (Code: {code})",
+  "@ringSignalNotSent": {
+    "placeholders": {
+      "name": {},
+      "code": {}
+    }
+  },
   "callEnded": "Call ended",
   "pleaseTryAgain": "Please try again.",
   "connecting": "Connecting…",

@@ -205,7 +205,39 @@ export function useCallQueue({
       startedAt: number,
       queueSessionId: string
     ) => {
-      const member = members[index];
+      // One person who can't be called must not stop the rest from ringing.
+      let member = members[index];
+      let callId = '';
+      while (member) {
+        callId = `famcall_${queueSessionId}_${index}_${member.uid}`;
+        try {
+          await registerCallParticipants(callId, [callerUid, member.uid]);
+          await setDoc(doc(getDb(), 'callSessions', callId), {
+            queueSessionId,
+            groupId,
+            callerUid,
+            callerName,
+            receiverUid: member.uid,
+            receiverName: member.displayName,
+            receiverUids: [member.uid],
+            type: callType,
+            status: 'ringing',
+            startedAt: Date.now(),
+            answeredAt: null,
+            endedAt: null,
+            sequentialFamilyCall: true,
+            queuePosition: index + 1,
+            queueSize: members.length,
+          });
+          break;
+        } catch (error) {
+          console.error('Could not call this person', error);
+          statuses = { ...statuses, [member.uid]: 'skipped' };
+          index += 1;
+          member = members[index];
+        }
+      }
+
       if (!member) {
         setState((prev) => ({
           ...prev,
@@ -221,27 +253,6 @@ export function useCallQueue({
         return;
       }
 
-      const callId = `famcall_${queueSessionId}_${index}_${member.uid}`;
-      const now = Date.now();
-
-      await registerCallParticipants(callId, [callerUid, member.uid]);
-      await setDoc(doc(getDb(), 'callSessions', callId), {
-        queueSessionId,
-        groupId,
-        callerUid,
-        callerName,
-        receiverUid: member.uid,
-        receiverName: member.displayName,
-        receiverUids: [member.uid],
-        type: callType,
-        status: 'ringing',
-        startedAt: now,
-        answeredAt: null,
-        endedAt: null,
-        sequentialFamilyCall: true,
-        queuePosition: index + 1,
-        queueSize: members.length,
-      });
       void ringPhones(callId);
 
       const nextStatuses = { ...statuses, [member.uid]: 'calling' as const };

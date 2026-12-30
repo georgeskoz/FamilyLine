@@ -35,6 +35,16 @@ void main() {
     expect(await ring((_) async => throw http.ClientException('offline')), hasLength(3));
   });
 
+  test('says what the server did', () async {
+    Future<String?> outcome(http.Response reply) => ringPhones('call-1',
+        getToken: () async => 'me',
+        retryDelay: Duration.zero,
+        client: MockClient((_) async => reply));
+    expect(await outcome(http.Response('{"outcome":"no-phone"}', 200)), 'no-phone');
+    expect(await outcome(http.Response('oops', 404)), 'http-404');
+    expect(await outcome(http.Response('oops', 500)), isNull);
+  });
+
   test('does not repeat a refusal, or ask when signed out', () async {
     expect(await ring((_) async => http.Response('{}', 404)), hasLength(1));
     expect(await ring((_) async => http.Response('{}', 503)), hasLength(1));

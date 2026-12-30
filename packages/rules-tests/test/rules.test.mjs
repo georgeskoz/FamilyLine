@@ -646,9 +646,9 @@ describe('private chat', () => {
 });
 
 describe('calls', () => {
-  const ring = (uid, receiverUid) =>
+  const ring = (uid, receiverUid, groupId = 'A') =>
     addDoc(collection(db(uid), 'callSessions'), {
-      groupId: 'A',
+      groupId,
       callerUid: uid,
       receiverUid,
       receiverUids: [receiverUid],
@@ -661,6 +661,33 @@ describe('calls', () => {
     await assertSucceeds(updateDoc(at('bob', 'callSessions/c'), { status: 'active' }));
     await assertFails(updateDoc(at('connie', 'callSessions/c'), { status: 'ended' }));
     await assertFails(updateDoc(at('bob', 'callSessions/c'), { callerUid: 'bob' }));
+  });
+  test('someone in two families gets the calls and the bell of both', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), 'familyGroups/B'), { memberUids: ['cat', 'bob'] })
+    );
+    await assertSucceeds(ring('ann', 'bob'));
+    await assertSucceeds(ring('cat', 'bob', 'B'));
+    const f = db('bob');
+    const calls = query(collection(f, 'callSessions'), where('receiverUid', '==', 'bob'));
+    assert.equal((await assertSucceeds(getDocs(calls))).size, 3);
+    for (const [uid, groupId] of [
+      ['ann', 'A'],
+      ['cat', 'B'],
+    ]) {
+      await assertSucceeds(
+        addDoc(collection(db(uid), 'doorbellEvents'), {
+          groupId,
+          ringerUid: uid,
+          ringerName: uid,
+          createdAt: Date.now(),
+          status: 'ringing',
+        })
+      );
+      const bell = query(collection(f, 'doorbellEvents'), where('groupId', '==', groupId));
+      assert.ok((await assertSucceeds(getDocs(bell))).size > 0);
+    }
+    await assertFails(ring('ann', 'cat'));
   });
   describe('to someone outside the family', () => {
     const ANN = '+15145550142';

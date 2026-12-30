@@ -120,6 +120,20 @@ void main() {
       expect(ui.isTerminal, isTrue);
     });
 
+    test('No answer explains why the phone stayed silent, but not a block', () {
+      String? detail(String? outcome) => resolveCallUiState(
+            isCaller: true,
+            peerName: 'Ghada',
+            rtc: WebRtcCallStatus.ringing,
+            session: session(),
+            ringTimedOut: true,
+            ringOutcome: outcome,
+          ).detail;
+      expect(detail('no-phone'), contains('allow notifications'));
+      expect(detail('failed'), contains('Code: failed'));
+      expect(detail('blocked'), detail(null));
+    });
+
     test('No answer from a phone that rang says they didn’t pick up', () {
       final ui = caller(
         rtc: WebRtcCallStatus.ringing,

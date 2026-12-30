@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/constants.dart';
+import '../core/try_again.dart';
 import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 import '../models/family_member_model.dart';
@@ -97,6 +98,7 @@ final callQueueProvider =
 final incomingCallsProvider = StreamProvider<List<CallSessionModel>>((ref) {
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
   if (uid == null) return Stream.value([]);
+  tryAgainAfterError(ref);
   final blocked = ref.watch(blockedUidsProvider);
   return ref.watch(firestoreServiceProvider).watchIncomingCalls(uid).map(
         (calls) => [
@@ -112,6 +114,10 @@ final callHistoryProvider = StreamProvider<List<CallSessionModel>>((ref) {
   return ref.watch(firestoreServiceProvider).watchCallHistory(uid);
 });
 
+/// What the server said about ringing the other phone for the latest call.
+final ringOutcomeProvider =
+    StateProvider<({String callId, String outcome})?>((ref) => null);
+
 final activeCallProvider = StateProvider<CallSessionModel?>((ref) => null);
 
 class CallQueueNotifier extends StateNotifier<CallQueueState> {
@@ -122,6 +128,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
 
   /// The last call this queue closed, so that seeing it end doesn't skip twice.
   String? _closedCallId;
+
+  /// Whether this family call has reached anyone's phone.
+  bool _rangSomeone = false;
   final _uuid = const Uuid();
 
   List<FamilyMemberModel> _orderMembers(List<FamilyMemberModel> members) {
@@ -165,6 +174,7 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final ordered = _orderMembers(members);
     if (ordered.isEmpty) return;
 
+    _rangSomeone = false;
     final queueSessionId = _uuid.v4();
     final statuses = {
       for (final m in ordered) m.uid: CallQueueMemberStatus.waiting,
@@ -221,7 +231,12 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
         .read(webRtcServiceProvider)
         .registerParticipants(session.id, [session.callerUid, ...session.receiverUids]);
     await ref.read(firestoreServiceProvider).createCallSession(session);
-    unawaited(ringPhones(session.id));
+    unawaited(ringPhones(session.id).then((outcome) {
+      if (mounted) {
+        ref.read(ringOutcomeProvider.notifier).state =
+            (callId: session.id, outcome: outcome ?? 'no-answer');
+      }
+    }));
     ref.read(activeCallProvider.notifier).state = session;
   }
 
@@ -289,7 +304,23 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       queueSize: state.members.length,
     );
 
-    await _ring(session);
+    try {
+      await _ring(session);
+      _rangSomeone = true;
+    } catch (e) {
+      // One person who can't be called must not stop the rest from ringing.
+      // ignore: avoid_print
+      print('[FamilyCall] could not call person ${index + 1}: $e');
+      if (state.currentCallId != callId || !state.isActive) return;
+      state = state.copyWith(
+        statuses: {...state.statuses, member.uid: CallQueueMemberStatus.skipped},
+      );
+      if (index + 1 == state.members.length && !_rangSomeone) {
+        state = const CallQueueState();
+        rethrow;
+      }
+      return _callMemberAt(index + 1, callerUid, callerName);
+    }
 
     // WebRTC is started by CallScreen after permissions + Calling UI.
     // Queue screen can still navigate the user into /call/:id when needed.

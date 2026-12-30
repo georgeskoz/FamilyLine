@@ -133,6 +133,21 @@ bool shouldPlayRingback({
     rtc == WebRtcCallStatus.ringing &&
     session == CallSessionStatus.ringing;
 
+/// Says what to fix when the reason is known. Someone who blocked the caller or
+/// turned off notifications looks the same as a phone that is switched off.
+String _whyItDidntRing(String peerName, String? outcome) => switch (outcome) {
+      'no-phone' => l10n.phoneNotReadyToRing(peerName),
+      null ||
+      'sent' ||
+      'already-rung' ||
+      'blocked' ||
+      'notifications-off' ||
+      'not-ringing' ||
+      'already-over' =>
+        l10n.sPhoneDidntRingAskThem(peerName),
+      _ => l10n.ringSignalNotSent(peerName, outcome),
+    };
+
 CallUiState _declined(String peerName) => CallUiState(
       phase: CallPhase.declined,
       title: l10n.callDeclined,
@@ -149,6 +164,7 @@ CallUiState resolveCallUiState({
   String? failure,
   String? stage,
   bool ringTimedOut = false,
+  String? ringOutcome,
 }) {
   if (failure != null) {
     return CallUiState(
@@ -175,7 +191,7 @@ CallUiState resolveCallUiState({
       title: l10n.noAnswer,
       detail: delivered
           ? l10n.didntPickUpTrySendingThem(peerName)
-          : l10n.sPhoneDidntRingAskThem(peerName),
+          : _whyItDidntRing(peerName, ringOutcome),
     );
   }
 

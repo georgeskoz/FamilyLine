@@ -572,6 +572,8 @@
   "connected": "En communication",
   "didntPickUpTrySendingThem": "{name} n’a pas répondu. Essayez de lui envoyer un message.",
   "sPhoneDidntRingAskThem": "Le téléphone n’a pas sonné chez {name}. Demandez-lui d’ouvrir FamilyLine, puis rappelez.",
+  "phoneNotReadyToRing": "Le téléphone n’est pas encore prêt à sonner chez {name}. Demandez-lui de mettre à jour FamilyLine, de l’ouvrir et d’autoriser les notifications.",
+  "ringSignalNotSent": "Nous n’avons pas pu faire sonner le téléphone chez {name}. Veuillez réessayer. (Code : {code})",
   "callEnded": "Appel terminé",
   "pleaseTryAgain": "Veuillez réessayer.",
   "connecting": "Connexion…",

@@ -548,6 +548,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final displayName = widget.isCaller
         ? (call?.receiverName ?? l10n.familyMember)
         : (call?.callerName ?? l10n.familyMember);
+    final ring = ref.watch(ringOutcomeProvider);
     final ui = resolveCallUiState(
       isCaller: widget.isCaller,
       peerName: displayName,
@@ -556,6 +557,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       failure: _failure,
       stage: _stage,
       ringTimedOut: _ringTimedOut,
+      ringOutcome: ring?.callId == widget.callId ? ring?.outcome : null,
     );
 
     final remoteFrame = _remoteFrameRendered || _remoteRenderer.videoWidth > 0;
