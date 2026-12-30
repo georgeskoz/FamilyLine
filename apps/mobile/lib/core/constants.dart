@@ -30,6 +30,9 @@ const maxOnVoiceCall = 8;
 const maxOnVideoCall = 4;
 const doorbellCooldownMs = 20000;
 const doorbellRingTimeoutMs = 45000;
+
+/// How long Home tells the person who rang what the answer was.
+const doorbellAnswerShownMs = 10 * 60 * 1000;
 const maxAnnouncementTitleLength = 120;
 const maxAnnouncementCustomTitleLength = 40;
 const maxAnnouncementBodyLength = 4000;

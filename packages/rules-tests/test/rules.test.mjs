@@ -519,6 +519,14 @@ describe('shared family content', () => {
       getDocs(query(collection(db('ann'), 'announcements'), where('groupId', 'in', ['A'])))
     );
   });
+  test('relatives can answer the doorbell "later" and then "coming"', async () => {
+    const answer = { acknowledgedByUid: 'bob', acknowledgedByName: 'Bob', acknowledgedAt: NOW };
+    await assertSucceeds(updateDoc(at('bob', 'doorbellEvents/d'), answer));
+    await assertSucceeds(
+      updateDoc(at('bob', 'doorbellEvents/d'), { ...answer, status: 'acknowledged' })
+    );
+    await assertFails(updateDoc(at('eve', 'doorbellEvents/d'), answer));
+  });
   test('public news is for adults on FamilyLine, family news stays in the family', async () => {
     const news = (extra) => ({
       groupId: 'A',

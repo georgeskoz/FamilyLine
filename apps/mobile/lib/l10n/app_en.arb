@@ -458,6 +458,18 @@
   "ring": "Ring",
   "seeWhoRangRecently": "See who rang recently",
   "whoRangRecently": "Who rang recently",
+  "isComing": "{name} is coming",
+  "@isComing": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "willComeLater": "{name} will come later",
+  "@willComeLater": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "answeredBy": "Answered by {name}",
   "@answeredBy": {
     "placeholders": {

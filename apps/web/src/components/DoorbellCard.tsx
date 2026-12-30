@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Bell } from 'lucide-react';
 import {
   cancelDoorbell,
+  DOORBELL_ANSWER_SHOWN_MS,
+  doorbellAnswer,
   DoorbellEvent,
   formatRelativeTime,
   isDoorbellRinging,
@@ -17,7 +19,7 @@ function whatHappened(event: DoorbellEvent): string {
     return event.acknowledgedByName ? `Answered by ${event.acknowledgedByName}` : 'Answered';
   }
   if (event.status === 'dismissed') return 'Cancelled';
-  return isDoorbellRinging(event) ? 'Ringing now' : 'No answer';
+  return isDoorbellRinging(event) ? 'Ringing now' : (doorbellAnswer(event) ?? 'No answer');
 }
 
 interface DoorbellCardProps {
@@ -33,6 +35,11 @@ export function DoorbellCard({ groupId, groupName, uid, name, onMessage }: Doorb
   const [busy, setBusy] = useState(false);
   const [showRecent, setShowRecent] = useState(false);
   const mine = ringing.find((event) => event.ringerUid === uid);
+  const myLast = events.find((event) => event.ringerUid === uid);
+  const answer =
+    myLast && Date.now() - myLast.createdAt <= DOORBELL_ANSWER_SHOWN_MS
+      ? doorbellAnswer(myLast)
+      : null;
 
   const run = async (work: () => Promise<void>, done?: string) => {
     setBusy(true);
@@ -54,8 +61,9 @@ export function DoorbellCard({ groupId, groupName, uid, name, onMessage }: Doorb
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="font-bold text-navy">Doorbell</h2>
-          <p className="text-sm text-navy/70" role="status">
-            {mine ? 'Waiting for someone to answer…' : 'Tell everyone you’re at the door'}
+          <p className={answer ? 'font-semibold text-navy' : 'text-sm text-navy/70'} role="status">
+            {answer ??
+              (mine ? 'Waiting for someone to answer…' : 'Tell everyone you’re at the door')}
           </p>
         </div>
         {mine ? (

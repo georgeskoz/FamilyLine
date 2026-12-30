@@ -37,6 +37,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   ProviderSubscription<String>? _languageSub;
   ProviderSubscription<AsyncValue<Object?>>? _authSub;
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
+  ProviderSubscription<DoorbellEventModel?>? _myDoorbellSub;
   ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
   String? _presentedIncomingCallId;
   String? _callToShow;
@@ -72,6 +73,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
         },
         fireImmediately: true,
       );
+      _myDoorbellSub = ref.listenManual(myDoorbellProvider, _showDoorbellAnswer);
       _incomingCallSub = ref.listenManual(
         incomingCallsProvider,
         (previous, next) {
@@ -158,8 +160,28 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     _authSub?.close();
     _listingSub?.close();
     _doorbellSub?.close();
+    _myDoorbellSub?.close();
     _incomingCallSub?.close();
     super.dispose();
+  }
+
+  /// Home shows the answer too, but the person who rang may be elsewhere.
+  void _showDoorbellAnswer(DoorbellEventModel? previous, DoorbellEventModel? next) {
+    if (next == null || next.id != previous?.id) return;
+    final answer = _doorbellAnswer(next);
+    if (answer == null || answer == _doorbellAnswer(previous!)) return;
+    final context =
+        ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+    if (context == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(answer)));
+  }
+
+  String? _doorbellAnswer(DoorbellEventModel event) {
+    if (event.comingName case final name?) return l10n.isComing(name);
+    if (event.laterName case final name?) return l10n.willComeLater(name);
+    return null;
   }
 
   Future<void> _alertIncomingCall(CallSessionModel call) async {

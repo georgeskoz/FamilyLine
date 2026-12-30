@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { getDb } from '../firebaseConfig';
-import { DOORBELL_RING_TIMEOUT_MS, isDoorbellRinging } from '../doorbell';
+import { DOORBELL_ANSWER_SHOWN_MS, DOORBELL_RING_TIMEOUT_MS, isDoorbellRinging } from '../doorbell';
 import { DoorbellEvent } from '../types';
 
 /** Doorbell rings in these families, newest first. */
@@ -38,11 +38,18 @@ export function useDoorbellEvents(groupIds: string[]) {
     .flat()
     .sort((a, b) => b.createdAt - a.createdAt);
 
-  // Nothing is written when a ring times out, so look again when it does.
   const ringing = events.filter((event) => isDoorbellRinging(event));
-  const nextEnd = ringing.length
-    ? Math.min(...ringing.map((event) => event.createdAt)) + DOORBELL_RING_TIMEOUT_MS
-    : 0;
+
+  // Nothing is written when a ring times out or its answer gets old, so look
+  // again when that happens.
+  const now = Date.now();
+  const ends = events
+    .flatMap(({ createdAt }) => [
+      createdAt + DOORBELL_RING_TIMEOUT_MS,
+      createdAt + DOORBELL_ANSWER_SHOWN_MS,
+    ])
+    .filter((end) => end >= now);
+  const nextEnd = ends.length ? Math.min(...ends) : 0;
   useEffect(() => {
     if (!nextEnd) return;
     const timer = setTimeout(() => refresh((n) => n + 1), nextEnd - Date.now() + 50);

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants.dart';
@@ -25,17 +27,22 @@ final doorbellEventsProvider =
   return ref.watch(_familyDoorbellProvider(group.id));
 });
 
-final incomingDoorbellProvider = Provider.autoDispose<DoorbellEventModel?>((ref) {
-  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
-  final dismissed = ref.watch(dismissedDoorbellIdsProvider);
-  final blocked = ref.watch(blockedUidsProvider);
-  // A bell must ring in every family, not only the one showing on Home.
+/// The bells of all of this person's families, newest first. A bell must ring in
+/// every family, not only the one showing on Home.
+final _allDoorbellsProvider = Provider.autoDispose<List<DoorbellEventModel>>((ref) {
   final groups = ref.watch(userGroupsProvider).valueOrNull ?? const [];
-  final events = [
+  return [
     for (final group in groups)
       ...ref.watch(_familyDoorbellProvider(group.id)).valueOrNull ??
           const <DoorbellEventModel>[],
   ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+});
+
+final incomingDoorbellProvider = Provider.autoDispose<DoorbellEventModel?>((ref) {
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  final dismissed = ref.watch(dismissedDoorbellIdsProvider);
+  final blocked = ref.watch(blockedUidsProvider);
+  final events = ref.watch(_allDoorbellsProvider);
   if (uid == null) return null;
 
   final now = DateTime.now().millisecondsSinceEpoch;
@@ -47,14 +54,20 @@ final incomingDoorbellProvider = Provider.autoDispose<DoorbellEventModel?>((ref)
   return null;
 });
 
-final myActiveDoorbellProvider = Provider<DoorbellEventModel?>((ref) {
+/// The last bell this person rang, for as long as its answer is worth showing.
+final myDoorbellProvider = Provider.autoDispose<DoorbellEventModel?>((ref) {
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
-  final events = ref.watch(doorbellEventsProvider).valueOrNull ?? const [];
-  if (uid == null) return null;
-  final now = DateTime.now().millisecondsSinceEpoch;
-  for (final event in events) {
-    if (event.ringerUid != uid) continue;
-    if (event.isActiveAt(now, doorbellRingTimeoutMs)) return event;
+  final event =
+      ref.watch(_allDoorbellsProvider).where((e) => e.ringerUid == uid).firstOrNull;
+  if (uid == null || event == null) return null;
+
+  // Nothing is saved when a bell stops ringing by itself, so look again then.
+  final age = DateTime.now().millisecondsSinceEpoch - event.createdAt;
+  for (final end in const [doorbellRingTimeoutMs, doorbellAnswerShownMs]) {
+    if (age > end) continue;
+    final timer = Timer(Duration(milliseconds: end - age + 50), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+    return event;
   }
   return null;
 });

@@ -28,11 +28,15 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
   bool _busy = false;
+  bool _done = false;
+  bool _left = false;
+  late final Stream<DoorbellEventModel?> _event;
   Timer? _timeout;
 
   @override
   void initState() {
     super.initState();
+    _event = ref.read(firestoreServiceProvider).watchDoorbellEvent(widget.eventId);
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
@@ -57,52 +61,88 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
     _timeout = Timer(Duration(milliseconds: remaining), _dismiss);
   }
 
-  Future<void> _acknowledge() async {
-    if (_busy) return;
+  Future<void> _answer({required bool coming}) async {
     final user = ref.read(authStateProvider).valueOrNull;
-    final profile = ref.read(currentUserProfileProvider).valueOrNull;
     if (user == null) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref.read(firestoreServiceProvider).acknowledgeDoorbell(
-            eventId: widget.eventId,
-            uid: user.uid,
-            displayName: profile?.displayName.isNotEmpty == true
-                ? profile!.displayName
-                : (user.displayName ?? 'Family member'),
-          );
-      await ref.read(notificationServiceProvider).cancelDoorbellAlert();
-      if (mounted) context.pop();
-    } catch (err) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(friendlyError(err))),
+    final profile = ref.read(currentUserProfileProvider).valueOrNull;
+    await ref.read(firestoreServiceProvider).answerDoorbell(
+          eventId: widget.eventId,
+          uid: user.uid,
+          displayName: profile?.displayName.isNotEmpty == true
+              ? profile!.displayName
+              : (user.displayName ?? 'Family member'),
+          coming: coming,
         );
-        setState(() => _busy = false);
-      }
+  }
+
+  Future<void> _coming() async {
+    if (_busy || _done) return;
+    setState(() => _busy = true);
+    unawaited(ref.read(notificationServiceProvider).cancelDoorbellAlert());
+    try {
+      await _answer(coming: true);
+      _close();
+    } catch (err) {
+      if (!mounted || _done) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(err))),
+      );
+      setState(() => _busy = false);
     }
   }
 
-  Future<void> _dismiss() async {
-    final dismissed = {...ref.read(dismissedDoorbellIdsProvider)};
-    dismissed.add(widget.eventId);
-    ref.read(dismissedDoorbellIdsProvider.notifier).state = dismissed;
-    await ref.read(notificationServiceProvider).cancelDoorbellAlert();
-    if (mounted) context.pop();
+  void _later() {
+    if (_busy || _done) return;
+    // The screen closes at once, even when the answer can't be sent.
+    unawaited(
+      _answer(coming: false).catchError((Object err) {
+        // ignore: avoid_print
+        print('[Doorbell] could not answer "later": $err');
+      }),
+    );
+    _dismiss();
+  }
+
+  /// Puts this bell away on this phone only.
+  void _dismiss() {
+    if (!mounted || _done) return;
+    ref
+        .read(dismissedDoorbellIdsProvider.notifier)
+        .update((ids) => {...ids, widget.eventId});
+    _close();
+  }
+
+  /// The answer, the saved bell and the timer can each ask to close, sometimes
+  /// at once, and only the first may: the second would close the screen below.
+  void _close() {
+    if (!mounted || _done) return;
+    _timeout?.cancel();
+    unawaited(ref.read(notificationServiceProvider).cancelDoorbellAlert());
+    setState(() => _done = true);
+  }
+
+  /// Waits while something else, such as a call, is on top of the bell.
+  void _leaveWhenOnTop(BuildContext context) {
+    if (!_done || _left || ModalRoute.isCurrentOf(context) != true) return;
+    _left = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.canPop() ? context.pop() : context.go('/');
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    _leaveWhenOnTop(context);
     return StreamBuilder<DoorbellEventModel?>(
-      stream: ref.read(firestoreServiceProvider).watchDoorbellEvent(widget.eventId),
+      stream: _event,
       builder: (context, snap) {
         final event = snap.data;
         if (event != null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             if (event.status != DoorbellStatus.ringing) {
-              if (Navigator.of(context).canPop()) context.pop();
+              _close();
               return;
             }
             if (_timeout == null) _armTimeout(event);
@@ -166,7 +206,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: _busy ? null : _dismiss,
+                          onPressed: _busy ? null : _later,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.white,
                             side: const BorderSide(color: Colors.white70),
@@ -178,7 +218,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _busy ? null : _acknowledge,
+                          onPressed: _busy ? null : _coming,
                           icon: const Icon(Icons.check),
                           label: Text(_busy ? l10n.answering : l10n.imComing),
                           style: ElevatedButton.styleFrom(

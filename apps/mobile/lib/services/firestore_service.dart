@@ -1260,17 +1260,32 @@ class FirestoreService {
     return docRef.id;
   }
 
-  Future<void> acknowledgeDoorbell({
+  /// Tells the person who rang that [displayName] is [coming] now, or later.
+  /// The first person who comes answers the bell for everyone.
+  Future<void> answerDoorbell({
     required String eventId,
     required String uid,
     required String displayName,
-  }) async {
-    await _doorbellEvents.doc(eventId).update({
-      'status': doorbellStatusToString(DoorbellStatus.acknowledged),
-      'acknowledgedByUid': uid,
-      'acknowledgedByName': displayName.trim().isEmpty ? 'Family member' : displayName.trim(),
-      'acknowledgedAt': DateTime.now().millisecondsSinceEpoch,
-    });
+    required bool coming,
+  }) {
+    final ref = _doorbellEvents.doc(eventId);
+    return _db.runTransaction(
+      (transaction) async {
+        final data = (await transaction.get(ref)).data();
+        if (data == null ||
+            data['status'] != doorbellStatusToString(DoorbellStatus.ringing)) {
+          return;
+        }
+        transaction.update(ref, {
+          if (coming) 'status': doorbellStatusToString(DoorbellStatus.acknowledged),
+          'acknowledgedByUid': uid,
+          'acknowledgedByName':
+              displayName.trim().isEmpty ? 'Family member' : displayName.trim(),
+          'acknowledgedAt': DateTime.now().millisecondsSinceEpoch,
+        });
+      },
+      timeout: const Duration(seconds: 10),
+    );
   }
 
   Future<void> dismissDoorbell(String eventId) async {

@@ -1,10 +1,21 @@
-import { collection, doc, getDocs, query, updateDoc, where, writeBatch } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDocs,
+  query,
+  runTransaction,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
 import { getDb } from './firebaseConfig';
 import { DoorbellEvent, DoorbellStatus } from './types';
 
 // The same times as the app's `core/constants.dart`.
 export const DOORBELL_COOLDOWN_MS = 20_000;
 export const DOORBELL_RING_TIMEOUT_MS = 45_000;
+/** How long Home tells the person who rang what the answer was. */
+export const DOORBELL_ANSWER_SHOWN_MS = 10 * 60_000;
 
 const events = () => collection(getDb(), 'doorbellEvents');
 
@@ -46,13 +57,36 @@ export async function ringDoorbell(input: {
   await batch.commit();
 }
 
-export const acknowledgeDoorbell = (eventId: string, uid: string, displayName: string) =>
-  updateDoc(doc(events(), eventId), {
-    status: 'acknowledged' satisfies DoorbellStatus,
-    acknowledgedByUid: uid,
-    acknowledgedByName: displayName.trim() || 'Family member',
-    acknowledgedAt: Date.now(),
+/**
+ * Tells the person who rang that this relative is coming, now or later. The first
+ * person who comes answers the bell for everyone. After "later" it goes on ringing
+ * for the others, so its status stays `ringing`.
+ */
+export const answerDoorbell = (
+  eventId: string,
+  uid: string,
+  displayName: string,
+  coming: boolean
+): Promise<void> =>
+  runTransaction(getDb(), async (transaction) => {
+    const ref = doc(events(), eventId);
+    const event = (await transaction.get(ref)).data() as DoorbellEvent | undefined;
+    if (event?.status !== 'ringing') return;
+    transaction.update(ref, {
+      ...(coming ? { status: 'acknowledged' satisfies DoorbellStatus } : {}),
+      acknowledgedByUid: uid,
+      acknowledgedByName: displayName.trim() || 'Family member',
+      acknowledgedAt: Date.now(),
+    });
   });
+
+/** What a relative said to the person at the door, if anyone answered. */
+export function doorbellAnswer(event: DoorbellEvent): string | null {
+  if (!event.acknowledgedByName) return null;
+  if (event.status === 'acknowledged') return `${event.acknowledgedByName} is coming`;
+  if (event.status === 'dismissed') return null;
+  return `${event.acknowledgedByName} will come later`;
+}
 
 /** Stops a ring for everyone. */
 export const cancelDoorbell = (eventId: string) =>

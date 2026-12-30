@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Bell } from 'lucide-react';
 import {
-  acknowledgeDoorbell,
+  answerDoorbell,
   DoorbellEvent,
   FamilyGroup,
   getDb,
@@ -44,6 +44,9 @@ export function IncomingDoorbell({ groups }: { groups: FamilyGroup[] }) {
   );
   if (!uid || !event) return null;
 
+  const answer = (coming: boolean) =>
+    answerDoorbell(event.id, uid, userProfile?.displayName ?? '', coming);
+
   return (
     <DoorbellAlert
       key={event.id}
@@ -51,8 +54,10 @@ export function IncomingDoorbell({ groups }: { groups: FamilyGroup[] }) {
       onLater={() => {
         putOff.add(event.id);
         refresh((n) => n + 1);
+        // It closes at once, even when the answer can't be sent.
+        answer(false).catch((err) => console.error('[doorbell] could not answer:', err));
       }}
-      onAnswer={() => acknowledgeDoorbell(event.id, uid, userProfile?.displayName ?? '')}
+      onAnswer={() => answer(true)}
     />
   );
 }

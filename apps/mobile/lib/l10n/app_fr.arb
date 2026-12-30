@@ -260,6 +260,8 @@
   "ring": "Sonner",
   "seeWhoRangRecently": "Voir qui a sonné récemment",
   "whoRangRecently": "Qui a sonné récemment",
+  "isComing": "{name} arrive",
+  "willComeLater": "{name} viendra plus tard",
   "answeredBy": "Réponse de {name}",
   "cancelled": "Annulé",
   "rangTheDoorbell": "A sonné à la porte",

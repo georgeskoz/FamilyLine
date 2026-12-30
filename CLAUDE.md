@@ -86,6 +86,10 @@ Signaling happens once per call, so every offer includes a video line even for a
 
 "Call everyone" goes down the list, and everyone who answers joins one conversation (Georges's choice). There is no media server: each phone connects to every other phone, so a call holds 8 people on voice and 4 on video (`maxOnVoiceCall` and `maxOnVideoCall`, also in the shared package). Each person still has their own `callSessions` document and `/calls/{id}/` with the caller, so ringing is the same as for any call and an older app can talk with the caller alone. The caller introduces people to each other at `/calls/{id}/people/{uid}`; the protocol is described in the app's `group_call.dart`, and the website's `groupCall.ts` must match it. The call ends for everyone when the caller hangs up.
 
+## Answering the doorbell
+
+"I'm coming" sets the event to `acknowledged`, which stops the bell for everyone. "Later" only adds the name and leaves it `ringing`, so the others can still answer and older apps carry on. The person who rang sees "Ghada is coming" or "Ghada will come later" for ten minutes. `answerDoorbell` in the app's `firestore_service.dart` and in the shared package must match.
+
 ## Connecting on any network
 
 Phones on mobile data often can't reach each other directly, so a relay carries the call. `getCallRelay` in `functions/` gives someone in a ringing or active call a 12-hour password for Cloudflare's relay; the Cloudflare token never leaves the server. The app (`call_relay.dart`) and website (`iceServers.ts`) ask while the microphone starts, wait at most 4 seconds, and call without a relay if there is none. A relay on one side is enough.
