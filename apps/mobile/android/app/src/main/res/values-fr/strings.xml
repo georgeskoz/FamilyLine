@@ -2,6 +2,9 @@
 <resources>
     <string name="answer">Répondre</string>
     <string name="decline">Refuser</string>
+    <string name="coming">J’arrive</string>
+    <string name="later">Plus tard</string>
+    <string name="quick_reply_hint">Vous ne pouvez pas parler? Réponse rapide :</string>
     <string name="family_member">Membre de la famille</string>
     <string name="someone">Quelqu’un</string>
     <string name="not_in_your_family">%1$s (hors de votre famille)</string>

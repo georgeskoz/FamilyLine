@@ -263,7 +263,7 @@ class _DoorbellLogTile extends StatelessWidget {
         return l10n.cancelled;
       case DoorbellStatus.expired:
         final name = event.laterName;
-        return name != null ? l10n.willComeLater(name) : l10n.noAnswer;
+        return name != null ? l10n.saidLater(name) : l10n.noAnswer;
       case DoorbellStatus.ringing:
         return l10n.rangTheDoorbell;
     }

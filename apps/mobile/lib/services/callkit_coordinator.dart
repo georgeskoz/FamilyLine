@@ -7,6 +7,7 @@ import '../models/call_session_model.dart';
 import 'call_permissions.dart';
 import 'callkit_bridge.dart';
 import 'firestore_service.dart';
+import 'quick_reply.dart';
 import 'webrtc_service.dart';
 
 /// Connects calls that were answered on the phone's ringing screen: CallKit on
@@ -38,6 +39,9 @@ class CallKitCoordinator {
 
   /// Called when an answered call needs its screen.
   void Function(String callId)? onShowCall;
+
+  /// Called to ask which quick reply to send for a declined call.
+  void Function(String callId)? onAskReply;
 
   StreamSubscription<String?>? _uidSub;
   final _sessionSubs = <String, StreamSubscription<CallSessionModel?>>{};
@@ -129,6 +133,10 @@ class CallKitCoordinator {
         unawaited(_whenSignedIn(() => _answer(callId), callId));
       case CallKitEnded(:final callId):
         unawaited(_whenSignedIn(() => _hangUp(callId), callId));
+      case CallKitReplied(:final callId, :final reply):
+        unawaited(_whenSignedIn(() => sendReply(callId, reply), callId));
+      case CallKitAskReply(:final callId):
+        onAskReply?.call(callId);
       case CallKitMissed(:final callId):
         _forget(callId);
       case CallKitMuted(:final muted):
@@ -197,12 +205,7 @@ class CallKitCoordinator {
 
   Future<void> _answer(String callId) async {
     _answeredCallId = callId;
-    final session = await _firestore
-        .watchCallSession(callId)
-        .where((session) => session != null)
-        .cast<CallSessionModel>()
-        .first
-        .timeout(lookupTimeout);
+    final session = await _lookUp(callId);
     if (session.status != CallSessionStatus.ringing) {
       _forget(callId);
       await _bridge.end(callId);
@@ -245,6 +248,43 @@ class CallKitCoordinator {
     }
   }
 
+  /// Sends a quick reply, and declines the call if it still rings.
+  Future<void> sendReply(String callId, QuickReply reply) async {
+    _forget(callId);
+    final CallSessionModel call;
+    try {
+      call = await _lookUp(callId);
+    } catch (_) {
+      await _markEnded(callId);
+      rethrow;
+    }
+    await replyToCall(
+      firestore: _firestore,
+      webrtc: _webrtc,
+      call: call,
+      uid: _uid!,
+      reply: reply,
+    );
+  }
+
+  Future<CallSessionModel> _lookUp(String callId) => _firestore
+      .watchCallSession(callId)
+      .where((session) => session != null)
+      .cast<CallSessionModel>()
+      .first
+      .timeout(lookupTimeout);
+
+  Future<void> _offerReply(String callId) async {
+    if (!_bridge.offersReplyAfterwards) return;
+    try {
+      final call = await _lookUp(callId);
+      if (call.isOutsideFamily) return;
+      await _bridge.offerReply(callId, call.callerName);
+    } catch (e) {
+      _log('could not offer a reply to $callId: $e');
+    }
+  }
+
   Future<void> _hangUp(String callId) async {
     final wasAnswered = _answeredCallId == callId;
     _forget(callId);
@@ -252,6 +292,7 @@ class CallKitCoordinator {
     await Future.wait([
       if (wasAnswered) _webrtc.endCall(callId),
       _markEnded(callId),
+      if (!wasAnswered) _offerReply(callId),
     ]);
   }
 

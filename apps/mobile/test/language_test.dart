@@ -86,6 +86,9 @@ void main() {
     expect(formatAnnouncementDate(day), '16 janv. 2027');
     expect(savedChatText('🎤 Voice message'), '🎤 Message vocal');
     expect(savedChatText('Bonjour'), 'Bonjour');
+    expect(savedChatText(comingMessage), startsWith('Je ne peux pas'));
+    expect(savedMessageText(laterMessage), startsWith('Je ne suis pas'));
+    expect(savedMessageText('You'), 'You');
   });
 
   testWidgets('switching redraws the screen and is kept on the phone', (tester) async {

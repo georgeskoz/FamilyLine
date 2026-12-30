@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:familyline/models/call_session_model.dart';
 import 'package:familyline/services/call_diagnostics.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:familyline/services/quick_reply.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 CallSessionModel session({
@@ -32,6 +33,7 @@ CallUiState caller({
   String? failure,
   String? stage,
   bool ringTimedOut = false,
+  QuickReply? reply,
 }) {
   return resolveCallUiState(
     isCaller: true,
@@ -41,11 +43,19 @@ CallUiState caller({
     failure: failure,
     stage: stage,
     ringTimedOut: ringTimedOut,
+    reply: reply,
   );
 }
 
 void main() {
   group('resolveCallUiState (caller)', () {
+    test('shows the quick reply of someone who declined', () {
+      final ui = caller(s: session(status: CallSessionStatus.ended), reply: QuickReply.later);
+      expect(ui.phase, CallPhase.declined);
+      expect(ui.title, 'Reply from Grandma');
+      expect(ui.detail, startsWith('Grandma isn’t available now'));
+    });
+
     test('shows setup stage while preparing instead of a bare spinner', () {
       final ui = caller(
         rtc: WebRtcCallStatus.connecting,

@@ -30,6 +30,11 @@ class IncomingCallActivity : Activity() {
         findViewById<View>(R.id.decline).setOnClickListener {
             CallManager.decline(applicationContext, call.id)
         }
+        for ((button, reply) in listOf(R.id.coming to "coming", R.id.later to "later")) {
+            findViewById<View>(button).setOnClickListener {
+                CallManager.decline(applicationContext, call.id, reply)
+            }
+        }
         findViewById<View>(R.id.answer).setOnClickListener {
             startActivity(CallNotifications.answerIntent(this, call.id))
         }

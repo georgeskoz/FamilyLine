@@ -4,6 +4,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../l10n/l10n.dart';
+import 'quick_reply.dart';
+
 /// This phone's address for incoming-call pushes.
 class VoipToken {
   const VoipToken({required this.token, required this.environment});
@@ -40,6 +43,11 @@ sealed class CallKitEvent {
       'answer' => CallKitAnswered(callId),
       'end' => CallKitEnded(callId),
       'missed' => CallKitMissed(callId),
+      'askReply' => CallKitAskReply(callId),
+      'reply' => switch (QuickReply.parse(map['reply'])) {
+          final reply? => CallKitReplied(callId, reply),
+          null => null,
+        },
       'mute' => CallKitMuted(callId, map['muted'] == true),
       _ => null,
     };
@@ -68,6 +76,19 @@ class CallKitEnded extends CallKitEvent {
   final String callId;
 }
 
+/// The person tapped a quick reply on the ringing screen, or after declining.
+class CallKitReplied extends CallKitEvent {
+  const CallKitReplied(this.callId, this.reply);
+  final String callId;
+  final QuickReply reply;
+}
+
+/// The person opened the notification that offers the quick replies.
+class CallKitAskReply extends CallKitEvent {
+  const CallKitAskReply(this.callId);
+  final String callId;
+}
+
 class CallKitMissed extends CallKitEvent {
   const CallKitMissed(this.callId);
   final String callId;
@@ -82,12 +103,14 @@ class CallKitMuted extends CallKitEvent {
 /// Talks to `CallKitManager.swift` on iPhones and `CallManager.kt` on Android,
 /// which show the ringing screen. Does nothing on the web.
 class CallKitBridge {
-  CallKitBridge({bool? supported})
-      : isSupported = supported ?? (!kIsWeb && (Platform.isIOS || Platform.isAndroid));
+  CallKitBridge({bool? supported, bool? offersReplyAfterwards})
+      : isSupported = supported ?? (!kIsWeb && (Platform.isIOS || Platform.isAndroid)),
+        offersReplyAfterwards = offersReplyAfterwards ?? (!kIsWeb && Platform.isIOS);
 
   static const _channel = MethodChannel('familyline/callkit');
 
   final bool isSupported;
+  final bool offersReplyAfterwards;
 
   /// Starts delivering events, beginning with any from before Flutter was
   /// running, and returns the push token if there is one yet.
@@ -143,6 +166,24 @@ class CallKitBridge {
     } catch (e) {
       // ignore: avoid_print
       print('[CallKit] could not end call $callId: $e');
+    }
+  }
+
+  /// The iPhone's call screen has room for Answer and Decline only, so the quick
+  /// replies come in a notification after declining.
+  Future<void> offerReply(String callId, String callerName) async {
+    if (!isSupported || !offersReplyAfterwards) return;
+    try {
+      await _channel.invokeMethod<void>('offerReply', {
+        'callId': callId,
+        'title': l10n.replyTo(callerName),
+        'body': l10n.tapToSendAQuickReply,
+        QuickReply.coming.name: l10n.coming,
+        QuickReply.later.name: l10n.later,
+      });
+    } catch (e) {
+      // ignore: avoid_print
+      print('[CallKit] could not offer a reply to $callId: $e');
     }
   }
 

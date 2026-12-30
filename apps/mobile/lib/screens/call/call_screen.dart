@@ -17,6 +17,7 @@ import '../../services/call_video.dart';
 import '../../services/firestore_service.dart';
 import '../../services/group_call.dart';
 import '../../services/media_diagnostics.dart';
+import '../../services/quick_reply.dart';
 import '../../services/ringback_player.dart';
 import '../../services/webrtc_service.dart';
 import '../chat/widgets/chat_avatar.dart';
@@ -68,6 +69,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   WebRtcCallStatus? _rtc;
   CallSessionModel? _session;
   String? _failure;
+  QuickReply? _reply;
   String? _stage;
 
   void _log(String message) {
@@ -237,8 +239,14 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     if (session.answeredAt != null) {
       unawaited(_safeEndAndLeave());
     } else {
+      if (widget.isCaller) unawaited(_readReply());
       unawaited(ref.read(webRtcServiceProvider).endCall(widget.callId));
     }
+  }
+
+  Future<void> _readReply() async {
+    final reply = QuickReply.parse(await _webrtc.readReply(widget.callId));
+    if (reply != null && mounted) setState(() => _reply = reply);
   }
 
   void _setFailure(String message) {
@@ -569,6 +577,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       stage: _stage,
       ringTimedOut: _ringTimedOut,
       ringOutcome: ring?.callId == widget.callId ? ring?.outcome : null,
+      reply: _reply,
     );
 
     final remoteFrame = _remoteFrameRendered || _remoteRenderer.videoWidth > 0;

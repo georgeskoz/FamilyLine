@@ -211,10 +211,17 @@ object CallManager {
         send(mapOf("type" to "answer", "callId" to callId))
     }
 
-    fun decline(context: Context, callId: String) {
+    /** With a [reply], "coming" or "later", Dart also tells the caller why. */
+    fun decline(context: Context, callId: String, reply: String? = null) {
         if (ringing?.id != callId) return
         finish(context, callId)
-        send(mapOf("type" to "end", "callId" to callId))
+        send(
+            if (reply == null) {
+                mapOf("type" to "end", "callId" to callId)
+            } else {
+                mapOf("type" to "reply", "callId" to callId, "reply" to reply)
+            },
+        )
     }
 
     private fun finish(context: Context, callId: String) {

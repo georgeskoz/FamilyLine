@@ -8,10 +8,13 @@ import '../../core/constants.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/call_session_model.dart';
+import '../../services/auth_service.dart';
 import '../../services/call_permissions.dart';
 import '../../services/firestore_service.dart';
 import '../../services/incoming_call_ringer.dart';
 import '../../services/notification_service.dart';
+import '../../services/quick_reply.dart';
+import '../../services/webrtc_service.dart';
 import 'widgets/call_button.dart';
 
 class IncomingCallScreen extends ConsumerStatefulWidget {
@@ -27,6 +30,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse;
   bool _leaving = false;
+  CallSessionModel? _call;
 
   @override
   void initState() {
@@ -101,21 +105,37 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
     }
   }
 
-  Future<void> _decline() async {
+  Future<void> _decline([QuickReply? reply]) async {
     if (_leaving) return;
     _leaving = true;
     unawaited(ref.read(incomingCallRingerProvider).dismiss(widget.callId));
     ref.read(notificationServiceProvider).cancelIncomingCallAlert();
     unawaited(
-      ref.read(firestoreServiceProvider).updateCallSession(widget.callId, {
-        'status': 'ended',
-        'endedAt': DateTime.now().millisecondsSinceEpoch,
-      }).catchError((Object e) {
+      _saveDecline(reply).catchError((Object e) {
         // ignore: avoid_print
         print('[IncomingCall] could not save the decline: $e');
       }),
     );
     if (context.canPop()) context.pop();
+  }
+
+  Future<void> _saveDecline(QuickReply? reply) {
+    final firestore = ref.read(firestoreServiceProvider);
+    final call = _call;
+    final uid = ref.read(authStateProvider).valueOrNull?.uid;
+    if (reply == null || call == null || uid == null) {
+      return firestore.updateCallSession(widget.callId, {
+        'status': 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
+      });
+    }
+    return replyToCall(
+      firestore: firestore,
+      webrtc: ref.read(webRtcServiceProvider),
+      call: call,
+      uid: uid,
+      reply: reply,
+    );
   }
 
   void _leaveIfCallGone(CallSessionModel? call) {
@@ -139,7 +159,7 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
       stream:
           ref.read(firestoreServiceProvider).watchCallSession(widget.callId),
       builder: (context, snap) {
-        final call = snap.data;
+        final call = _call = snap.data ?? _call;
         _leaveIfCallGone(call);
         final name = call?.callerName ?? l10n.familyMember;
 
@@ -224,6 +244,40 @@ class _IncomingCallScreenState extends ConsumerState<IncomingCallScreen>
                     ),
                   ],
                   const Spacer(),
+                  Text(
+                    l10n.cantTalkSendAQuickReply,
+                    style: const TextStyle(color: Colors.white, fontSize: 16),
+                  ),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Row(
+                      children: [
+                        for (final (reply, label) in [
+                          (QuickReply.coming, l10n.coming),
+                          (QuickReply.later, l10n.later),
+                        ]) ...[
+                          if (reply == QuickReply.later) const SizedBox(width: 12),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => _decline(reply),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: Colors.white24,
+                                foregroundColor: Colors.white,
+                                minimumSize: const Size(0, 52),
+                                textStyle: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              child: Text(label),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 32),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [

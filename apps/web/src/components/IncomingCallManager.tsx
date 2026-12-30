@@ -10,6 +10,9 @@ import {
   endCallSession,
   updateCallSession,
   isFreshIncomingCall,
+  QuickReply,
+  saveCallReply,
+  sendQuickReply,
 } from '@familyline/shared';
 import { Phone, PhoneOff, Video } from 'lucide-react';
 import { useCallOver } from '@/lib/useCallOver';
@@ -24,7 +27,8 @@ import { playRingtone } from '@/lib/phoneTones';
  * Mount once inside AppShell so calls work on any page.
  */
 export function IncomingCallManager() {
-  const { firebaseUser } = useAuthContext();
+  const { firebaseUser, userProfile } = useAuthContext();
+  const [putOffId, setPutOffId] = useState('');
   const [incoming, setIncoming] = useState<CallSession | null>(null);
   const [accepted, setAccepted] = useState<CallSession | null>(null);
 
@@ -89,19 +93,33 @@ export function IncomingCallManager() {
     );
   }
 
-  if (!incoming) return null;
+  if (!incoming || incoming.id === putOffId) return null;
 
   return (
     <IncomingCallRingScreen
       session={incoming}
       onAccept={() => setAccepted(incoming)}
-      onDecline={async () => {
+      onDecline={async (reply) => {
+        // Stops the ringing at once; the rest waits for the network.
+        setPutOffId(incoming.id);
         try {
+          if (reply) await saveCallReply(incoming.id, reply);
           await endCallSession(incoming.id, 'skipped');
         } catch {
           // ignore
         }
         setIncoming(null);
+        if (!reply) return;
+        sendQuickReply({
+          me: {
+            uid: firebaseUser.uid,
+            name: userProfile?.displayName || 'Family member',
+            photo: userProfile?.photoURL ?? '',
+          },
+          to: { uid: incoming.callerUid, name: incoming.callerName },
+          groupId: incoming.groupId,
+          reply,
+        }).catch((err) => console.error('[call] could not send the message:', err));
       }}
     />
   );
@@ -114,7 +132,7 @@ function IncomingCallRingScreen({
 }: {
   session: CallSession;
   onAccept: () => void;
-  onDecline: () => void;
+  onDecline: (reply?: QuickReply) => void;
 }) {
   const isFamily = Boolean(session.queueSessionId || session.sequentialFamilyCall);
   const Icon = session.type === 'video' ? Video : Phone;
@@ -138,8 +156,23 @@ function IncomingCallRingScreen({
           Incoming {session.type === 'video' ? 'video' : 'voice'} call…
         </p>
       </div>
+      <div className="mx-auto w-full max-w-sm px-6 pb-8 text-center">
+        <p>Can’t talk? Send a quick reply:</p>
+        <div className="mt-3 flex gap-3">
+          {(['coming', 'later'] as const).map((reply) => (
+            <button
+              key={reply}
+              type="button"
+              onClick={() => onDecline(reply)}
+              className="min-h-touch flex-1 rounded-full bg-white/20 text-lg font-semibold hover:bg-white/30"
+            >
+              {reply === 'coming' ? 'Coming' : 'Later'}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="flex items-start justify-center gap-12 pb-14">
-        <CallControl label="Decline" icon={PhoneOff} onClick={onDecline} tone="danger" />
+        <CallControl label="Decline" icon={PhoneOff} onClick={() => onDecline()} tone="danger" />
         <CallControl label="Answer" icon={Icon} onClick={onAccept} tone="answer" />
       </div>
     </div>

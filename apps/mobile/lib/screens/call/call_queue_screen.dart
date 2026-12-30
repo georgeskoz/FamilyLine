@@ -275,6 +275,8 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
         CallQueueMemberStatus.failed => l10n.cantConnect,
         CallQueueMemberStatus.skipped => l10n.skipped,
         CallQueueMemberStatus.noAnswer => l10n.noAnswer,
+        CallQueueMemberStatus.coming => l10n.coming,
+        CallQueueMemberStatus.later => l10n.later,
       },
       onCall: queue.isFull ? null : () => unawaited(_queue.callNow(member)),
       onEnd: () => unawaited(_queue.endPerson(member)),

@@ -12,16 +12,18 @@ import {
   getFamilyMemberRole,
 } from '../constants';
 import { CallPerson, GroupCall } from '../groupCall';
+import { QuickReply, readCallReply } from '../quickReply';
 import { ringPhones } from '../ringPhones';
 import { registerCallParticipants, updateCallStatus } from '../useWebRTC';
 import { CallSessionStatus, CallType, FamilyMember } from '../types';
 
 /**
  * `answered`: on the call now. `left`: was on it and hung up. `failed`:
- * answered, but the two devices couldn't reach each other.
+ * answered, but the two devices couldn't reach each other. `coming` and
+ * `later`: declined with that quick reply.
  */
 export type CallQueueMemberStatus =
-  'waiting' | 'calling' | 'answered' | 'left' | 'failed' | 'skipped' | 'no_answer';
+  'waiting' | 'calling' | 'answered' | 'left' | 'failed' | 'skipped' | 'no_answer' | QuickReply;
 
 export interface CallQueueState {
   members: FamilyMember[];
@@ -360,6 +362,12 @@ export function useCallQueue(
           if (status !== 'active') {
             unsubscribe();
             moveOn('skipped');
+            void readCallReply(callId).then((reply) => {
+              // They may have been called again since.
+              if (reply && latest.current.statuses[member.uid] === 'skipped') {
+                update({ statuses: { ...latest.current.statuses, [member.uid]: reply } });
+              }
+            });
             return;
           }
           isOnCall = true;

@@ -29,6 +29,8 @@ const STATUS_LABELS: Record<CallQueueMemberStatus, string> = {
   failed: 'Can’t connect',
   skipped: 'Skipped',
   no_answer: 'No answer',
+  coming: 'Coming',
+  later: 'Later',
 };
 
 interface FamilyCallQueueProps extends UseCallQueueOptions {

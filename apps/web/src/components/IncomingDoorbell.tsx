@@ -8,6 +8,7 @@ import {
   DoorbellEvent,
   FamilyGroup,
   getDb,
+  sendQuickReply,
   useDoorbellEvents,
 } from '@familyline/shared';
 import { useAuthContext } from '@/components/AuthProvider';
@@ -44,8 +45,17 @@ export function IncomingDoorbell({ groups }: { groups: FamilyGroup[] }) {
   );
   if (!uid || !event) return null;
 
-  const answer = (coming: boolean) =>
-    answerDoorbell(event.id, uid, userProfile?.displayName ?? '', coming);
+  const answer = async (coming: boolean) => {
+    const name = userProfile?.displayName || 'Family member';
+    if (!(await answerDoorbell(event.id, uid, name, coming))) return;
+    // The answer already shows on the other side, so don't wait for this.
+    sendQuickReply({
+      me: { uid, name, photo: userProfile?.photoURL ?? '' },
+      to: { uid: event.ringerUid, name: event.ringerName },
+      groupId: event.groupId,
+      reply: coming ? 'coming' : 'later',
+    }).catch((err) => console.error('[doorbell] could not send the message:', err));
+  };
 
   return (
     <DoorbellAlert
@@ -105,7 +115,12 @@ function DoorbellAlert({
             {error}
           </p>
         )}
-        <div className="mt-6 flex gap-3">
+        <p className="mt-5 text-navy">“I’m coming”: you’ll join or call in a moment</p>
+        <p className="mt-1 text-navy">“Later”: you’re not available now</p>
+        <p className="mt-2 text-sm text-navy/70">
+          {event.ringerName} also gets your answer as a message.
+        </p>
+        <div className="mt-5 flex gap-3">
           <button type="button" onClick={onLater} disabled={busy} className="btn-secondary flex-1">
             Later
           </button>

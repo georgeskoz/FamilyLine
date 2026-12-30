@@ -23,6 +23,8 @@ import {
   registerCallParticipants,
   ringPhones,
   endCallSession,
+  quickReplyFrom,
+  readCallReply,
   updateCallSession,
   CALL_RING_TIMEOUT_MS,
   findGroupByInviteCode,
@@ -146,7 +148,14 @@ export default function DashboardPage() {
       (snap) => {
         const status = snap.data()?.status;
         if (status === 'skipped' || status === 'ended' || status === 'no_answer') {
-          if (!snap.data()?.answeredAt) setNotice(`${activeCall.participantName} didn’t answer.`);
+          if (!snap.data()?.answeredAt) {
+            const { callId, participantName } = activeCall;
+            setNotice(`${participantName} didn’t answer.`);
+            // Asked for before endCall() clears the call away.
+            void readCallReply(callId).then((reply) => {
+              if (reply) setNotice(`${quickReplyFrom(participantName, reply)}.`);
+            });
+          }
           endCall();
           setActiveCall(null);
         }

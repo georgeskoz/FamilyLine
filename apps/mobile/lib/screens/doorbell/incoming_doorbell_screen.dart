@@ -13,6 +13,7 @@ import '../../providers/doorbell_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
+import '../../services/quick_reply.dart';
 
 class IncomingDoorbellScreen extends ConsumerStatefulWidget {
   const IncomingDoorbellScreen({super.key, required this.eventId});
@@ -30,6 +31,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
   bool _busy = false;
   bool _done = false;
   bool _left = false;
+  DoorbellEventModel? _bell;
   late final Stream<DoorbellEventModel?> _event;
   Timer? _timeout;
 
@@ -63,16 +65,35 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
 
   Future<void> _answer({required bool coming}) async {
     final user = ref.read(authStateProvider).valueOrNull;
-    if (user == null) return;
+    final bell = _bell;
+    if (user == null || bell == null) return;
     final profile = ref.read(currentUserProfileProvider).valueOrNull;
-    await ref.read(firestoreServiceProvider).answerDoorbell(
-          eventId: widget.eventId,
-          uid: user.uid,
-          displayName: profile?.displayName.isNotEmpty == true
-              ? profile!.displayName
-              : (user.displayName ?? 'Family member'),
-          coming: coming,
-        );
+    final name = profile?.displayName.isNotEmpty == true
+        ? profile!.displayName
+        : (user.displayName ?? 'Family member');
+    final service = ref.read(firestoreServiceProvider);
+    final answered = await service.answerDoorbell(
+      eventId: widget.eventId,
+      uid: user.uid,
+      displayName: name,
+      coming: coming,
+    );
+    if (!answered) return;
+    // The answer already shows on the other phone, so don't wait for this.
+    unawaited(
+      service
+          .sendQuickReply(
+        uid: user.uid,
+        toUid: bell.ringerUid,
+        toName: bell.ringerName,
+        groupId: bell.groupId,
+        message: (coming ? QuickReply.coming : QuickReply.later).message,
+      )
+          .catchError((Object err) {
+        // ignore: avoid_print
+        print('[Doorbell] could not send the message: $err');
+      }),
+    );
   }
 
   Future<void> _coming() async {
@@ -139,6 +160,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
       builder: (context, snap) {
         final event = snap.data;
         if (event != null) {
+          _bell = event;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) return;
             if (event.status != DoorbellStatus.ringing) {
@@ -202,11 +224,29 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                     style: const TextStyle(color: Colors.white70, fontSize: 16),
                   ),
                   const Spacer(),
+                  Text(
+                    l10n.doorbellComingMeans,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 16),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    l10n.doorbellLaterMeans,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 16),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    l10n.answerAlsoSentAsMessage(name),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70, fontSize: 14),
+                  ),
+                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: _busy ? null : _later,
+                          onPressed: _busy || event == null ? null : _later,
                           style: OutlinedButton.styleFrom(
                             foregroundColor: Colors.white,
                             side: const BorderSide(color: Colors.white70),
@@ -218,7 +258,7 @@ class _IncomingDoorbellScreenState extends ConsumerState<IncomingDoorbellScreen>
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _busy ? null : _coming,
+                          onPressed: _busy || event == null ? null : _coming,
                           icon: const Icon(Icons.check),
                           label: Text(_busy ? l10n.answering : l10n.imComing),
                           style: ElevatedButton.styleFrom(

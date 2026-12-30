@@ -40,12 +40,13 @@ if [ -z "${failed:-}" ]; then
     --es type voice --es startedAt "$(date +%s)000"
   if within 15 sounds; then
     echo "The ringtone plays"
+    adb exec-out screencap -p > smoke/2-ringing.png
     # Nobody is signed in, so the app gives the call up by itself.
     within 60 silent && echo "The ringtone stopped" || failed="The ringtone never stopped"
   else
     failed="The phone did not ring out loud"
   fi
-  adb exec-out screencap -p > smoke/2-call.png
+  adb exec-out screencap -p > smoke/3-after.png
   adb shell dumpsys audio | grep "u/pid:" > smoke/audio.txt || true
   adb shell dumpsys notification --noredact | grep -A3 "$app" | head -80 > smoke/notifications.txt || true
 fi

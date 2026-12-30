@@ -3,6 +3,7 @@ import 'dart:async';
 import '../core/friendly_errors.dart';
 import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
+import 'quick_reply.dart';
 
 enum WebRtcCallStatus { idle, connecting, ringing, active, ended, failed }
 
@@ -148,11 +149,20 @@ String _whyItDidntRing(String peerName, String? outcome) => switch (outcome) {
       _ => l10n.ringSignalNotSent(peerName, outcome),
     };
 
-CallUiState _declined(String peerName) => CallUiState(
+CallUiState _declined(String peerName, QuickReply? reply) {
+  if (reply != null) {
+    return CallUiState(
       phase: CallPhase.declined,
-      title: l10n.callDeclined,
-      detail: l10n.cantTalkRightNowTrySending(peerName),
+      title: l10n.replyFrom(peerName),
+      detail: reply.from(peerName),
     );
+  }
+  return CallUiState(
+    phase: CallPhase.declined,
+    title: l10n.callDeclined,
+    detail: l10n.cantTalkRightNowTrySending(peerName),
+  );
+}
 
 /// Single source of truth for what the call screen shows. Pure so the stuck
 /// "Connecting…" states can be unit tested.
@@ -165,6 +175,7 @@ CallUiState resolveCallUiState({
   String? stage,
   bool ringTimedOut = false,
   String? ringOutcome,
+  QuickReply? reply,
 }) {
   if (failure != null) {
     return CallUiState(
@@ -197,13 +208,13 @@ CallUiState resolveCallUiState({
 
   if (status == CallSessionStatus.skipped) {
     return isCaller
-        ? _declined(peerName)
+        ? _declined(peerName, reply)
         : CallUiState(phase: CallPhase.ended, title: l10n.callEnded);
   }
 
   if (status == CallSessionStatus.ended) {
     if (!answered && isCaller) {
-      return _declined(peerName);
+      return _declined(peerName, reply);
     }
     return CallUiState(phase: CallPhase.ended, title: l10n.callEnded);
   }

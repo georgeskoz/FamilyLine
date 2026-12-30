@@ -32,6 +32,9 @@ class _WebRtc extends Fake implements WebRtcService {
   Future<void> registerParticipants(String callId, List<String> uids) async {}
   @override
   Future<void> removeSignals(String callId) async {}
+  String? reply;
+  @override
+  Future<String?> readReply(String callId) async => reply;
 
   final groups = <String>[];
   final connected = <String>[];
@@ -283,6 +286,16 @@ void main() {
     expect(queue().isComplete, isTrue);
     expect(queue().error, isNotNull);
     expect(service.closed.length, 2, reason: 'nobody is left waiting or ringing');
+  });
+
+  test('a quick reply shows on the line, and the next person is called', () async {
+    webrtc.reply = 'coming';
+    await start();
+    service.change('bob', CallSessionStatus.ended);
+    await pumpEventQueue();
+    expect(service.called, ['bob', 'ghada']);
+    expect(queue().statuses['bob'], CallQueueMemberStatus.coming);
+    expect(queue().ringingMember?.uid, 'ghada');
   });
 
   test('declining moves on, and the list ends after the last person', () async {

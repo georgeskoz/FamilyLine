@@ -19,7 +19,11 @@ function whatHappened(event: DoorbellEvent): string {
     return event.acknowledgedByName ? `Answered by ${event.acknowledgedByName}` : 'Answered';
   }
   if (event.status === 'dismissed') return 'Cancelled';
-  return isDoorbellRinging(event) ? 'Ringing now' : (doorbellAnswer(event) ?? 'No answer');
+  return isDoorbellRinging(event)
+    ? 'Ringing now'
+    : event.acknowledgedByName
+      ? `${event.acknowledgedByName} said later`
+      : 'No answer';
 }
 
 interface DoorbellCardProps {

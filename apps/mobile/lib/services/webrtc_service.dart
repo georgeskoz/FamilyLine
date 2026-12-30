@@ -1307,6 +1307,26 @@ class WebRtcService {
     await removeSignals(callId);
   }
 
+  /// Leaves a quick reply for the caller of a call that is being declined.
+  Future<void> saveReply(String callId, String reply) => _release(
+        'save reply',
+        () => _rtdb.ref('${_callPath(callId)}/reply').set(reply),
+      );
+
+  /// The quick reply of someone who declined, if they sent one.
+  Future<String?> readReply(String callId) async {
+    try {
+      final snap = await _rtdb
+          .ref('${_callPath(callId)}/reply')
+          .get()
+          .timeout(const Duration(seconds: 3));
+      return snap.value as String?;
+    } catch (e) {
+      _log('no reply', e);
+      return null;
+    }
+  }
+
   /// Clears up after a call that never connected here.
   Future<void> removeSignals(String callId) =>
       _release('RTDB cleanup', _rtdb.ref(_callPath(callId)).remove);

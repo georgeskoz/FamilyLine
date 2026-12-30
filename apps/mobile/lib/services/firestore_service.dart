@@ -974,13 +974,33 @@ class FirestoreService {
             .toList());
   }
 
+  /// Sends one of the ready-made messages, for someone who can't type now.
+  Future<void> sendQuickReply({
+    required String uid,
+    required String toUid,
+    required String toName,
+    required String groupId,
+    required String message,
+  }) async {
+    final me = await getUser(uid);
+    await sendDirectMessage(
+      senderUid: uid,
+      senderName: me?.displayName ?? 'Family member',
+      senderPhoto: me?.photoURL ?? '',
+      recipientUid: toUid,
+      recipientName: toName,
+      groupId: groupId,
+      text: message,
+    );
+  }
+
   Future<void> sendDirectMessage({
     required String senderUid,
     required String senderName,
     required String senderPhoto,
     required String recipientUid,
     required String recipientName,
-    required String recipientPhoto,
+    String? recipientPhoto,
     required String groupId,
     String text = '',
     ChatMessageType type = ChatMessageType.text,
@@ -1046,7 +1066,7 @@ class FirestoreService {
         },
         'participantPhotos': {
           senderUid: senderPhoto,
-          recipientUid: recipientPhoto,
+          recipientUid: recipientPhoto ?? '',
         },
         'lastMessageText': preview,
         'lastSenderUid': senderUid,
@@ -1085,7 +1105,10 @@ class FirestoreService {
       {
         // set() does not treat dots as paths, so these have to be nested maps.
         'participantNames': {senderUid: senderName, recipientUid: recipientName},
-        'participantPhotos': {senderUid: senderPhoto, recipientUid: recipientPhoto},
+        'participantPhotos': {
+          senderUid: senderPhoto,
+          if (recipientPhoto != null) recipientUid: recipientPhoto,
+        },
         'lastMessageText': preview,
         'lastSenderUid': senderUid,
         'lastMessageAt': now,
@@ -1261,8 +1284,9 @@ class FirestoreService {
   }
 
   /// Tells the person who rang that [displayName] is [coming] now, or later.
-  /// The first person who comes answers the bell for everyone.
-  Future<void> answerDoorbell({
+  /// The first person who comes answers the bell for everyone. Returns false when
+  /// it was no longer ringing.
+  Future<bool> answerDoorbell({
     required String eventId,
     required String uid,
     required String displayName,
@@ -1274,7 +1298,7 @@ class FirestoreService {
         final data = (await transaction.get(ref)).data();
         if (data == null ||
             data['status'] != doorbellStatusToString(DoorbellStatus.ringing)) {
-          return;
+          return false;
         }
         transaction.update(ref, {
           if (coming) 'status': doorbellStatusToString(DoorbellStatus.acknowledged),
@@ -1283,6 +1307,7 @@ class FirestoreService {
               displayName.trim().isEmpty ? 'Family member' : displayName.trim(),
           'acknowledgedAt': DateTime.now().millisecondsSinceEpoch,
         });
+        return true;
       },
       timeout: const Duration(seconds: 10),
     );

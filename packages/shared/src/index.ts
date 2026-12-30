@@ -85,6 +85,8 @@ export {
   doorbellAnswer,
   isDoorbellRinging,
 } from './doorbell';
+export { quickReplyFrom, readCallReply, saveCallReply, sendQuickReply } from './quickReply';
+export type { QuickReply } from './quickReply';
 export { useDoorbellEvents } from './hooks/useDoorbell';
 export { deleteAccount, hasPassword } from './deleteAccount';
 export { ensureUserProfile } from './ensureUserProfile';

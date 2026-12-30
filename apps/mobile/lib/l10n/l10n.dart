@@ -4,6 +4,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
+import '../core/constants.dart';
 import 'app_localizations.dart';
 
 /// The app's words in the language it is showing. English and French live in
@@ -48,5 +49,12 @@ String savedChatText(String text) => switch (text) {
       '🎬 Video' => l10n.videoPreview,
       'Message' => l10n.message,
       'You' => l10n.you,
+      _ => savedMessageText(text),
+    };
+
+/// The same for a whole message, where "You" or "Message" is what a person wrote.
+String savedMessageText(String text) => switch (text) {
+      comingMessage => l10n.comingMessage,
+      laterMessage => l10n.laterMessage,
       _ => text,
     };

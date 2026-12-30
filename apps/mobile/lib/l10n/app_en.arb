@@ -458,14 +458,47 @@
   "ring": "Ring",
   "seeWhoRangRecently": "See who rang recently",
   "whoRangRecently": "Who rang recently",
-  "isComing": "{name} is coming",
+  "isComing": "{name} is coming and will join or call you in a moment",
   "@isComing": {
     "placeholders": {
       "name": {}
     }
   },
-  "willComeLater": "{name} will come later",
+  "willComeLater": "{name} isn’t available now and will get back to you later",
   "@willComeLater": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "saidLater": "{name} said later",
+  "@saidLater": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "comingMessage": "I can’t right now, but I’ll join you or call you in a moment.",
+  "laterMessage": "I’m not available now. I’ll get back to you later.",
+  "coming": "Coming",
+  "cantTalkSendAQuickReply": "Can’t talk? Send a quick reply:",
+  "comingMeans": "You’ll join or call back in a moment",
+  "laterMeans": "You’ll get back to them later",
+  "replyTo": "Reply to {name}",
+  "@replyTo": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "replyFrom": "Reply from {name}",
+  "@replyFrom": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "tapToSendAQuickReply": "Tap to send “Coming” or “Later”.",
+  "doorbellComingMeans": "“I'm coming”: you’ll join or call in a moment",
+  "doorbellLaterMeans": "“Later”: you’re not available now",
+  "answerAlsoSentAsMessage": "{name} also gets your answer as a message.",
+  "@answerAlsoSentAsMessage": {
     "placeholders": {
       "name": {}
     }

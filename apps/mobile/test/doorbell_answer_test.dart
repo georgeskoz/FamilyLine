@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:familyline/core/constants.dart';
 import 'package:familyline/models/doorbell_event_model.dart';
 import 'package:familyline/screens/doorbell/incoming_doorbell_screen.dart';
 import 'package:familyline/services/auth_service.dart';
@@ -26,6 +27,7 @@ class _Notifications extends Fake implements NotificationService {
 class _Firestore extends Fake implements FirestoreService {
   final bell = StreamController<DoorbellEventModel?>.broadcast();
   final answers = <bool>[];
+  final messages = <String>[];
   bool works = true;
 
   void show(DoorbellStatus status) => bell.add(
@@ -45,7 +47,7 @@ class _Firestore extends Fake implements FirestoreService {
 
   /// As on a phone: the saved bell changes before the answer is confirmed.
   @override
-  Future<void> answerDoorbell({
+  Future<bool> answerDoorbell({
     required String eventId,
     required String uid,
     required String displayName,
@@ -55,7 +57,18 @@ class _Firestore extends Fake implements FirestoreService {
     if (!works) throw Exception('No connection');
     if (coming) show(DoorbellStatus.acknowledged);
     await Future<void>.delayed(const Duration(milliseconds: 100));
+    return true;
   }
+
+  @override
+  Future<void> sendQuickReply({
+    required String uid,
+    required String toUid,
+    required String toName,
+    required String groupId,
+    required String message,
+  }) async =>
+      messages.add('$uid to $toUid: $message');
 }
 
 void main() {
@@ -116,6 +129,7 @@ void main() {
     expect(service.answers, [true]);
     expect(find.text('Chat'), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
+    expect(service.messages, ['ghada to ann: $comingMessage']);
   });
 
   testWidgets('"later" tells the person who rang and closes only the bell', (tester) async {
@@ -123,6 +137,7 @@ void main() {
     await tester.tap(find.text('Later'));
     await settle(tester);
     expect(service.answers, [false]);
+    expect(service.messages, ['ghada to ann: $laterMessage']);
     expect(find.text('Chat'), findsOneWidget);
   });
 

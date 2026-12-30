@@ -33,6 +33,12 @@ const doorbellRingTimeoutMs = 45000;
 
 /// How long Home tells the person who rang what the answer was.
 const doorbellAnswerShownMs = 10 * 60 * 1000;
+
+/// The messages the quick replies "Coming" and "Later" send. Saved in English,
+/// translated by `savedMessageText`, and the same as on the website.
+const comingMessage =
+    'I can’t right now, but I’ll join you or call you in a moment.';
+const laterMessage = 'I’m not available now. I’ll get back to you later.';
 const maxAnnouncementTitleLength = 120;
 const maxAnnouncementCustomTitleLength = 40;
 const maxAnnouncementBodyLength = 4000;

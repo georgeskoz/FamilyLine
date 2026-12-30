@@ -3,6 +3,7 @@ import CallKit
 import Flutter
 import PushKit
 import UIKit
+import UserNotifications
 import WebRTC
 
 /// Rings the iPhone for incoming calls, whether or not the app is open.
@@ -100,6 +101,9 @@ final class CallKitManager: NSObject {
         finish(callId, reason: args["failed"] as? Bool == true ? .failed : .remoteEnded)
       }
       result(nil)
+    case "offerReply":
+      offerReply(args)
+      result(nil)
     default:
       result(FlutterMethodNotImplemented)
     }
@@ -179,6 +183,52 @@ final class CallKitManager: NSObject {
     guard let call = calls.removeValue(forKey: callId) else { return }
     provider.reportCall(with: call.uuid, endedAt: nil, reason: reason)
     releaseAudioIfIdle()
+  }
+
+  // MARK: - Quick replies
+
+  private static let replyCategory = "quickReply"
+
+  /// CallKit's screen can't have more buttons, so "Coming" and "Later" are in a
+  /// notification that follows a declined call. Dart sends the words.
+  private func offerReply(_ args: [String: Any]) {
+    guard let callId = args["callId"] as? String else { return }
+    let actions = ["coming", "later"].map { reply in
+      UNNotificationAction(
+        identifier: reply, title: args[reply] as? String ?? reply, options: [])
+    }
+    let center = UNUserNotificationCenter.current()
+    center.setNotificationCategories([
+      UNNotificationCategory(
+        identifier: Self.replyCategory, actions: actions, intentIdentifiers: [], options: [])
+    ])
+    let content = UNMutableNotificationContent()
+    content.title = args["title"] as? String ?? ""
+    content.body = args["body"] as? String ?? ""
+    content.categoryIdentifier = Self.replyCategory
+    content.userInfo = ["callId": callId]
+    center.add(
+      UNNotificationRequest(identifier: "reply-\(callId)", content: content, trigger: nil))
+  }
+
+  func isReplyOffer(_ notification: UNNotification) -> Bool {
+    notification.request.content.categoryIdentifier == Self.replyCategory
+  }
+
+  /// The buttons work without opening the app or unlocking the phone. Tapping
+  /// the notification itself opens the app, which asks which one to send.
+  func handleReply(_ response: UNNotificationResponse) {
+    guard let callId = response.notification.request.content.userInfo["callId"] as? String
+    else { return }
+    switch response.actionIdentifier {
+    case "coming", "later":
+      stayAwake()
+      send(["type": "reply", "callId": callId, "reply": response.actionIdentifier])
+    case UNNotificationDefaultActionIdentifier:
+      send(["type": "askReply", "callId": callId])
+    default:
+      break
+    }
   }
 
   private func callId(for uuid: UUID) -> String? {

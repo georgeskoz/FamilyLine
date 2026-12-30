@@ -86,9 +86,13 @@ Signaling happens once per call, so every offer includes a video line even for a
 
 "Call everyone" goes down the list, and everyone who answers joins one conversation (Georges's choice). There is no media server: each phone connects to every other phone, so a call holds 8 people on voice and 4 on video (`maxOnVoiceCall` and `maxOnVideoCall`, also in the shared package). Each person still has their own `callSessions` document and `/calls/{id}/` with the caller, so ringing is the same as for any call and an older app can talk with the caller alone. The caller introduces people to each other at `/calls/{id}/people/{uid}`; the protocol is described in the app's `group_call.dart`, and the website's `groupCall.ts` must match it. The call ends for everyone when the caller hangs up.
 
-## Answering the doorbell
+## Quick replies: "Coming" and "Later"
 
-"I'm coming" sets the event to `acknowledged`, which stops the bell for everyone. "Later" only adds the name and leaves it `ringing`, so the others can still answer and older apps carry on. The person who rang sees "Ghada is coming" or "Ghada will come later" for ten minutes. `answerDoorbell` in the app's `firestore_service.dart` and in the shared package must match.
+For someone who can't type, for example while driving. "Coming" means "I can't right now, but I'll join or call you in a moment"; "Later" means "I'm not available now". The other person reads it at once and also gets it as a message, unless they share no family. `quick_reply.dart` in the app and `quickReply.ts` in the shared package must match, down to the exact message texts, which the app translates by comparing them.
+
+**Doorbell:** "Coming" sets the event to `acknowledged`, which stops the bell for everyone. "Later" only adds the name and leaves it `ringing`, so others can still answer and older apps carry on.
+
+**Calls:** a reply declines the call. It is written to `/calls/{id}/reply` just before the session ends, and the caller reads it there, because `callSessions` accepts no new fields. "Call everyone" shows it on the person's line and goes on to the next. Android's ringing screen has the two buttons. CallKit allows no extra buttons, so an iPhone shows a notification with them after declining; by then the caller only gets the message.
 
 ## Connecting on any network
 

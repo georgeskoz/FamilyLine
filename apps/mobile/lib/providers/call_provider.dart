@@ -17,6 +17,7 @@ import '../services/call_diagnostics.dart';
 import '../services/firestore_service.dart';
 import '../services/group_call.dart';
 import '../services/phone_directory.dart';
+import '../services/quick_reply.dart';
 import '../services/ring_phones.dart';
 import '../services/webrtc_service.dart';
 
@@ -34,6 +35,10 @@ enum CallQueueMemberStatus {
   failed,
   skipped,
   noAnswer,
+
+  /// Declined with a quick reply.
+  coming,
+  later,
 }
 
 /// A family call: people are called one after another, and everyone who
@@ -338,12 +343,30 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
         } else if (latest.status.isOver) {
           _forgetRinging();
           unawaited(_moveOn(CallQueueMemberStatus.skipped));
+          unawaited(_showReply(session.id, member.uid));
         }
       },
       // ignore: avoid_print
       onError: (Object e) => print('[FamilyCall] listener error: $e'),
     );
     unawaited(ringPhones(session.id));
+  }
+
+  Future<void> _showReply(String callId, String uid) async {
+    final webrtc = ref.read(webRtcServiceProvider);
+    final reply = QuickReply.parse(await webrtc.readReply(callId));
+    unawaited(webrtc.removeSignals(callId));
+    // They may have been called again since.
+    if (reply == null || !mounted || state.statuses[uid] != CallQueueMemberStatus.skipped) {
+      return;
+    }
+    state = state.copyWith(statuses: {
+      ...state.statuses,
+      uid: switch (reply) {
+        QuickReply.coming => CallQueueMemberStatus.coming,
+        QuickReply.later => CallQueueMemberStatus.later,
+      },
+    });
   }
 
   /// Calls someone outside the family by the number they were found with.
