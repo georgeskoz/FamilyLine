@@ -15,11 +15,13 @@ import '../../services/call_diagnostics.dart';
 import '../../services/call_permissions.dart';
 import '../../services/call_video.dart';
 import '../../services/firestore_service.dart';
+import '../../services/group_call.dart';
 import '../../services/media_diagnostics.dart';
 import '../../services/ringback_player.dart';
 import '../../services/webrtc_service.dart';
 import '../chat/widgets/chat_avatar.dart';
 import 'widgets/call_controls_panel.dart';
+import 'widgets/group_call_view.dart';
 
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({
@@ -77,6 +79,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   void initState() {
     super.initState();
     _webrtc.video.addListener(_onVideoChanged);
+    _webrtc.people.addListener(_onPeopleChanged);
     _watchSession();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_bootstrapCall());
@@ -108,6 +111,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     );
   }
 
+  /// Someone else joined or left a family call.
+  void _onPeopleChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onVideoChanged() {
     if (!mounted) return;
     final peerCameraOn = _webrtc.video.value.peerCameraOn;
@@ -128,6 +136,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       return;
     }
     final turnOn = !video.cameraOn;
+    // The caller and this person come on top of the others.
+    if (turnOn && _webrtc.people.value.length + 2 > maxOnVideoCall) {
+      _say(l10n.videoWorksForUpTo(maxOnVideoCall));
+      return;
+    }
     if (turnOn) {
       final granted = await requestCallMediaPermissions(video: true);
       if (!mounted) return;
@@ -473,6 +486,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   void dispose() {
     _webrtc.video.removeListener(_onVideoChanged);
+    _webrtc.people.removeListener(_onPeopleChanged);
     _durationTimer?.cancel();
     _ringTimer?.cancel();
     _connectTimer?.cancel();
@@ -539,12 +553,9 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     final call = _session;
     final video = webrtc.video.value;
     final peerUid = widget.isCaller ? call?.receiverUid : call?.callerUid;
-    final photoUrl = ref
-        .watch(groupMembersProvider)
-        .valueOrNull
-        ?.where((member) => member.uid == peerUid)
-        .firstOrNull
-        ?.photoURL;
+    final family = ref.watch(groupMembersProvider).valueOrNull;
+    final photoUrl =
+        family?.where((member) => member.uid == peerUid).firstOrNull?.photoURL;
     final displayName = widget.isCaller
         ? (call?.receiverName ?? l10n.familyMember)
         : (call?.callerName ?? l10n.familyMember);
@@ -572,6 +583,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       secondsSinceConnected: webrtc.secondsSinceVideoChanged,
     );
     final connected = ui.phase == CallPhase.connected;
+    final people = connected ? webrtc.people.value : const <CallPerson>[];
 
     return PopScope(
       canPop: false,
@@ -600,7 +612,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   ),
                 ),
               ),
-            if (connected && video.peerCameraOn)
+            if (connected && video.peerCameraOn && people.isEmpty)
               Positioned.fill(
                 key: const Key('call-remote-video'),
                 child: RTCVideoView(
@@ -631,7 +643,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
               child: Column(
                 children: [
                   const SizedBox(height: 8),
-                  _header(displayName, ui, connected),
+                  _header(
+                    people.isEmpty ? displayName : l10n.familyCall,
+                    ui,
+                    connected,
+                  ),
                   if (connected && verdict.isProblem)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
@@ -657,16 +673,26 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                       ),
                     ),
                   Expanded(
-                    child: _middle(
-                      name: displayName,
-                      photoUrl: photoUrl,
-                      ui: ui,
-                      connected: connected,
-                      remoteFrame: remoteFrame,
-                      video: video,
-                    ),
+                    child: people.isNotEmpty
+                        ? _group(
+                            caller: displayName,
+                            callerUid: peerUid,
+                            callerCameraOn: video.peerCameraOn,
+                            people: people,
+                          )
+                        : _middle(
+                            name: displayName,
+                            photoUrl: photoUrl,
+                            ui: ui,
+                            connected: connected,
+                            remoteFrame: remoteFrame,
+                            video: video,
+                          ),
                   ),
-                  if (connected && video.peerCameraOn && !video.cameraOn)
+                  if (connected &&
+                      people.isEmpty &&
+                      video.peerCameraOn &&
+                      !video.cameraOn)
                     _notice(
                       l10n.sCameraIsOnTapVideo(displayName),
                     ),
@@ -708,7 +734,10 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 ],
               ),
             ),
-            if (video.cameraOn && connected && webrtc.cameraStream != null)
+            if (video.cameraOn &&
+                connected &&
+                people.isEmpty &&
+                webrtc.cameraStream != null)
               Positioned(
                 right: _selfViewInset.dx,
                 top: _selfViewInset.dy,
@@ -777,6 +806,66 @@ class _CallScreenState extends ConsumerState<CallScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Everyone else on a family call, one line each, under the cameras that are on.
+  Widget _group({
+    required String caller,
+    required String? callerUid,
+    required bool callerCameraOn,
+    required List<CallPerson> people,
+  }) {
+    final ownCamera = _webrtc.video.value.cameraOn && _webrtc.cameraStream != null;
+    final showVideos = ownCamera || callerCameraOn || GroupVideos.hasVideo(people);
+    final family = ref.watch(groupMembersProvider).valueOrNull;
+    Widget row(String? uid, String name, CallPersonState state) {
+      final member = family?.where((m) => m.uid == uid).firstOrNull;
+      return CallPersonRow(
+        key: ValueKey(uid),
+        name: name,
+        phone: member?.phone,
+        photoUrl: member?.photoURL,
+        status: callPersonLabel(state),
+        isConnected: state == CallPersonState.connected,
+        isOnCall: true,
+      );
+    }
+
+    return Column(
+      children: [
+        Expanded(
+          flex: showVideos ? 3 : 0,
+          child: SizedBox(
+            height: showVideos ? null : 0,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              child: GroupVideos(
+                people: people,
+                others: [
+                  if (ownCamera)
+                    NamedVideo(
+                      name: l10n.you,
+                      renderer: _localRenderer,
+                      mirror: _frontCamera,
+                    ),
+                  if (callerCameraOn) NamedVideo(name: caller, renderer: _remoteRenderer),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 2,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            children: [
+              row(callerUid, caller, CallPersonState.connected),
+              for (final person in people) row(person.uid, person.name, person.state),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

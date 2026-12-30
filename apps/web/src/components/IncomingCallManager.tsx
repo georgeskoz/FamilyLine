@@ -5,6 +5,7 @@ import { collection, limit, onSnapshot, query, where } from 'firebase/firestore'
 import {
   CallSession,
   getDb,
+  useFamilyMembers,
   useWebRTC,
   endCallSession,
   updateCallSession,
@@ -160,6 +161,7 @@ function ActiveIncomingCall({
     isInitiator: false,
     callType: session.type,
   });
+  const { members } = useFamilyMembers(session.groupId || undefined);
   const startedRef = useRef(false);
 
   useCallOver(session.id, () => {
@@ -204,6 +206,8 @@ function ActiveIncomingCall({
     <CallOverlay
       call={webrtc}
       participantName={session.callerName}
+      callerUid={session.callerUid}
+      family={members}
       isCallee
       onEndCall={handleEnd}
       familyCallBanner={

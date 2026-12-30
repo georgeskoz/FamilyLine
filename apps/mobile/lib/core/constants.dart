@@ -22,7 +22,12 @@ const maxFamilyCallQueueSize = 15;
 const callRingTimeoutMs = 45000;
 const familyCallRingTimeoutSeconds = 30;
 const familyCallSetupTimeout = Duration(seconds: 20);
-const familyCallPause = Duration(seconds: 5);
+
+/// How many people can be on a family call, with the caller. Each phone sends
+/// its sound and picture to every other phone, so more would be too much for
+/// mobile data. The same as in the shared package.
+const maxOnVoiceCall = 8;
+const maxOnVideoCall = 4;
 const doorbellCooldownMs = 20000;
 const doorbellRingTimeoutMs = 45000;
 const maxAnnouncementTitleLength = 120;

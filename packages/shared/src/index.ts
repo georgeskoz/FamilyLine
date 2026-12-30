@@ -11,7 +11,12 @@ export {
 export { getMissingFirebaseEnvKeys, FIREBASE_PUBLIC_ENV_KEYS } from './firebaseEnv';
 export * from './types';
 export * from './constants';
-export { describeMediaError, useWebRTC, registerCallParticipants, updateCallStatus } from './useWebRTC';
+export {
+  describeMediaError,
+  useWebRTC,
+  registerCallParticipants,
+  updateCallStatus,
+} from './useWebRTC';
 export type { UseWebRTCOptions, UseWebRTCReturn } from './useWebRTC';
 export {
   decodeCallSignal,
@@ -39,6 +44,7 @@ export {
   rejectMinorJoinRequest,
 } from './minorJoin';
 export { updateCallSession, endCallSession, CALL_RING_TIMEOUT_MS } from './callSession';
+export type { CallPerson, CallPersonState } from './groupCall';
 export { ringPhones } from './ringPhones';
 export { useIncomingConnectRequests } from './hooks/useConnectRequests';
 export { useCallQueue, orderMembersForQueue, listFamilyCallCandidates } from './hooks/useCallQueue';

@@ -2,146 +2,138 @@
 
 import { useEffect, useRef, useState } from 'react';
 import {
-  CallType,
   CallQueueMemberStatus,
   FamilyMember,
+  MAX_ON_VIDEO_CALL,
+  UseCallQueueOptions,
   describeMediaError,
   useCallQueue,
-  useWebRTC,
 } from '@familyline/shared';
-import { CheckCircle2, CircleDashed, Phone, PhoneOff, SkipForward, XCircle } from 'lucide-react';
+import { CheckCircle2, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import { CallControl } from '@/components/CallControl';
-import { CallOverlay } from '@/components/CallOverlay';
-import { useCallOver } from '@/lib/useCallOver';
+import {
+  CallPersonRow,
+  PERSON_LABELS,
+  PersonSound,
+  VideoGrid,
+  videosOf,
+} from '@/components/GroupCallView';
+import { playRingback } from '@/lib/phoneTones';
 
 const STATUS_LABELS: Record<CallQueueMemberStatus, string> = {
   waiting: 'Waiting',
   calling: 'Ringing…',
-  answered: 'Answered',
+  answered: 'Connected',
+  left: 'Left',
+  failed: 'Can’t connect',
   skipped: 'Skipped',
   no_answer: 'No answer',
 };
 
-interface FamilyCallQueueProps {
+interface FamilyCallQueueProps extends UseCallQueueOptions {
   members: FamilyMember[];
-  groupId: string;
-  groupAdminUid: string;
-  callerUid: string;
-  callerName: string;
-  callType: CallType;
   onClose: () => void;
 }
 
-function QueueStatusIcon({ status }: { status: CallQueueMemberStatus }) {
-  if (status === 'answered') {
-    return <CheckCircle2 className="h-5 w-5 text-emerald-500" aria-label="Completed" />;
-  }
-  if (status === 'calling') {
-    return <Phone className="h-5 w-5 animate-pulse text-accent" aria-label="Calling" />;
-  }
-  if (status === 'waiting') {
-    return <CircleDashed className="h-5 w-5 text-white/40" aria-label="Waiting" />;
-  }
-  return <XCircle className="h-5 w-5 text-navy/30" aria-label={STATUS_LABELS[status]} />;
-}
-
-/** One answered call. Each gets its own connection, so nothing is left over. */
-function AnsweredCall({
-  callId,
-  member,
-  callerUid,
-  callType,
-  onOver,
-}: {
-  callId: string;
-  member: FamilyMember;
-  callerUid: string;
-  callType: CallType;
-  onOver: () => void;
-}) {
-  const webrtc = useWebRTC({ callId, uid: callerUid, isInitiator: true, callType });
+/**
+ * Asks for the microphone before anyone's phone rings: the person who answers
+ * shouldn't have to wait for that question.
+ */
+export function FamilyCallQueue(props: FamilyCallQueueProps) {
+  const [media, setMedia] = useState<MediaStream | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { callType, onClose } = props;
 
   useEffect(() => {
-    void webrtc.startCall();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let closed = false;
+    let opened: MediaStream | null = null;
+    const stop = () => opened?.getTracks().forEach((track) => track.stop());
+    navigator.mediaDevices
+      .getUserMedia({ audio: true, video: callType === 'video' ? { facingMode: 'user' } : false })
+      .then((stream) => {
+        opened = stream;
+        if (closed) stop();
+        else setMedia(stream);
+      })
+      .catch((err) => setError(describeMediaError(err, callType)));
+    return () => {
+      closed = true;
+      stop();
+    };
+  }, [callType]);
 
-  const hangUp = () => {
-    webrtc.endCall();
-    onOver();
-  };
-
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (webrtc.callStatus === 'active') wasConnected.current = true;
-    if (webrtc.callStatus === 'ended' && wasConnected.current) hangUp();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webrtc.callStatus]);
-
-  useCallOver(callId, hangUp);
-
+  if (media) return <FamilyCall {...props} media={media} />;
   return (
-    <CallOverlay
-      call={webrtc}
-      participantName={member.displayName}
-      participantPhotoURL={member.photoURL}
-      isCallee // They have already answered, so say it is connecting.
-      onEndCall={hangUp}
-    />
+    <div className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-8 bg-navy-dark px-6 text-white">
+      <p className="max-w-sm text-center text-lg" role="status">
+        {error ?? 'Getting ready…'}
+      </p>
+      <CallControl label="Close" icon={PhoneOff} onClick={onClose} tone="danger" />
+    </div>
   );
 }
 
-export function FamilyCallQueue({
+function useSeconds(running: boolean) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function FamilyCall({
   members,
-  groupId,
-  groupAdminUid,
-  callerUid,
-  callerName,
-  callType,
+  media,
   onClose,
-}: FamilyCallQueueProps) {
-  const queue = useCallQueue({
-    groupId,
-    groupAdminUid,
-    callerUid,
-    callerName,
-    callType,
-  });
+  ...options
+}: FamilyCallQueueProps & { media: MediaStream }) {
+  const queue = useCallQueue(options, media);
   const startedRef = useRef(false);
-  const closedRef = useRef(false);
-  const [micError, setMicError] = useState<string | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [hint, setHint] = useState('');
+  const isOnCall = queue.onCallCount > 0;
+  const time = useSeconds(isOnCall);
 
   useEffect(() => {
     if (startedRef.current) return;
     startedRef.current = true;
-    // Ask for the microphone before anyone's phone rings: the person who
-    // answers shouldn't have to wait for that question.
-    navigator.mediaDevices
-      .getUserMedia({ audio: true, video: callType === 'video' })
-      .then((stream) => {
-        stream.getTracks().forEach((track) => track.stop());
-        if (!closedRef.current) queue.startQueue(members);
-      })
-      .catch((error) => setMicError(describeMediaError(error, callType)));
+    queue.startQueue(members);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const stop = () => {
-    closedRef.current = true;
-    queue.endEntireQueue();
+  // Once someone has answered, ringing would get in the way of talking.
+  const isRingingOut = queue.isActive && queue.answeredUids.length === 0;
+  useEffect(() => (isRingingOut ? playRingback() : undefined), [isRingingOut]);
+
+  const toggleMute = () => {
+    media.getAudioTracks().forEach((track) => {
+      track.enabled = muted;
+    });
+    setMuted(!muted);
   };
 
-  const handleCloseSummary = () => {
-    queue.reset();
-    onClose();
+  const toggleVideo = async () => {
+    if (!queue.cameraOn && queue.onCallCount + 1 > MAX_ON_VIDEO_CALL) {
+      setHint(`Video works with up to ${MAX_ON_VIDEO_CALL} people on the call.`);
+      return;
+    }
+    setHint('');
+    try {
+      await queue.setCameraOn(!queue.cameraOn);
+    } catch (err) {
+      console.error('[call] camera failed:', err);
+      setHint(
+        'We can’t use your camera. Allow it for this website, then try again. You can keep talking.'
+      );
+    }
   };
 
   if (queue.isComplete) {
-    const answered = queue.members.filter((m) => queue.statuses[m.uid] === 'answered');
-    const missed = queue.members.filter(
-      (m) => queue.statuses[m.uid] === 'skipped' || queue.statuses[m.uid] === 'no_answer'
-    );
+    const missed = queue.members.filter((m) => !queue.answeredUids.includes(m.uid));
+    const answered = queue.members.filter((m) => queue.answeredUids.includes(m.uid));
 
     return (
       <div className="fixed inset-0 z-[100] flex flex-col bg-navy-dark text-white">
@@ -201,7 +193,7 @@ export function FamilyCallQueue({
         <div className="px-6 pb-10">
           <button
             type="button"
-            onClick={handleCloseSummary}
+            onClick={onClose}
             className="min-h-touch w-full rounded-full bg-white font-semibold text-navy hover:bg-white/90"
           >
             Done
@@ -211,77 +203,100 @@ export function FamilyCallQueue({
     );
   }
 
-  if (queue.currentCallId && queue.currentMember) {
-    return (
-      <AnsweredCall
-        key={queue.currentCallId}
-        callId={queue.currentCallId}
-        member={queue.currentMember}
-        callerUid={callerUid}
-        callType={callType}
-        onOver={queue.callFinished}
-      />
-    );
-  }
-
-  const title = queue.nextMember
-    ? `Next: ${queue.nextMember.displayName}`
-    : queue.currentMember
-      ? `Calling ${queue.currentMember.displayName}…`
-      : 'Calling your family';
+  const videos = [
+    ...(queue.cameraOn ? [{ name: 'You', stream: queue.localStream }] : []),
+    ...videosOf(queue.people),
+  ];
 
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-navy-dark text-white">
-      <header className="border-b border-white/10 px-4 py-4 text-center">
-        <h2 className="text-lg font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-white/60">
-          {micError ?? 'Press someone to call them now.'}
+      <header className="px-4 py-4 text-center">
+        <h2 className="text-2xl font-bold">Family call</h2>
+        <p className="mt-1 text-lg text-white/80" role="status">
+          {isOnCall
+            ? time
+            : queue.ringingMember
+              ? `Calling ${queue.ringingMember.displayName}…`
+              : 'Connecting…'}
         </p>
       </header>
 
-      <div className="flex flex-1 flex-col overflow-y-auto px-4 py-6">
-        <div className="mx-auto w-full max-w-md">
-          <p className="mb-3 text-sm font-semibold text-white/60">Who we’re calling</p>
-          <ul className="space-y-2">
-            {queue.members.map((member) => {
-              const status = queue.statuses[member.uid];
-              return (
-                <li key={member.uid}>
-                  <button
-                    type="button"
-                    onClick={() => queue.callNow(member.uid)}
-                    disabled={status === 'calling'}
-                    className={`flex min-h-touch w-full items-center gap-3 rounded-xl px-3 py-2 ${
-                      status === 'calling' ? 'bg-white/15' : 'bg-white/5 hover:bg-white/10'
-                    }`}
-                  >
-                    <QueueStatusIcon status={status} />
-                    <Avatar name={member.displayName} photoURL={member.photoURL} size="sm" />
-                    <span className="min-w-0 flex-1 text-left">
-                      <span className="block truncate font-medium">{member.displayName}</span>
-                      <span className="block truncate text-xs text-white/40">
-                        {STATUS_LABELS[status]}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+      {queue.people.map((person) => (
+        <PersonSound key={person.uid} stream={person.stream} />
+      ))}
+      <VideoGrid videos={videos} />
+
+      <div className="min-h-0 flex-[2] overflow-y-auto px-4">
+        <ul className="mx-auto w-full max-w-md space-y-2">
+          {queue.members.map((member) => {
+            const status = queue.statuses[member.uid];
+            const person = queue.people.find((p) => p.uid === member.uid);
+            return (
+              <CallPersonRow
+                key={member.uid}
+                name={member.displayName}
+                phone={member.phone}
+                photoURL={member.photoURL}
+                status={
+                  status === 'answered'
+                    ? PERSON_LABELS[person?.state ?? 'connecting']
+                    : STATUS_LABELS[status]
+                }
+                isConnected={status === 'answered' && person?.state === 'connected'}
+                isOnCall={status === 'answered' || status === 'calling'}
+                canCall={!queue.isFull}
+                onCall={() => queue.callNow(member.uid)}
+                onEnd={() => queue.endPerson(member.uid)}
+              />
+            );
+          })}
+        </ul>
+        {(hint || queue.isFull) && (
+          <p className="mx-auto mt-3 max-w-sm text-center text-white/80">
+            {hint || `The call is full. Up to ${queue.limit} people can talk at once.`}
+          </p>
+        )}
       </div>
 
-      <div className="flex items-start justify-center gap-12 border-t border-white/10 px-4 py-4">
-        {queue.hasNext && (
-          <CallControl label="Next person" icon={SkipForward} onClick={queue.callNext} />
-        )}
-        <CallControl
-          label="Stop calling"
-          icon={PhoneOff}
-          onClick={micError ? onClose : stop}
-          tone="danger"
-        />
-      </div>
+      {isOnCall && (queue.ringingMember || queue.hasNext) && (
+        <button
+          type="button"
+          onClick={queue.stopCalling}
+          className="min-h-touch self-center px-6 font-semibold underline"
+        >
+          Stop calling
+        </button>
+      )}
+      {isOnCall ? (
+        <div className="mx-4 mb-6 mt-2 flex items-start justify-center gap-2 self-center rounded-[2rem] bg-white/10 px-4 pb-4 pt-5 sm:gap-5 sm:px-8">
+          <CallControl
+            label="Video"
+            icon={queue.cameraOn ? Video : VideoOff}
+            pressed={queue.cameraOn}
+            onClick={() => void toggleVideo()}
+          />
+          <CallControl
+            label="Mute"
+            icon={muted ? MicOff : Mic}
+            pressed={muted}
+            onClick={toggleMute}
+          />
+          {queue.cameraOn && (
+            <CallControl
+              label="Flip"
+              icon={SwitchCamera}
+              onClick={() =>
+                void queue.switchCamera().catch((err) => console.error('[call] flip failed:', err))
+              }
+            />
+          )}
+          <CallControl label="End" icon={PhoneOff} onClick={queue.endCall} tone="danger" />
+        </div>
+      ) : (
+        <div className="mb-8 mt-2 flex justify-center">
+          <CallControl label="Stop calling" icon={PhoneOff} onClick={queue.endCall} tone="danger" />
+        </div>
+      )}
     </div>
   );
 }

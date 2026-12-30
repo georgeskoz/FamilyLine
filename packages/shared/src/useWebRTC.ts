@@ -6,6 +6,7 @@ import { ref, set, onValue, push, remove, update } from 'firebase/database';
 import { getRtdb } from './firebaseConfig';
 import { getIceServers } from './iceServers';
 import { CallStatus, CallType } from './types';
+import { CallPerson, GroupCall } from './groupCall';
 import { decodeCallSignal, flattenIceCandidate, toSimplePeerIceSignal } from './callSignaling';
 
 export interface UseWebRTCOptions {
@@ -28,6 +29,8 @@ export interface UseWebRTCReturn {
   canSwitchVideo: boolean;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
+  /** Others on a family call that this person answered, without the caller. */
+  people: CallPerson[];
   callStatus: CallStatus;
   error: string | null;
 }
@@ -100,6 +103,8 @@ export function useWebRTC({
   const cameraChangingRef = useRef(false);
 
   const peerRef = useRef<Peer.Instance | null>(null);
+  const groupRef = useRef<GroupCall | null>(null);
+  const [people, setPeople] = useState<CallPerson[]>([]);
   const localStreamRef = useRef<MediaStream | null>(null);
   const facingRef = useRef<'user' | 'environment'>('user');
   const pendingSignalsRef = useRef<unknown[]>([]);
@@ -131,6 +136,12 @@ export function useWebRTC({
   const updateCameraOn = useCallback((on: boolean) => {
     cameraOnRef.current = on;
     setCameraOnState(on);
+  }, []);
+
+  const leaveGroup = useCallback(() => {
+    groupRef.current?.close();
+    groupRef.current = null;
+    setPeople([]);
   }, []);
 
   const flushPendingSignals = useCallback((peer: Peer.Instance) => {
@@ -236,6 +247,7 @@ export function useWebRTC({
 
   const cleanup = useCallback(
     async (removeSignaling: boolean) => {
+      leaveGroup();
       if (peerRef.current) {
         peerRef.current.destroy();
         peerRef.current = null;
@@ -259,7 +271,7 @@ export function useWebRTC({
         }
       }
     },
-    [callId, updateCameraOn]
+    [callId, leaveGroup, updateCameraOn]
   );
 
   const startCall = useCallback(async () => {
@@ -352,6 +364,11 @@ export function useWebRTC({
         offerUnsub();
         candidatesUnsub();
       });
+
+      // If the caller goes on to call others, connect to them too.
+      const group = new GroupCall(uid, stream, stream.getVideoTracks()[0] ?? null, setPeople);
+      groupRef.current = group;
+      void group.join(callId);
     } catch (err) {
       setError(describeMediaError(err, callType));
       setCallStatus('ended');
@@ -391,6 +408,7 @@ export function useWebRTC({
     }
     stream.addTrack(newTrack);
     if (sender) await sender.replaceTrack(newTrack);
+    await groupRef.current?.setCamera(newTrack);
     facingRef.current = next;
     setLocalStream(new MediaStream(stream.getTracks()));
   }, []);
@@ -433,6 +451,7 @@ export function useWebRTC({
           existing.stop();
           await sender.replaceTrack(null);
         }
+        await groupRef.current?.setCamera(on ? (stream.getVideoTracks()[0] ?? null) : null);
         setLocalStream(new MediaStream(stream.getTracks()));
         updateCameraOn(on);
         announceCamera(on);
@@ -475,6 +494,7 @@ export function useWebRTC({
     appliedIceRef.current = new Set();
 
     return () => {
+      leaveGroup();
       if (peerRef.current) {
         peerRef.current.destroy();
         peerRef.current = null;
@@ -486,7 +506,7 @@ export function useWebRTC({
       setLocalStream(null);
       setRemoteStream(null);
     };
-  }, [callId]);
+  }, [callId, leaveGroup]);
 
   useEffect(() => {
     if (!isInitiator || !callId) return;
@@ -544,6 +564,7 @@ export function useWebRTC({
       callStatus === 'active' && (announcedPeerCamera !== null || callType === 'video'),
     localStream,
     remoteStream,
+    people,
     callStatus,
     error,
   };

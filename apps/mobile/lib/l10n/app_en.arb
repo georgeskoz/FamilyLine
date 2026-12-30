@@ -126,15 +126,29 @@
   "alreadyHaveAnAccountSignIn": "Already have an account? Sign in",
   "stopCalling": "Stop calling",
   "ringing": "Ringing…",
-  "nextPerson": "Next person",
-  "waiting": "Waiting",
-  "tapSomeoneToCallThemNow": "Tap someone to call them now.",
-  "callingNext": "Next: {name}",
-  "@callingNext": {
+  "familyCall": "Family call",
+  "leftTheCall": "Left",
+  "hearsOnlyYou": "Hears only you",
+  "cantConnect": "Can’t connect",
+  "videoWorksForUpTo": "Video works with up to {count} people on the call.",
+  "@videoWorksForUpTo": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "callIsFull": "The call is full. Up to {count} people can talk at once.",
+  "@callIsFull": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "endCallWith": "End the call with {name}",
+  "@endCallWith": {
     "placeholders": {
       "name": {}
     }
   },
+  "waiting": "Waiting",
   "sPhoneIsBeingCalled": "Calling {name}…",
   "@sPhoneIsBeingCalled": {
     "placeholders": {
@@ -453,7 +467,7 @@
   "cancelled": "Cancelled",
   "rangTheDoorbell": "Rang the doorbell",
   "callEveryone": "Call everyone",
-  "callsEachPersonInTurn": "Calls each person in turn. You can skip ahead, pick someone or stop.",
+  "callsEachPersonInTurn": "Calls each person in turn. Everyone who answers joins the same call.",
   "joinOnFamilyline1GetThe": "Join {family} on FamilyLine.\n1. Get the app: {link}\n2. Open it, tap “I have a code” and type {code}",
   "@joinOnFamilyline1GetThe": {
     "placeholders": {
@@ -1172,7 +1186,7 @@
   "tourCodeTitle": "One code brings everyone in",
   "tourCodeText": "Start your family and send them your code. If someone sent you a code, type it to join.",
   "tourCallsTitle": "See them and hear them, for free",
-  "tourCallsText": "Make voice and video calls. Tap {callEveryone} and we’ll call your family one after another.",
+  "tourCallsText": "Make voice and video calls. Tap {callEveryone} and we’ll call your family one after another into the same call.",
   "@tourCallsText": {
     "placeholders": {
       "callEveryone": {}

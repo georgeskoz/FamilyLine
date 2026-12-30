@@ -15,14 +15,19 @@ import 'call_relay.dart';
 import 'call_signaling.dart';
 import 'call_video.dart';
 import 'callkit_bridge.dart';
+import 'firestore_service.dart';
+import 'group_call.dart';
 import 'media_diagnostics.dart';
 
 export 'call_diagnostics.dart' show WebRtcCallStatus;
 
 class WebRtcService {
-  WebRtcService(this._rtdb);
+  WebRtcService(this._rtdb, {this.blockedPeople});
 
   final FirebaseDatabase _rtdb;
+
+  /// Who this person has blocked, asked for when others join a call.
+  final Future<Set<String>> Function(String uid)? blockedPeople;
 
   RTCPeerConnection? _peerConnection;
   /// The microphone. The camera has its own stream, so it can come and go
@@ -76,6 +81,14 @@ class WebRtcService {
   /// Whose camera is on. The call screen shows video while either one is.
   final ValueNotifier<CallVideoState> video =
       ValueNotifier(const CallVideoState());
+
+  /// Everyone else on a family call. For someone who was called this leaves out
+  /// the caller, who is connected as in any other call.
+  final ValueNotifier<List<CallPerson>> people = ValueNotifier(const []);
+  GroupCall? _group;
+
+  /// Whether this phone started a family call and connects each person to it.
+  bool _isHost = false;
 
   Stream<MediaStream?> get remoteStream => _remoteStreamController.stream;
   Stream<WebRtcCallStatus> get status => _statusController.stream;
@@ -347,6 +360,85 @@ class WebRtcService {
     }
   }
 
+  /// Opens the microphone, and the camera for a video call, for a family call
+  /// that this phone started. People are added as they answer.
+  Future<void> startGroup({
+    required String callId,
+    required String uid,
+    required CallType callType,
+  }) async {
+    _resetCallState();
+    _currentCallId = callId;
+    try {
+      if (!await requestCallMediaPermissions(video: callType == CallType.video)) {
+        throw CallPermissionDeniedException();
+      }
+      await _ensurePluginReady();
+      await _cleanupLocalMedia();
+      final withCamera = callType == CallType.video;
+      final microphone = _localStream = await _openForCall(callId, camera: false);
+      unawaited(CallKitBridge.holdMicrophone(true));
+      if (withCamera) {
+        _cameraStream = await _openForCall(callId, camera: true);
+      }
+      video.value = CallVideoState(
+        cameraOn: withCamera,
+        peerCanSwitch: true,
+        hasVideoLine: true,
+        startedAsVideo: withCamera,
+      );
+      _isHost = true;
+      _activeCallId = callId;
+      _group = _newGroup(uid, microphone, isVideoCall: withCamera);
+      unawaited(_configureAudioSession());
+    } catch (e) {
+      _log('startGroup failed', e);
+      if (_currentCallId == callId) {
+        _currentCallId = null;
+        await _cleanupLocalMedia();
+      }
+      rethrow;
+    }
+  }
+
+  /// Connects someone who answered the family call this phone started.
+  void addPerson({required String callId, required String uid, required String name}) =>
+      _group?.add(callId: callId, uid: uid, name: name);
+
+  /// Lets go of someone who hung up.
+  void removePerson(String uid) => _group?.remove(uid);
+
+  GroupCall _newGroup(
+    String uid,
+    MediaStream microphone, {
+    Set<String> blocked = const {},
+    bool isVideoCall = false,
+  }) =>
+      GroupCall(
+        rtdb: _rtdb,
+        uid: uid,
+        microphone: microphone,
+        camera: localVideoTrack,
+        blocked: blocked,
+        isVideoCall: isVideoCall,
+        onChanged: (list) => people.value = list,
+      );
+
+  /// If the caller goes on to call others, connects this phone to them too.
+  Future<void> _joinGroup(String callId, String uid) async {
+    var blocked = const <String>{};
+    try {
+      blocked = await blockedPeople?.call(uid).timeout(const Duration(seconds: 5)) ?? blocked;
+    } catch (e) {
+      // Without the list, better to hear only the caller.
+      _log('blocked people non-fatal', e);
+      return;
+    }
+    final microphone = _localStream;
+    if (_activeCallId != callId || microphone == null || _group != null) return;
+    _group = _newGroup(uid, microphone, blocked: blocked)..join(callId);
+  }
+
   /// Callee path: permissions must already be granted by the UI.
   ///
   /// Safe to call twice for one call: a call answered on the lock screen is
@@ -444,6 +536,7 @@ class WebRtcService {
       _activeCallId = callId;
       await _markSignalingReady();
       _announceCamera();
+      unawaited(_joinGroup(callId, uid));
       _log('answerCall complete');
     } catch (e, stack) {
       if (_currentCallId != callId) rethrow; // Hung up while starting.
@@ -1050,12 +1143,13 @@ class WebRtcService {
   Future<void> setCameraOn(bool on) async {
     final pc = _peerConnection;
     final sender = _videoSender;
-    if (_cameraChanging || pc == null || sender == null) return;
+    final callId = _currentCallId;
+    if (_cameraChanging || (!_isHost && (pc == null || sender == null))) return;
     if (video.value.cameraOn == on) return;
     _cameraChanging = true;
     try {
       if (on) {
-        await _startCamera(pc, sender);
+        await _startCamera(sender);
       } else if (video.value.peerCanSwitch) {
         await _stopCamera(sender);
       } else {
@@ -1063,9 +1157,10 @@ class WebRtcService {
         // send it black instead.
         localVideoTrack?.enabled = false;
       }
-      if (!identical(_peerConnection, pc)) return;
+      if (_currentCallId != callId) return;
       _videoChangedAt = DateTime.now();
       video.value = video.value.copyWith(cameraOn: on);
+      await _group?.setCamera(on ? localVideoTrack : null);
       _announceCamera();
       unawaited(_refreshTransceiverSummary());
     } finally {
@@ -1073,20 +1168,21 @@ class WebRtcService {
     }
   }
 
-  Future<void> _startCamera(RTCPeerConnection pc, RTCRtpSender sender) async {
+  Future<void> _startCamera(RTCRtpSender? sender) async {
+    final callId = _currentCallId;
     final paused = localVideoTrack;
     if (paused != null) {
       paused.enabled = true;
       return;
     }
     final stream = await _getUserMedia(camera: true);
-    if (!identical(_peerConnection, pc)) {
+    if (_currentCallId != callId) {
       // The call ended while the camera was starting.
       await _release('stop camera', () => _stopStream(stream));
       return;
     }
     try {
-      await sender.replaceTrack(stream.getVideoTracks().first);
+      await sender?.replaceTrack(stream.getVideoTracks().first);
       _cameraStream = stream;
     } catch (_) {
       await _release('stop camera', () => _stopStream(stream));
@@ -1094,11 +1190,14 @@ class WebRtcService {
     }
   }
 
-  Future<void> _stopCamera(RTCRtpSender sender) async {
+  Future<void> _stopCamera(RTCRtpSender? sender) async {
     final stream = _cameraStream;
     _cameraStream = null;
     try {
-      await sender.replaceTrack(null);
+      await Future.wait([
+        if (sender != null) sender.replaceTrack(null),
+        if (_group case final group?) group.setCamera(null),
+      ]);
     } finally {
       // Whatever happens, the camera itself must go off.
       if (stream != null) {
@@ -1165,8 +1264,12 @@ class WebRtcService {
     final microphone = _localStream;
     final camera = _cameraStream;
     final pc = _peerConnection;
+    final group = _group;
     final subscriptions = List.of(_rtdbSubscriptions);
     if (microphone != null) unawaited(CallKitBridge.holdMicrophone(false));
+    _group = null;
+    _isHost = false;
+    people.value = const [];
     _localStream = null;
     _cameraStream = null;
     _videoSender = null;
@@ -1182,6 +1285,8 @@ class WebRtcService {
     _signalingReady = false;
     _rtdbSubscriptions.clear();
 
+    // Before the microphone they share stops.
+    if (group != null) await _release('leave group', group.close);
     await Future.wait([
       for (final sub in subscriptions)
         _release('cancel subscription', sub.cancel),
@@ -1216,11 +1321,18 @@ class WebRtcService {
     _stopStatsPolling();
     muted.dispose();
     video.dispose();
+    people.dispose();
   }
 }
 
 final webRtcServiceProvider = Provider<WebRtcService>((ref) {
-  final service = WebRtcService(FirebaseDatabase.instance);
+  final service = WebRtcService(
+    FirebaseDatabase.instance,
+    blockedPeople: (uid) async {
+      final user = await ref.read(firestoreServiceProvider).watchUser(uid).first;
+      return {...?user?.blockedPeople.keys};
+    },
+  );
   ref.onDispose(service.dispose);
   return service;
 });

@@ -789,6 +789,26 @@ describe('calls', () => {
     await assertSucceeds(remove(r('bob', 'calls/1')));
     await assertSucceeds(get(r('ann', 'calls/1/answer')));
   });
+  test('people on a family call reach each other, and nobody else does', async () => {
+    const r = (uid, path) => dbRef(as(uid).database(), path);
+    // Ann calls Bob and Cat, and introduces them to each other.
+    await assertSucceeds(set(r('ann', 'calls/b/participants'), { ann: true, bob: true }));
+    await assertSucceeds(set(r('ann', 'calls/c/participants'), { ann: true, cat: true }));
+    await assertSucceeds(set(r('bob', 'calls/b/group/bob'), true));
+    const introduce = (call, about, starts) =>
+      set(r('ann', `calls/${call}/people/${about}`), { name: about, call: 'bc', starts });
+    await assertSucceeds(introduce('b', 'cat', true));
+    await assertSucceeds(introduce('c', 'bob', false));
+    await assertSucceeds(get(r('bob', 'calls/b/people')));
+    await assertFails(get(r('cat', 'calls/b/people')));
+    await assertFails(set(r('eve', 'calls/b/people/eve'), { name: 'eve', call: 'x' }));
+    // Cat waits at a place that Bob is still to make.
+    await assertSucceeds(get(r('cat', 'calls/bc/offer')));
+    await assertSucceeds(set(r('bob', 'calls/bc/participants'), { bob: true, cat: true }));
+    await assertSucceeds(set(r('bob', 'calls/bc/offer'), 'offer'));
+    await assertSucceeds(set(r('cat', 'calls/bc/answer'), 'answer'));
+    await assertFails(get(r('eve', 'calls/bc/offer')));
+  });
 });
 
 describe('phones that ring', () => {

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:familyline/core/constants.dart';
 import 'package:familyline/core/try_again.dart';
 import 'package:familyline/models/call_session_model.dart';
 import 'package:familyline/models/doorbell_event_model.dart';
@@ -12,8 +13,10 @@ import 'package:familyline/providers/members_provider.dart';
 import 'package:familyline/providers/safety_provider.dart';
 import 'package:familyline/services/auth_service.dart';
 import 'package:familyline/services/firestore_service.dart';
+import 'package:familyline/services/group_call.dart';
 import 'package:familyline/services/webrtc_service.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,6 +32,35 @@ class _WebRtc extends Fake implements WebRtcService {
   Future<void> registerParticipants(String callId, List<String> uids) async {}
   @override
   Future<void> removeSignals(String callId) async {}
+
+  final groups = <String>[];
+  final connected = <String>[];
+  final ended = <String>[];
+  bool microphoneWorks = true;
+  @override
+  final people = ValueNotifier<List<CallPerson>>(const []);
+  @override
+  Stream<WebRtcCallStatus> get status => const Stream.empty();
+  @override
+  String? get failureReason => null;
+
+  @override
+  Future<void> startGroup({
+    required String callId,
+    required String uid,
+    required CallType callType,
+  }) async {
+    if (!microphoneWorks) throw Exception('no microphone');
+    groups.add(callId);
+  }
+
+  @override
+  void addPerson({required String callId, required String uid, required String name}) =>
+      connected.add(uid);
+  @override
+  void removePerson(String uid) => connected.remove(uid);
+  @override
+  Future<void> endCall(String callId) async => ended.add(callId);
 }
 
 class _Service extends Fake implements FirestoreService {
@@ -104,16 +136,18 @@ FamilyMemberModel _person(String uid) => FamilyMemberModel(
 
 void main() {
   late _Service service;
+  late _WebRtc webrtc;
   late ProviderContainer container;
   late List<FamilyMemberModel> members;
 
   setUp(() {
     service = _Service();
+    webrtc = _WebRtc();
     members = [_person('bob'), _person('ghada')];
     container = ProviderContainer(overrides: [
       authStateProvider.overrideWith((_) => Stream.value(_User())),
       firestoreServiceProvider.overrideWithValue(service),
-      webRtcServiceProvider.overrideWithValue(_WebRtc()),
+      webRtcServiceProvider.overrideWithValue(webrtc),
       blockedUidsProvider.overrideWithValue(const {}),
       userGroupsProvider
           .overrideWith((_) => Stream.value([_family('first'), _family('second')])),
@@ -152,36 +186,103 @@ void main() {
     await start(refused: {'bob'});
     expect(service.called, ['bob', 'ghada']);
     expect(queue().statuses['bob'], CallQueueMemberStatus.skipped);
-    expect(queue().currentMember?.uid, 'ghada');
+    expect(queue().ringingMember?.uid, 'ghada');
   });
 
-  test('after an answered call, the next person is called', () async {
-    final notifier = await start();
-    expect(service.called, ['bob']);
-    service.change('bob', CallSessionStatus.active);
+  Future<void> answers(String uid) async {
+    service.change(uid, CallSessionStatus.active);
     await pumpEventQueue();
-    final callId = queue().currentCallId;
-    expect(callId, service.sessions['bob']!.id);
+  }
 
-    notifier.callFinished(callId!);
-    expect(queue().currentCallId, isNull);
-    expect(queue().nextMember?.uid, 'ghada');
-    expect(service.called, ['bob'], reason: 'the caller can still stop');
-
-    await notifier.callNext();
+  test('whoever answers stays on the call while the next person is called', () async {
+    await start();
+    expect(service.called, ['bob']);
+    await answers('bob');
     expect(service.called, ['bob', 'ghada']);
     expect(queue().statuses['bob'], CallQueueMemberStatus.answered);
+    expect(queue().ringingMember?.uid, 'ghada');
+    await answers('ghada');
+    expect(webrtc.connected, ['bob', 'ghada']);
+    expect(webrtc.groups, [queue().queueSessionId], reason: 'one conversation');
+    expect(service.closed, isEmpty);
+    expect(queue().isActive, isTrue);
   });
 
-  test('stopping after an answered call rings nobody else', () async {
-    final notifier = await start();
-    service.change('bob', CallSessionStatus.active);
+  test('someone hanging up leaves the others talking', () async {
+    await start();
+    await answers('bob');
+    await answers('ghada');
+    service.change('bob', CallSessionStatus.ended);
     await pumpEventQueue();
-    notifier.callFinished(queue().currentCallId!);
-    notifier.stopCalling();
-    await notifier.callNext();
-    expect(service.called, ['bob']);
+    expect(webrtc.connected, ['ghada']);
+    expect(queue().statuses['bob'], CallQueueMemberStatus.left);
+    expect(queue().isActive, isTrue);
+    service.change('ghada', CallSessionStatus.ended);
+    await pumpEventQueue();
     expect(queue().isComplete, isTrue);
+    expect(queue().answeredCount, 2);
+    expect(webrtc.ended, [queue().queueSessionId]);
+  });
+
+  test('ending one person, then calling them again', () async {
+    final notifier = await start();
+    await answers('bob');
+    await answers('ghada');
+    final first = service.sessions['bob']!.id;
+    await notifier.endPerson(_person('bob'));
+    expect(service.closed, {first: 'ended'});
+    expect(webrtc.connected, ['ghada']);
+    await notifier.callNow(_person('bob'));
+    await answers('bob');
+    expect(webrtc.connected, ['ghada', 'bob']);
+    expect(queue().answeredCount, 2);
+  });
+
+  test('stopping the ringing keeps the conversation', () async {
+    final notifier = await start();
+    await answers('bob');
+    notifier.stopCalling();
+    await pumpEventQueue();
+    expect(service.closed, {service.sessions['ghada']!.id: 'skipped'});
+    expect(queue().isActive, isTrue);
+    notifier.endFamilyCall();
+    expect(service.closed[service.sessions['bob']!.id], 'ended');
+    expect(queue().isComplete, isTrue);
+  });
+
+  test('someone who cannot be reached is dropped and can be called again', () async {
+    await start();
+    await answers('bob');
+    webrtc.people.value = const [
+      CallPerson(uid: 'bob', name: 'bob', state: CallPersonState.failed),
+    ];
+    await pumpEventQueue();
+    expect(queue().statuses['bob'], CallQueueMemberStatus.failed);
+    expect(service.closed, {service.sessions['bob']!.id: 'ended'});
+  });
+
+  test('a full call rings nobody else until someone leaves', () async {
+    members = [for (var i = 0; i < 9; i++) _person('p$i')];
+    final notifier = await start();
+    for (var i = 0; i < maxOnVoiceCall - 1; i++) {
+      await answers('p$i');
+    }
+    expect(queue().isFull, isTrue);
+    expect(service.called.length, maxOnVoiceCall - 1);
+    await notifier.callNow(_person('p8'));
+    expect(service.called.length, maxOnVoiceCall - 1);
+    await notifier.endPerson(_person('p0'));
+    await notifier.callNow(_person('p8'));
+    expect(service.called.last, 'p8');
+  });
+
+  test('a microphone that does not start ends the call and says why', () async {
+    webrtc.microphoneWorks = false;
+    await start();
+    await answers('bob');
+    expect(queue().isComplete, isTrue);
+    expect(queue().error, isNotNull);
+    expect(service.closed.length, 2, reason: 'nobody is left waiting or ringing');
   });
 
   test('declining moves on, and the list ends after the last person', () async {
@@ -199,7 +300,7 @@ void main() {
     await notifier.callNow(_person('ghada'));
     await pumpEventQueue();
     expect(service.closed, {service.sessions['bob']!.id: 'skipped'});
-    expect(queue().currentMember?.uid, 'ghada');
+    expect(queue().ringingMember?.uid, 'ghada');
     await notifier.callNow(_person('bob'));
     expect(service.called, ['bob', 'ghada', 'bob']);
   });
@@ -218,7 +319,7 @@ void main() {
     service.refused = {};
     unawaited(notifier.startFamilyCall(CallType.voice));
     await pumpEventQueue();
-    notifier.stopCalling();
+    notifier.endFamilyCall();
     service.slow!.complete();
     await pumpEventQueue();
     expect(service.called, ['bob']);

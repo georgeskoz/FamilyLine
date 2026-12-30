@@ -4,27 +4,32 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getDb } from '../firebaseConfig';
 import {
-  FAMILY_CALL_PAUSE_MS,
   FAMILY_CALL_RING_TIMEOUT_SECONDS,
   MAX_FAMILY_CALL_QUEUE_SIZE,
+  MAX_ON_VIDEO_CALL,
+  MAX_ON_VOICE_CALL,
   RELATIONSHIP_ORDER,
   getFamilyMemberRole,
 } from '../constants';
+import { CallPerson, GroupCall } from '../groupCall';
 import { ringPhones } from '../ringPhones';
 import { registerCallParticipants, updateCallStatus } from '../useWebRTC';
 import { CallSessionStatus, CallType, FamilyMember } from '../types';
 
-export type CallQueueMemberStatus = 'waiting' | 'calling' | 'answered' | 'skipped' | 'no_answer';
+/**
+ * `answered`: on the call now. `left`: was on it and hung up. `failed`:
+ * answered, but the two devices couldn't reach each other.
+ */
+export type CallQueueMemberStatus =
+  'waiting' | 'calling' | 'answered' | 'left' | 'failed' | 'skipped' | 'no_answer';
 
 export interface CallQueueState {
   members: FamilyMember[];
   statuses: Record<string, CallQueueMemberStatus>;
   /** Who is being called, or was called last. */
   currentIndex: number;
-  /** Who is called in a moment, during the pause after an answered call. */
-  nextIndex: number | null;
-  /** The answered call. Null while a phone rings. */
-  currentCallId: string | null;
+  /** Who answered, also if they hung up since. */
+  answeredUids: string[];
   isActive: boolean;
   isComplete: boolean;
 }
@@ -38,19 +43,30 @@ export interface UseCallQueueOptions {
 }
 
 export interface UseCallQueueReturn extends CallQueueState {
-  currentMember: FamilyMember | null;
-  nextMember: FamilyMember | null;
+  /** Whose phone is ringing. */
+  ringingMember: FamilyMember | null;
+  onCallCount: number;
+  /** The most people there can be, with the caller. */
+  limit: number;
+  isFull: boolean;
   hasNext: boolean;
-  /** Calls everyone in turn, whether or not anyone answers. */
+  /** Everyone who is connected or connecting. */
+  people: CallPerson[];
+  localStream: MediaStream;
+  cameraOn: boolean;
+  /** Turns the camera on or off. Rejects if it can't start. */
+  setCameraOn: (on: boolean) => Promise<void>;
+  switchCamera: () => Promise<void>;
+  /** Calls everyone in turn. Whoever answers joins the same conversation. */
   startQueue: (members: FamilyMember[]) => void;
   /** Calls someone from the list now, out of turn or again. */
   callNow: (uid: string) => void;
-  /** Leaves the person being called, or ends the pause. */
-  callNext: () => void;
-  /** The answered call is over. The next person is called after a pause. */
-  callFinished: () => void;
-  endEntireQueue: () => void;
-  reset: () => void;
+  /** Ends the call for one person. The others carry on. */
+  endPerson: (uid: string) => void;
+  /** Rings nobody else. People on the call carry on talking. */
+  stopCalling: () => void;
+  /** Hangs up for everyone. */
+  endCall: () => void;
 }
 
 export function orderMembersForQueue(
@@ -123,8 +139,7 @@ const IDLE_STATE: CallQueueState = {
   members: [],
   statuses: {},
   currentIndex: 0,
-  nextIndex: null,
-  currentCallId: null,
+  answeredUids: [],
   isActive: false,
   isComplete: false,
 };
@@ -142,17 +157,19 @@ async function closeCall(callId: string, status: CallSessionStatus) {
   }
 }
 
-const replaceCalling = (
+const replaceStatus = (
   statuses: Record<string, CallQueueMemberStatus>,
-  status: CallQueueMemberStatus
+  from: CallQueueMemberStatus[],
+  to: CallQueueMemberStatus
 ) =>
-  Object.fromEntries(
-    Object.entries(statuses).map(([uid, s]) => [uid, s === 'calling' ? status : s])
-  );
+  Object.fromEntries(Object.entries(statuses).map(([uid, s]) => [uid, from.includes(s) ? to : s]));
+
+const countOnCall = ({ statuses }: CallQueueState) =>
+  Object.values(statuses).filter((s) => s === 'answered').length;
 
 /** Next down the list. After the end come the people the caller jumped over. */
 function nextWaiting({ members, statuses, currentIndex }: CallQueueState): number | null {
-  for (let step = 1; step < members.length; step += 1) {
+  for (let step = 0; step < members.length; step += 1) {
     const index = (currentIndex + step) % members.length;
     if (statuses[members[index].uid] === 'waiting') return index;
   }
@@ -161,31 +178,46 @@ function nextWaiting({ members, statuses, currentIndex }: CallQueueState): numbe
 
 type Unanswered = 'skipped' | 'no_answer';
 
-export function useCallQueue({
-  groupId,
-  groupAdminUid,
-  callerUid,
-  callerName,
-  callType,
-}: UseCallQueueOptions): UseCallQueueReturn {
+/**
+ * A family call: people are called one after another, and everyone who answers
+ * joins the same conversation.
+ *
+ * @param media the caller's microphone, and camera for a video call. This hook
+ *   stops it when the call ends.
+ */
+export function useCallQueue(
+  { groupId, groupAdminUid, callerUid, callerName, callType }: UseCallQueueOptions,
+  media: MediaStream
+): UseCallQueueReturn {
   const [state, setState] = useState<CallQueueState>(IDLE_STATE);
   /** The newest state, for work that finishes between two renders. */
   const latest = useRef(state);
   const queueSessionId = useRef('');
   /** The phone that rings. */
   const ringing = useRef<{ callId: string; unsubscribe: () => void } | null>(null);
-  /** Ends the ringing, or the pause before the next person. */
+  /** Everyone on the call, by uid. */
+  const onCall = useRef(new Map<string, { callId: string; unsubscribe: () => void }>());
+  const group = useRef<GroupCall | null>(null);
+  const [people, setPeople] = useState<CallPerson[]>([]);
+  /** Gives up on the phone that rings. */
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Counts the moves down the list, so late work can tell it is too late. */
   const turn = useRef(0);
+
+  const [localStream, setLocalStream] = useState(media);
+  const [cameraOn, setCameraOnState] = useState(media.getVideoTracks().length > 0);
+  const facing = useRef<'user' | 'environment'>('user');
+  const cameraChanging = useRef(false);
+
+  const limit = callType === 'video' ? MAX_ON_VIDEO_CALL : MAX_ON_VOICE_CALL;
 
   const update = useCallback((patch: Partial<CallQueueState>) => {
     latest.current = { ...latest.current, ...patch };
     setState(latest.current);
   }, []);
 
-  /** Stops whatever is under way, before the next step. */
-  const leave = useCallback((result: Unanswered) => {
+  /** Stops the phone that rings, before the next step. */
+  const leaveRinging = useCallback((result: Unanswered) => {
     turn.current += 1;
     if (timer.current) clearTimeout(timer.current);
     if (ringing.current) {
@@ -195,39 +227,86 @@ export function useCallQueue({
     }
   }, []);
 
-  // Leaving the page must not leave the family's phones ringing.
-  useEffect(() => () => leave('skipped'), [leave]);
+  const hangUp = useCallback(() => {
+    leaveRinging('skipped');
+    onCall.current.forEach(({ callId, unsubscribe }) => {
+      unsubscribe();
+      void closeCall(callId, 'ended');
+    });
+    onCall.current.clear();
+    group.current?.close();
+    group.current = null;
+  }, [leaveRinging]);
 
   const finish = useCallback(
-    (result: Unanswered) => {
-      leave(result);
+    (result: Unanswered = 'skipped') => {
+      leaveRinging(result);
+      hangUp();
+      media.getTracks().forEach((track) => track.stop());
+      setPeople([]);
       update({
-        statuses: replaceCalling(latest.current.statuses, result),
-        nextIndex: null,
+        statuses: replaceStatus(latest.current.statuses, ['calling'], result),
         isActive: false,
         isComplete: true,
       });
     },
-    [leave, update]
+    [hangUp, leaveRinging, media, update]
   );
+
+  // Leaving the page must not leave the family's phones ringing.
+  useEffect(() => hangUp, [hangUp]);
+
+  const removePerson = useCallback(
+    (uid: string, status: 'left' | 'failed') => {
+      const person = onCall.current.get(uid);
+      if (!person) return;
+      onCall.current.delete(uid);
+      person.unsubscribe();
+      group.current?.remove(uid);
+      update({ statuses: { ...latest.current.statuses, [uid]: status } });
+      // Nobody left to talk to, and no phone ringing.
+      const isRinging = Object.values(latest.current.statuses).includes('calling');
+      if (onCall.current.size === 0 && !isRinging) finish();
+    },
+    [finish, update]
+  );
+
+  const drop = useCallback(
+    (uid: string, status: 'left' | 'failed') => {
+      const person = onCall.current.get(uid);
+      if (!person) return;
+      void closeCall(person.callId, 'ended');
+      removePerson(uid, status);
+    },
+    [removePerson]
+  );
+
+  useEffect(() => {
+    people.filter((p) => p.state === 'failed').forEach((p) => drop(p.uid, 'failed'));
+  }, [people, drop]);
 
   const callPerson = useCallback(
     async (index: number, left: Unanswered) => {
-      leave(left);
+      leaveRinging(left);
       const thisTurn = turn.current;
       const { members, statuses } = latest.current;
       const member = members[index];
       update({
         currentIndex: index,
-        nextIndex: null,
-        statuses: { ...replaceCalling(statuses, left), [member.uid]: 'calling' },
+        statuses: { ...replaceStatus(statuses, ['calling'], left), [member.uid]: 'calling' },
       });
 
+      /** Goes on to the next person, if there is one and there is room. */
       const moveOn = (result: Unanswered) => {
         if (turn.current !== thisTurn) return;
         const next = nextWaiting(latest.current);
-        if (next === null) finish(result);
-        else void callPerson(next, result);
+        if (next !== null && countOnCall(latest.current) + 1 < limit) {
+          void callPerson(next, result);
+          return;
+        }
+        leaveRinging(result);
+        update({ statuses: replaceStatus(latest.current.statuses, ['calling'], result) });
+        if (onCall.current.size === 0) finish(result);
       };
 
       const callId = `famcall_${queueSessionId.current}_${thisTurn}_${member.uid}`;
@@ -266,34 +345,56 @@ export function useCallQueue({
         () => moveOn('no_answer'),
         FAMILY_CALL_RING_TIMEOUT_SECONDS * 1000
       );
-      const forget = () => {
-        ringing.current?.unsubscribe();
-        ringing.current = null;
-      };
-      ringing.current = {
-        callId,
-        unsubscribe: onSnapshot(
-          doc(getDb(), 'callSessions', callId),
-          (snap) => {
-            const status = snap.data()?.status as CallSessionStatus | undefined;
-            if (!status || status === 'ringing' || turn.current !== thisTurn) return;
-            forget();
-            if (status === 'active') {
-              if (timer.current) clearTimeout(timer.current);
-              update({
-                currentCallId: callId,
-                statuses: { ...latest.current.statuses, [member.uid]: 'answered' },
-              });
-            } else {
-              moveOn('skipped');
-            }
-          },
-          (error) => console.error('[call] session listener failed:', error)
-        ),
-      };
+      let isOnCall = false;
+      const unsubscribe = onSnapshot(
+        doc(getDb(), 'callSessions', callId),
+        (snap) => {
+          const status = snap.data()?.status as CallSessionStatus | undefined;
+          if (!status || status === 'ringing') return;
+          if (isOnCall) {
+            if (status !== 'active') removePerson(member.uid, 'left');
+            return;
+          }
+          if (turn.current !== thisTurn) return;
+          ringing.current = null;
+          if (status !== 'active') {
+            unsubscribe();
+            moveOn('skipped');
+            return;
+          }
+          isOnCall = true;
+          onCall.current.set(member.uid, { callId, unsubscribe });
+          group.current ??= new GroupCall(
+            callerUid,
+            media,
+            media.getVideoTracks()[0] ?? null,
+            setPeople,
+            callType === 'video'
+          );
+          group.current.add({ callId, uid: member.uid, name: member.displayName });
+          update({
+            answeredUids: Array.from(new Set([...latest.current.answeredUids, member.uid])),
+            statuses: { ...latest.current.statuses, [member.uid]: 'answered' },
+          });
+          moveOn('skipped');
+        },
+        (error) => console.error('[call] session listener failed:', error)
+      );
+      ringing.current = { callId, unsubscribe };
       void ringPhones(callId);
     },
-    [callType, callerName, callerUid, finish, groupId, leave, update]
+    [
+      callType,
+      callerName,
+      callerUid,
+      finish,
+      groupId,
+      leaveRinging,
+      limit,
+      media,
+      removePerson,
+      update,
+    ]
   );
 
   const startQueue = useCallback(
@@ -314,49 +415,105 @@ export function useCallQueue({
 
   const callNow = useCallback(
     (uid: string) => {
-      const { members, statuses, isActive, currentCallId } = latest.current;
+      const { members, statuses, isActive } = latest.current;
       const index = members.findIndex((m) => m.uid === uid);
-      if (index < 0 || !isActive || currentCallId || statuses[uid] === 'calling') return;
+      if (index < 0 || !isActive || countOnCall(latest.current) + 1 >= limit) return;
+      if (statuses[uid] === 'calling' || statuses[uid] === 'answered') return;
       void callPerson(index, 'skipped');
     },
-    [callPerson]
+    [callPerson, limit]
   );
 
-  const callNext = useCallback(() => {
-    const { isActive, currentCallId, nextIndex } = latest.current;
-    if (!isActive || currentCallId) return;
-    const next = nextIndex ?? nextWaiting(latest.current);
-    if (next === null) finish('skipped');
-    else void callPerson(next, 'skipped');
-  }, [callPerson, finish]);
+  const stopCalling = useCallback(() => {
+    if (onCall.current.size === 0) {
+      finish();
+      return;
+    }
+    leaveRinging('skipped');
+    update({
+      statuses: replaceStatus(latest.current.statuses, ['calling', 'waiting'], 'skipped'),
+    });
+  }, [finish, leaveRinging, update]);
 
-  const callFinished = useCallback(() => {
-    const { isActive, currentCallId } = latest.current;
-    if (!isActive || !currentCallId) return;
-    void closeCall(currentCallId, 'ended');
-    const next = nextWaiting(latest.current);
-    update({ currentCallId: null, nextIndex: next });
-    if (next === null) finish('skipped');
-    else timer.current = setTimeout(callNext, FAMILY_CALL_PAUSE_MS);
-  }, [callNext, finish, update]);
+  const endPerson = useCallback(
+    (uid: string) => {
+      if (latest.current.statuses[uid] !== 'calling') {
+        drop(uid, 'left');
+        return;
+      }
+      const next = nextWaiting(latest.current);
+      if (next !== null) {
+        void callPerson(next, 'skipped');
+        return;
+      }
+      leaveRinging('skipped');
+      update({ statuses: { ...latest.current.statuses, [uid]: 'skipped' } });
+      if (onCall.current.size === 0) finish();
+    },
+    [callPerson, drop, finish, leaveRinging, update]
+  );
 
-  const endEntireQueue = useCallback(() => finish('skipped'), [finish]);
+  const changeCamera = useCallback(
+    async (facingMode: 'user' | 'environment' | null) => {
+      if (cameraChanging.current) return;
+      cameraChanging.current = true;
+      try {
+        let track: MediaStreamTrack | null = null;
+        if (facingMode) {
+          const fresh = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: { facingMode },
+          });
+          track = fresh.getVideoTracks()[0];
+          facing.current = facingMode;
+        }
+        if (!latest.current.isActive) {
+          // The call ended while the camera was starting.
+          track?.stop();
+          return;
+        }
+        media.getVideoTracks().forEach((old) => {
+          media.removeTrack(old);
+          old.stop();
+        });
+        if (track) media.addTrack(track);
+        setLocalStream(new MediaStream(media.getTracks()));
+        setCameraOnState(track !== null);
+        await group.current?.setCamera(track);
+      } finally {
+        cameraChanging.current = false;
+      }
+    },
+    [media]
+  );
 
-  const reset = useCallback(() => {
-    leave('skipped');
-    update(IDLE_STATE);
-  }, [leave, update]);
+  const setCameraOn = useCallback(
+    (on: boolean) => changeCamera(on ? 'user' : null),
+    [changeCamera]
+  );
+  const switchCamera = useCallback(
+    () => changeCamera(facing.current === 'user' ? 'environment' : 'user'),
+    [changeCamera]
+  );
 
+  const onCallCount = countOnCall(state);
+  const isFull = onCallCount + 1 >= limit;
   return {
     ...state,
-    currentMember: state.members[state.currentIndex] ?? null,
-    nextMember: state.nextIndex === null ? null : state.members[state.nextIndex],
-    hasNext: state.nextIndex !== null || nextWaiting(state) !== null,
+    ringingMember: state.members.find((m) => state.statuses[m.uid] === 'calling') ?? null,
+    onCallCount,
+    limit,
+    isFull,
+    hasNext: !isFull && nextWaiting(state) !== null,
+    people,
+    localStream,
+    cameraOn,
+    setCameraOn,
+    switchCamera,
     startQueue,
     callNow,
-    callNext,
-    callFinished,
-    endEntireQueue,
-    reset,
+    endPerson,
+    stopCalling,
+    endCall: () => finish(),
   };
 }

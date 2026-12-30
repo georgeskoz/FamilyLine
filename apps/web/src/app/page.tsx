@@ -624,7 +624,7 @@ export default function DashboardPage() {
                   Call everyone
                 </button>
                 <p className="mt-2 text-center text-sm text-navy/60">
-                  Calls each person in turn. You can skip ahead, pick someone or stop.
+                  Calls each person in turn. Everyone who answers joins the same call.
                 </p>
               </div>
             )}
