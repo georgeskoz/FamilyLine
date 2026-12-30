@@ -9,13 +9,14 @@ import {
   useCallQueue,
   useWebRTC,
 } from '@familyline/shared';
-import { CheckCircle2, Phone, PhoneOff, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleDashed, Phone, PhoneOff, SkipForward, XCircle } from 'lucide-react';
 import { Avatar } from '@/components/Avatar';
 import { CallControl } from '@/components/CallControl';
 import { CallOverlay } from '@/components/CallOverlay';
 import { useCallOver } from '@/lib/useCallOver';
 
 const STATUS_LABELS: Record<CallQueueMemberStatus, string> = {
+  waiting: 'Waiting',
   calling: 'Ringing…',
   answered: 'Answered',
   skipped: 'Skipped',
@@ -39,7 +40,56 @@ function QueueStatusIcon({ status }: { status: CallQueueMemberStatus }) {
   if (status === 'calling') {
     return <Phone className="h-5 w-5 animate-pulse text-accent" aria-label="Calling" />;
   }
+  if (status === 'waiting') {
+    return <CircleDashed className="h-5 w-5 text-white/40" aria-label="Waiting" />;
+  }
   return <XCircle className="h-5 w-5 text-navy/30" aria-label={STATUS_LABELS[status]} />;
+}
+
+/** One answered call. Each gets its own connection, so nothing is left over. */
+function AnsweredCall({
+  callId,
+  member,
+  callerUid,
+  callType,
+  onOver,
+}: {
+  callId: string;
+  member: FamilyMember;
+  callerUid: string;
+  callType: CallType;
+  onOver: () => void;
+}) {
+  const webrtc = useWebRTC({ callId, uid: callerUid, isInitiator: true, callType });
+
+  useEffect(() => {
+    void webrtc.startCall();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const hangUp = () => {
+    webrtc.endCall();
+    onOver();
+  };
+
+  const wasConnected = useRef(false);
+  useEffect(() => {
+    if (webrtc.callStatus === 'active') wasConnected.current = true;
+    if (webrtc.callStatus === 'ended' && wasConnected.current) hangUp();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [webrtc.callStatus]);
+
+  useCallOver(callId, hangUp);
+
+  return (
+    <CallOverlay
+      call={webrtc}
+      participantName={member.displayName}
+      participantPhotoURL={member.photoURL}
+      isCallee // They have already answered, so say it is connecting.
+      onEndCall={hangUp}
+    />
+  );
 }
 
 export function FamilyCallQueue({
@@ -58,13 +108,6 @@ export function FamilyCallQueue({
     callerName,
     callType,
   });
-  const webrtc = useWebRTC({
-    callId: queue.currentCallId ?? '',
-    uid: callerUid,
-    isInitiator: true,
-    callType,
-  });
-
   const startedRef = useRef(false);
   const closedRef = useRef(false);
   const [micError, setMicError] = useState<string | null>(null);
@@ -84,27 +127,10 @@ export function FamilyCallQueue({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Someone answered, so connect to them.
-  useEffect(() => {
-    if (!queue.currentCallId) return;
-    void webrtc.startCall();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [queue.currentCallId]);
-
-  const hangUp = () => {
+  const stop = () => {
     closedRef.current = true;
-    webrtc.endCall();
     queue.endEntireQueue();
   };
-
-  const wasConnected = useRef(false);
-  useEffect(() => {
-    if (webrtc.callStatus === 'active') wasConnected.current = true;
-    if (webrtc.callStatus === 'ended' && wasConnected.current && queue.isActive) hangUp();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [webrtc.callStatus, queue.isActive]);
-
-  useCallOver(queue.currentCallId, hangUp);
 
   const handleCloseSummary = () => {
     queue.reset();
@@ -185,24 +211,31 @@ export function FamilyCallQueue({
     );
   }
 
-  if (queue.currentMember) {
+  if (queue.currentCallId && queue.currentMember) {
     return (
-      <CallOverlay
-        call={webrtc}
-        participantName={queue.currentMember.displayName}
-        participantPhotoURL={queue.currentMember.photoURL}
-        isCallee // They have already answered, so say it is connecting.
-        onEndCall={hangUp}
+      <AnsweredCall
+        key={queue.currentCallId}
+        callId={queue.currentCallId}
+        member={queue.currentMember}
+        callerUid={callerUid}
+        callType={callType}
+        onOver={queue.callFinished}
       />
     );
   }
 
+  const title = queue.nextMember
+    ? `Next: ${queue.nextMember.displayName}`
+    : queue.currentMember
+      ? `Calling ${queue.currentMember.displayName}…`
+      : 'Calling your family';
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col bg-navy-dark text-white">
       <header className="border-b border-white/10 px-4 py-4 text-center">
-        <h2 className="text-lg font-semibold">Calling your family</h2>
+        <h2 className="text-lg font-semibold">{title}</h2>
         <p className="mt-1 text-sm text-white/60">
-          {micError ?? 'Everyone’s phone rings at once. The first to answer gets the call.'}
+          {micError ?? 'Press someone to call them now.'}
         </p>
       </header>
 
@@ -213,16 +246,24 @@ export function FamilyCallQueue({
             {queue.members.map((member) => {
               const status = queue.statuses[member.uid];
               return (
-                <li
-                  key={member.uid}
-                  className="flex items-center gap-3 rounded-xl bg-white/5 px-3 py-2"
-                >
-                  <QueueStatusIcon status={status} />
-                  <Avatar name={member.displayName} photoURL={member.photoURL} size="sm" />
-                  <div className="min-w-0 flex-1 text-left">
-                    <p className="truncate font-medium">{member.displayName}</p>
-                    <p className="truncate text-xs text-white/40">{STATUS_LABELS[status]}</p>
-                  </div>
+                <li key={member.uid}>
+                  <button
+                    type="button"
+                    onClick={() => queue.callNow(member.uid)}
+                    disabled={status === 'calling'}
+                    className={`flex min-h-touch w-full items-center gap-3 rounded-xl px-3 py-2 ${
+                      status === 'calling' ? 'bg-white/15' : 'bg-white/5 hover:bg-white/10'
+                    }`}
+                  >
+                    <QueueStatusIcon status={status} />
+                    <Avatar name={member.displayName} photoURL={member.photoURL} size="sm" />
+                    <span className="min-w-0 flex-1 text-left">
+                      <span className="block truncate font-medium">{member.displayName}</span>
+                      <span className="block truncate text-xs text-white/40">
+                        {STATUS_LABELS[status]}
+                      </span>
+                    </span>
+                  </button>
                 </li>
               );
             })}
@@ -231,10 +272,13 @@ export function FamilyCallQueue({
       </div>
 
       <div className="flex items-start justify-center gap-12 border-t border-white/10 px-4 py-4">
+        {queue.hasNext && (
+          <CallControl label="Next person" icon={SkipForward} onClick={queue.callNext} />
+        )}
         <CallControl
           label="Stop calling"
           icon={PhoneOff}
-          onClick={micError ? onClose : hangUp}
+          onClick={micError ? onClose : stop}
           tone="danger"
         />
       </div>

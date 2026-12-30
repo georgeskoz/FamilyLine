@@ -41,7 +41,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
   void _follow(CallQueueState queue) {
     final callId = queue.currentCallId;
     if (callId == null) {
-      unawaited(_ringback.setPlaying(queue.isActive));
+      unawaited(_ringback.setPlaying(queue.isActive && queue.nextIndex == null));
     } else {
       unawaited(_openCall(callId));
     }
@@ -54,7 +54,7 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
     await _ringback.setPlaying(false);
     if (!mounted) return;
     await context.push('/call/$callId?role=caller');
-    _queue.finishAfterAnswer();
+    _queue.callFinished(callId);
   }
 
   @override
@@ -73,6 +73,9 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
       );
     }
 
+    final next = queue.nextMember;
+    final shown = next ?? queue.currentMember;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.callingTheWholeFamily),
@@ -86,10 +89,31 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
+            if (shown != null) ...[
+              CircleAvatar(
+                radius: 44,
+                backgroundColor: AppColors.accent.withValues(alpha: 0.3),
+                child: Text(
+                  initialsFromName(shown.displayName),
+                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                next != null
+                    ? l10n.callingNext(next.displayName)
+                    : l10n.sPhoneIsBeingCalled(shown.displayName),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 8),
+            ],
             Text(
-              l10n.ringsEveryoneAtOnce,
+              l10n.tapSomeoneToCallThemNow,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: AppColors.textSecondary,
                   ),
             ),
@@ -100,24 +124,39 @@ class _CallQueueScreenState extends ConsumerState<CallQueueScreen> {
                 itemBuilder: (_, i) {
                   final m = queue.members[i];
                   final status =
-                      queue.statuses[m.uid] ?? CallQueueMemberStatus.calling;
+                      queue.statuses[m.uid] ?? CallQueueMemberStatus.waiting;
                   return ListTile(
                     leading: CircleAvatar(
                       child: Text(initialsFromName(m.displayName)),
                     ),
                     title: Text(m.displayName),
                     trailing: _StatusLabel(status),
+                    onTap: status == CallQueueMemberStatus.calling
+                        ? null
+                        : () => _queue.callNow(m),
                   );
                 },
               ),
             ),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
-                onPressed: _queue.stopCalling,
-                child: Text(l10n.stopCalling),
-              ),
+            Row(
+              children: [
+                if (queue.nextIndex != null || queue.nextWaiting != null) ...[
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _queue.callNext,
+                      child: Text(l10n.nextPerson),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+                    onPressed: _queue.stopCalling,
+                    child: Text(l10n.stopCalling),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -134,6 +173,7 @@ class _StatusLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
+      CallQueueMemberStatus.waiting => (l10n.waiting, AppColors.textSecondary),
       CallQueueMemberStatus.calling => (l10n.ringing, AppColors.primary),
       CallQueueMemberStatus.answered => (l10n.answered, AppColors.voiceCallText),
       CallQueueMemberStatus.skipped => (l10n.skipped, AppColors.textSecondary),

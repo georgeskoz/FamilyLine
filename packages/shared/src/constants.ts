@@ -23,6 +23,9 @@ export function conversationIdFor(uidA: string, uidB: string): string {
 }
 
 /** Max members in a sequential "Call Entire Family" session. */
+export const FAMILY_CALL_RING_TIMEOUT_SECONDS = 30;
+/** Time to pick someone else or stop, after an answered call. */
+export const FAMILY_CALL_PAUSE_MS = 5000;
 export const MAX_FAMILY_CALL_QUEUE_SIZE = 15;
 
 /** Ring timeout before auto-skipping to the next family member. */

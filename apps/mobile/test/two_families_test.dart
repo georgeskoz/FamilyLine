@@ -105,9 +105,11 @@ FamilyMemberModel _person(String uid) => FamilyMemberModel(
 void main() {
   late _Service service;
   late ProviderContainer container;
+  late List<FamilyMemberModel> members;
 
   setUp(() {
     service = _Service();
+    members = [_person('bob'), _person('ghada')];
     container = ProviderContainer(overrides: [
       authStateProvider.overrideWith((_) => Stream.value(_User())),
       firestoreServiceProvider.overrideWithValue(service),
@@ -116,7 +118,7 @@ void main() {
       userGroupsProvider
           .overrideWith((_) => Stream.value([_family('first'), _family('second')])),
       groupMembersProvider
-          .overrideWith((_) => Stream.value([_person('bob'), _person('ghada')])),
+          .overrideWith((_) => Stream.value(members)),
     ]);
     addTearDown(container.dispose);
   });
@@ -136,62 +138,97 @@ void main() {
     return container.read(callQueueProvider.notifier);
   }
 
-  test('calling everyone rings all phones, even if one person cannot be called', () async {
-    await (await ready()).startFamilyCall(CallType.voice);
+  CallQueueState queue() => container.read(callQueueProvider);
+
+  Future<CallQueueNotifier> start({Set<String> refused = const {}}) async {
+    service.refused = refused;
+    final notifier = await ready();
+    await notifier.startFamilyCall(CallType.voice);
     await pumpEventQueue();
+    return notifier;
+  }
+
+  test('calling everyone skips a person who cannot be called', () async {
+    await start(refused: {'bob'});
     expect(service.called, ['bob', 'ghada']);
-    final state = container.read(callQueueProvider);
-    expect(state.isActive, isTrue);
-    expect(state.currentCallId, isNull);
-    expect(state.statuses['bob'], CallQueueMemberStatus.skipped);
-    expect(state.statuses['ghada'], CallQueueMemberStatus.calling);
+    expect(queue().statuses['bob'], CallQueueMemberStatus.skipped);
+    expect(queue().currentMember?.uid, 'ghada');
   });
 
-  test('the first to answer gets the call and the others stop ringing', () async {
-    service.refused = {};
-    await (await ready()).startFamilyCall(CallType.voice);
-    await pumpEventQueue();
-    service.change('ghada', CallSessionStatus.active);
-    await pumpEventQueue();
-    final state = container.read(callQueueProvider);
-    expect(state.currentMember?.uid, 'ghada');
-    expect(state.currentCallId, service.sessions['ghada']!.id);
-    expect(service.closed, {service.sessions['bob']!.id: 'skipped'});
+  test('after an answered call, the next person is called', () async {
+    final notifier = await start();
+    expect(service.called, ['bob']);
     service.change('bob', CallSessionStatus.active);
     await pumpEventQueue();
-    expect(container.read(callQueueProvider).currentMember?.uid, 'ghada');
+    final callId = queue().currentCallId;
+    expect(callId, service.sessions['bob']!.id);
+
+    notifier.callFinished(callId!);
+    expect(queue().currentCallId, isNull);
+    expect(queue().nextMember?.uid, 'ghada');
+    expect(service.called, ['bob'], reason: 'the caller can still stop');
+
+    await notifier.callNext();
+    expect(service.called, ['bob', 'ghada']);
+    expect(queue().statuses['bob'], CallQueueMemberStatus.answered);
   });
 
-  test('one person declining leaves the others ringing', () async {
-    service.refused = {};
-    await (await ready()).startFamilyCall(CallType.voice);
+  test('stopping after an answered call rings nobody else', () async {
+    final notifier = await start();
+    service.change('bob', CallSessionStatus.active);
     await pumpEventQueue();
+    notifier.callFinished(queue().currentCallId!);
+    notifier.stopCalling();
+    await notifier.callNext();
+    expect(service.called, ['bob']);
+    expect(queue().isComplete, isTrue);
+  });
+
+  test('declining moves on, and the list ends after the last person', () async {
+    await start();
     service.change('bob', CallSessionStatus.ended);
     await pumpEventQueue();
-    expect(container.read(callQueueProvider).isActive, isTrue);
+    expect(service.called, ['bob', 'ghada']);
     service.change('ghada', CallSessionStatus.ended);
     await pumpEventQueue();
-    expect(container.read(callQueueProvider).isComplete, isTrue);
+    expect(queue().isComplete, isTrue);
   });
 
-  test('stopping silences every phone, also one that was about to ring', () async {
-    service.refused = {};
-    service.slow = Completer();
-    final queue = await ready();
-    unawaited(queue.startFamilyCall(CallType.voice));
+  test('picking someone stops the ringing phone, then goes on down the list', () async {
+    final notifier = await start();
+    await notifier.callNow(_person('ghada'));
     await pumpEventQueue();
-    queue.stopCalling();
+    expect(service.closed, {service.sessions['bob']!.id: 'skipped'});
+    expect(queue().currentMember?.uid, 'ghada');
+    await notifier.callNow(_person('bob'));
+    expect(service.called, ['bob', 'ghada', 'bob']);
+  });
+
+  test('someone jumped over is still called at the end', () async {
+    members = [_person('ann'), _person('bob'), _person('ghada')];
+    final notifier = await start();
+    await notifier.callNow(_person('ghada'));
+    await notifier.callNext();
+    expect(service.called, ['ann', 'ghada', 'bob']);
+  });
+
+  test('stopping silences a phone that was about to ring', () async {
+    service.slow = Completer();
+    final notifier = await ready();
+    service.refused = {};
+    unawaited(notifier.startFamilyCall(CallType.voice));
+    await pumpEventQueue();
+    notifier.stopCalling();
     service.slow!.complete();
     await pumpEventQueue();
-    expect(service.closed.length, 2);
-    expect(container.read(callQueueProvider).isComplete, isTrue);
+    expect(service.called, ['bob']);
+    expect(service.closed.length, 1);
+    expect(queue().isComplete, isTrue);
   });
 
   test('calling everyone says so when nobody can be called', () async {
-    service.refused = {'bob', 'ghada'};
-    final queue = await ready();
-    await expectLater(queue.startFamilyCall(CallType.voice), throwsException);
-    expect(container.read(callQueueProvider).isActive, isFalse);
+    await expectLater(start(refused: {'bob', 'ghada'}), throwsException);
+    expect(queue().isActive, isFalse);
   });
 
   testWidgets('listens for calls again after an error', (tester) async {

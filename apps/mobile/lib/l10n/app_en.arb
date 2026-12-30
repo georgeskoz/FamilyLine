@@ -126,6 +126,21 @@
   "alreadyHaveAnAccountSignIn": "Already have an account? Sign in",
   "stopCalling": "Stop calling",
   "ringing": "Ringing…",
+  "nextPerson": "Next person",
+  "waiting": "Waiting",
+  "tapSomeoneToCallThemNow": "Tap someone to call them now.",
+  "callingNext": "Next: {name}",
+  "@callingNext": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "sPhoneIsBeingCalled": "Calling {name}…",
+  "@sPhoneIsBeingCalled": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "answered": "Answered",
   "skipped": "Skipped",
   "noAnswer": "No answer",
@@ -438,7 +453,7 @@
   "cancelled": "Cancelled",
   "rangTheDoorbell": "Rang the doorbell",
   "callEveryone": "Call everyone",
-  "ringsEveryoneAtOnce": "Rings everyone’s phone at once. The first to answer gets the call.",
+  "callsEachPersonInTurn": "Calls each person in turn. You can skip ahead, pick someone or stop.",
   "joinOnFamilyline1GetThe": "Join {family} on FamilyLine.\n1. Get the app: {link}\n2. Open it, tap “I have a code” and type {code}",
   "@joinOnFamilyline1GetThe": {
     "placeholders": {
@@ -1157,7 +1172,7 @@
   "tourCodeTitle": "One code brings everyone in",
   "tourCodeText": "Start your family and send them your code. If someone sent you a code, type it to join.",
   "tourCallsTitle": "See them and hear them, for free",
-  "tourCallsText": "Make voice and video calls. Tap {callEveryone} to ring the whole family at once. The first to answer gets the call.",
+  "tourCallsText": "Make voice and video calls. Tap {callEveryone} and we’ll call your family one after another.",
   "@tourCallsText": {
     "placeholders": {
       "callEveryone": {}

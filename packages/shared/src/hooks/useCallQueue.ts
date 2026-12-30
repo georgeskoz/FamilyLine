@@ -3,20 +3,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { doc, onSnapshot, setDoc, updateDoc } from 'firebase/firestore';
 import { getDb } from '../firebaseConfig';
-import { CALL_RING_TIMEOUT_MS } from '../callSession';
-import { MAX_FAMILY_CALL_QUEUE_SIZE, RELATIONSHIP_ORDER, getFamilyMemberRole } from '../constants';
+import {
+  FAMILY_CALL_PAUSE_MS,
+  FAMILY_CALL_RING_TIMEOUT_SECONDS,
+  MAX_FAMILY_CALL_QUEUE_SIZE,
+  RELATIONSHIP_ORDER,
+  getFamilyMemberRole,
+} from '../constants';
 import { ringPhones } from '../ringPhones';
 import { registerCallParticipants, updateCallStatus } from '../useWebRTC';
 import { CallSessionStatus, CallType, FamilyMember } from '../types';
 
-export type CallQueueMemberStatus = 'calling' | 'answered' | 'skipped' | 'no_answer';
+export type CallQueueMemberStatus = 'waiting' | 'calling' | 'answered' | 'skipped' | 'no_answer';
 
 export interface CallQueueState {
   members: FamilyMember[];
   statuses: Record<string, CallQueueMemberStatus>;
-  /** The answered call. Null while phones are still ringing. */
+  /** Who is being called, or was called last. */
+  currentIndex: number;
+  /** Who is called in a moment, during the pause after an answered call. */
+  nextIndex: number | null;
+  /** The answered call. Null while a phone rings. */
   currentCallId: string | null;
-  answeredUid: string | null;
   isActive: boolean;
   isComplete: boolean;
 }
@@ -31,9 +39,16 @@ export interface UseCallQueueOptions {
 
 export interface UseCallQueueReturn extends CallQueueState {
   currentMember: FamilyMember | null;
-  /** Rings everyone at once. The first to answer gets the call. */
+  nextMember: FamilyMember | null;
+  hasNext: boolean;
+  /** Calls everyone in turn, whether or not anyone answers. */
   startQueue: (members: FamilyMember[]) => void;
-  /** Stops every phone that still rings, or hangs up the answered call. */
+  /** Calls someone from the list now, out of turn or again. */
+  callNow: (uid: string) => void;
+  /** Leaves the person being called, or ends the pause. */
+  callNext: () => void;
+  /** The answered call is over. The next person is called after a pause. */
+  callFinished: () => void;
   endEntireQueue: () => void;
   reset: () => void;
 }
@@ -107,8 +122,9 @@ export function listFamilyCallCandidates(
 const IDLE_STATE: CallQueueState = {
   members: [],
   statuses: {},
+  currentIndex: 0,
+  nextIndex: null,
   currentCallId: null,
-  answeredUid: null,
   isActive: false,
   isComplete: false,
 };
@@ -134,6 +150,17 @@ const replaceCalling = (
     Object.entries(statuses).map(([uid, s]) => [uid, s === 'calling' ? status : s])
   );
 
+/** Next down the list. After the end come the people the caller jumped over. */
+function nextWaiting({ members, statuses, currentIndex }: CallQueueState): number | null {
+  for (let step = 1; step < members.length; step += 1) {
+    const index = (currentIndex + step) % members.length;
+    if (statuses[members[index].uid] === 'waiting') return index;
+  }
+  return null;
+}
+
+type Unanswered = 'skipped' | 'no_answer';
+
 export function useCallQueue({
   groupId,
   groupAdminUid,
@@ -142,86 +169,72 @@ export function useCallQueue({
   callType,
 }: UseCallQueueOptions): UseCallQueueReturn {
   const [state, setState] = useState<CallQueueState>(IDLE_STATE);
-  /** The phones that ring: call id to how to stop listening to that call. */
-  const ringing = useRef(new Map<string, () => void>());
-  /** Changes when the family call stops ringing, so late work can tell. */
-  const round = useRef(0);
+  /** The newest state, for work that finishes between two renders. */
+  const latest = useRef(state);
+  const queueSessionId = useRef('');
+  /** The phone that rings. */
+  const ringing = useRef<{ callId: string; unsubscribe: () => void } | null>(null);
+  /** Ends the ringing, or the pause before the next person. */
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const answeredCallId = useRef<string | null>(null);
+  /** Counts the moves down the list, so late work can tell it is too late. */
+  const turn = useRef(0);
 
-  const stopRinging = useCallback((status: 'skipped' | 'no_answer') => {
-    round.current += 1;
+  const update = useCallback((patch: Partial<CallQueueState>) => {
+    latest.current = { ...latest.current, ...patch };
+    setState(latest.current);
+  }, []);
+
+  /** Stops whatever is under way, before the next step. */
+  const leave = useCallback((result: Unanswered) => {
+    turn.current += 1;
     if (timer.current) clearTimeout(timer.current);
-    for (const [callId, unsubscribe] of ringing.current) {
-      unsubscribe();
-      void closeCall(callId, status);
+    if (ringing.current) {
+      ringing.current.unsubscribe();
+      void closeCall(ringing.current.callId, result);
+      ringing.current = null;
     }
-    ringing.current.clear();
   }, []);
 
   // Leaving the page must not leave the family's phones ringing.
-  useEffect(() => () => stopRinging('skipped'), [stopRinging]);
+  useEffect(() => () => leave('skipped'), [leave]);
 
-  /** Ends the ringing with nobody on the line. */
   const finish = useCallback(
-    (status: 'skipped' | 'no_answer') => {
-      stopRinging(status);
-      setState((prev) => ({
-        ...prev,
-        statuses: replaceCalling(prev.statuses, status),
-        currentCallId: null,
+    (result: Unanswered) => {
+      leave(result);
+      update({
+        statuses: replaceCalling(latest.current.statuses, result),
+        nextIndex: null,
         isActive: false,
         isComplete: true,
-      }));
+      });
     },
-    [stopRinging]
+    [leave, update]
   );
 
-  const startQueue = useCallback(
-    (allMembers: FamilyMember[]) => {
-      const members = orderMembersForQueue(allMembers, groupAdminUid, callerUid);
-      if (members.length === 0) return;
-
-      stopRinging('skipped');
-      const thisRound = round.current;
-      const rings = () => round.current === thisRound;
-      const startedAt = Date.now();
-      const queueSessionId = `famqueue_${startedAt}_${callerUid}`;
-      const waiting = new Set(members.map((m) => m.uid));
-
-      setState({
-        ...IDLE_STATE,
-        members,
-        statuses: Object.fromEntries(members.map((m) => [m.uid, 'calling' as const])),
-        isActive: true,
+  const callPerson = useCallback(
+    async (index: number, left: Unanswered) => {
+      leave(left);
+      const thisTurn = turn.current;
+      const { members, statuses } = latest.current;
+      const member = members[index];
+      update({
+        currentIndex: index,
+        nextIndex: null,
+        statuses: { ...replaceCalling(statuses, left), [member.uid]: 'calling' },
       });
-      timer.current = setTimeout(() => finish('no_answer'), CALL_RING_TIMEOUT_MS);
 
-      /** Declined or couldn't be called. The others keep ringing. */
-      const personDone = (uid: string) => {
-        waiting.delete(uid);
-        setState((prev) => ({ ...prev, statuses: { ...prev.statuses, [uid]: 'skipped' } }));
-        if (waiting.size === 0) finish('skipped');
+      const moveOn = (result: Unanswered) => {
+        if (turn.current !== thisTurn) return;
+        const next = nextWaiting(latest.current);
+        if (next === null) finish(result);
+        else void callPerson(next, result);
       };
 
-      const answered = (callId: string, uid: string) => {
-        ringing.current.get(callId)?.();
-        ringing.current.delete(callId);
-        stopRinging('skipped');
-        answeredCallId.current = callId;
-        setState((prev) => ({
-          ...prev,
-          statuses: { ...replaceCalling(prev.statuses, 'skipped'), [uid]: 'answered' },
-          currentCallId: callId,
-          answeredUid: uid,
-        }));
-      };
-
-      const ring = async (member: FamilyMember, index: number) => {
-        const callId = `famcall_${queueSessionId}_${index}_${member.uid}`;
+      const callId = `famcall_${queueSessionId.current}_${thisTurn}_${member.uid}`;
+      try {
         await registerCallParticipants(callId, [callerUid, member.uid]);
         await setDoc(doc(getDb(), 'callSessions', callId), {
-          queueSessionId,
+          queueSessionId: queueSessionId.current,
           groupId,
           callerUid,
           callerName,
@@ -237,58 +250,112 @@ export function useCallQueue({
           queuePosition: index + 1,
           queueSize: members.length,
         });
-        if (!rings()) {
-          // Someone answered, or the caller stopped, while this was being set up.
-          await closeCall(callId, 'skipped');
-          return;
-        }
-        ringing.current.set(callId, () => {});
-        const unsubscribe = onSnapshot(
+      } catch (error) {
+        // One person who can't be called must not stop the rest from ringing.
+        console.error('Could not call this person', error);
+        moveOn('skipped');
+        return;
+      }
+      if (turn.current !== thisTurn) {
+        // The caller picked someone else, or stopped, while this was being set up.
+        void closeCall(callId, 'skipped');
+        return;
+      }
+
+      timer.current = setTimeout(
+        () => moveOn('no_answer'),
+        FAMILY_CALL_RING_TIMEOUT_SECONDS * 1000
+      );
+      const forget = () => {
+        ringing.current?.unsubscribe();
+        ringing.current = null;
+      };
+      ringing.current = {
+        callId,
+        unsubscribe: onSnapshot(
           doc(getDb(), 'callSessions', callId),
           (snap) => {
             const status = snap.data()?.status as CallSessionStatus | undefined;
-            if (!status || !ringing.current.has(callId)) return;
+            if (!status || status === 'ringing' || turn.current !== thisTurn) return;
+            forget();
             if (status === 'active') {
-              answered(callId, member.uid);
-            } else if (status !== 'ringing') {
-              ringing.current.get(callId)?.();
-              ringing.current.delete(callId);
-              personDone(member.uid);
+              if (timer.current) clearTimeout(timer.current);
+              update({
+                currentCallId: callId,
+                statuses: { ...latest.current.statuses, [member.uid]: 'answered' },
+              });
+            } else {
+              moveOn('skipped');
             }
           },
           (error) => console.error('[call] session listener failed:', error)
-        );
-        ringing.current.set(callId, unsubscribe);
-        void ringPhones(callId);
+        ),
       };
-
-      members.forEach((member, index) => {
-        ring(member, index).catch((error) => {
-          // One person who can't be called must not stop the rest from ringing.
-          console.error('Could not call this person', error);
-          if (rings()) personDone(member.uid);
-        });
-      });
+      void ringPhones(callId);
     },
-    [callType, callerName, callerUid, finish, groupAdminUid, groupId, stopRinging]
+    [callType, callerName, callerUid, finish, groupId, leave, update]
   );
 
-  const endEntireQueue = useCallback(() => {
-    if (answeredCallId.current) void closeCall(answeredCallId.current, 'ended');
-    answeredCallId.current = null;
-    finish('skipped');
-  }, [finish]);
+  const startQueue = useCallback(
+    (allMembers: FamilyMember[]) => {
+      const members = orderMembersForQueue(allMembers, groupAdminUid, callerUid);
+      if (members.length === 0) return;
+      queueSessionId.current = `famqueue_${Date.now()}_${callerUid}`;
+      update({
+        ...IDLE_STATE,
+        members,
+        statuses: Object.fromEntries(members.map((m) => [m.uid, 'waiting' as const])),
+        isActive: true,
+      });
+      void callPerson(0, 'skipped');
+    },
+    [callPerson, callerUid, groupAdminUid, update]
+  );
+
+  const callNow = useCallback(
+    (uid: string) => {
+      const { members, statuses, isActive, currentCallId } = latest.current;
+      const index = members.findIndex((m) => m.uid === uid);
+      if (index < 0 || !isActive || currentCallId || statuses[uid] === 'calling') return;
+      void callPerson(index, 'skipped');
+    },
+    [callPerson]
+  );
+
+  const callNext = useCallback(() => {
+    const { isActive, currentCallId, nextIndex } = latest.current;
+    if (!isActive || currentCallId) return;
+    const next = nextIndex ?? nextWaiting(latest.current);
+    if (next === null) finish('skipped');
+    else void callPerson(next, 'skipped');
+  }, [callPerson, finish]);
+
+  const callFinished = useCallback(() => {
+    const { isActive, currentCallId } = latest.current;
+    if (!isActive || !currentCallId) return;
+    void closeCall(currentCallId, 'ended');
+    const next = nextWaiting(latest.current);
+    update({ currentCallId: null, nextIndex: next });
+    if (next === null) finish('skipped');
+    else timer.current = setTimeout(callNext, FAMILY_CALL_PAUSE_MS);
+  }, [callNext, finish, update]);
+
+  const endEntireQueue = useCallback(() => finish('skipped'), [finish]);
 
   const reset = useCallback(() => {
-    stopRinging('skipped');
-    answeredCallId.current = null;
-    setState(IDLE_STATE);
-  }, [stopRinging]);
+    leave('skipped');
+    update(IDLE_STATE);
+  }, [leave, update]);
 
   return {
     ...state,
-    currentMember: state.members.find((m) => m.uid === state.answeredUid) ?? null,
+    currentMember: state.members[state.currentIndex] ?? null,
+    nextMember: state.nextIndex === null ? null : state.members[state.nextIndex],
+    hasNext: state.nextIndex !== null || nextWaiting(state) !== null,
     startQueue,
+    callNow,
+    callNext,
+    callFinished,
     endEntireQueue,
     reset,
   };

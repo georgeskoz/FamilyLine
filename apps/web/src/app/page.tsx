@@ -624,7 +624,7 @@ export default function DashboardPage() {
                   Call everyone
                 </button>
                 <p className="mt-2 text-center text-sm text-navy/60">
-                  Rings everyone’s phone at once. The first to answer gets the call.
+                  Calls each person in turn. You can skip ahead, pick someone or stop.
                 </p>
               </div>
             )}

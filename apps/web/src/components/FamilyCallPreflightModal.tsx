@@ -50,7 +50,7 @@ export function FamilyCallPreflightModal({
               Call everyone
             </h2>
             <p className="text-sm text-navy/60">
-              Everyone’s phone rings at once. The first to answer gets the call.
+              We’ll call each person in turn. You can skip ahead, pick someone or stop.
             </p>
           </div>
           <button

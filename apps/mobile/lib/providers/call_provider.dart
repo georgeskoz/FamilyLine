@@ -19,6 +19,7 @@ import '../services/ring_phones.dart';
 import '../services/webrtc_service.dart';
 
 enum CallQueueMemberStatus {
+  waiting,
   calling,
   answered,
   skipped,
@@ -30,6 +31,7 @@ class CallQueueState {
     this.members = const [],
     this.currentIndex = 0,
     this.currentCallId,
+    this.nextIndex,
     this.queueSessionId,
     this.statuses = const {},
     this.isActive = false,
@@ -39,11 +41,14 @@ class CallQueueState {
   });
 
   final List<FamilyMemberModel> members;
-  /// Who answered, once [currentCallId] is set.
+  /// Who is being called, or was called last.
   final int currentIndex;
 
-  /// The answered call. While phones are still ringing this is null.
+  /// The answered call. Null while a phone rings.
   final String? currentCallId;
+
+  /// Who is called in a moment, during the pause after an answered call.
+  final int? nextIndex;
   final String? queueSessionId;
   final Map<String, CallQueueMemberStatus> statuses;
   final bool isActive;
@@ -53,6 +58,19 @@ class CallQueueState {
 
   FamilyMemberModel? get currentMember =>
       currentIndex < members.length ? members[currentIndex] : null;
+
+  FamilyMemberModel? get nextMember =>
+      nextIndex == null ? null : members[nextIndex!];
+
+  /// The next person down the list who hasn't been called yet. After the end
+  /// come the people the caller jumped over.
+  int? get nextWaiting {
+    for (var step = 1; step < members.length; step++) {
+      final index = (currentIndex + step) % members.length;
+      if (statuses[members[index].uid] == CallQueueMemberStatus.waiting) return index;
+    }
+    return null;
+  }
 
   int get answeredCount =>
       statuses.values.where((s) => s == CallQueueMemberStatus.answered).length;
@@ -66,7 +84,8 @@ class CallQueueState {
   CallQueueState copyWith({
     List<FamilyMemberModel>? members,
     int? currentIndex,
-    String? currentCallId,
+    String? Function()? currentCallId,
+    int? Function()? nextIndex,
     String? queueSessionId,
     Map<String, CallQueueMemberStatus>? statuses,
     bool? isActive,
@@ -77,7 +96,8 @@ class CallQueueState {
     return CallQueueState(
       members: members ?? this.members,
       currentIndex: currentIndex ?? this.currentIndex,
-      currentCallId: currentCallId ?? this.currentCallId,
+      currentCallId: currentCallId == null ? this.currentCallId : currentCallId(),
+      nextIndex: nextIndex == null ? this.nextIndex : nextIndex(),
       queueSessionId: queueSessionId ?? this.queueSessionId,
       statuses: statuses ?? this.statuses,
       isActive: isActive ?? this.isActive,
@@ -122,11 +142,18 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
   CallQueueNotifier(this.ref) : super(const CallQueueState());
 
   final Ref ref;
-  Timer? _ringTimer;
+  /// Ends the ringing, or the pause before the next person.
+  Timer? _timer;
 
-  /// The family call's phones that are ringing: call id to person.
-  final _ringing = <String, String>{};
-  final _watching = <String, StreamSubscription<CallSessionModel?>>{};
+  /// The family call's phone that rings.
+  String? _ringingCallId;
+  StreamSubscription<CallSessionModel?>? _watching;
+
+  /// Counts the moves down the list, so late work can tell it is too late.
+  int _turn = 0;
+
+  /// Whether this family call has reached anyone's phone.
+  bool _rangSomeone = false;
   final _uuid = const Uuid();
 
   List<FamilyMemberModel> _orderMembers(List<FamilyMemberModel> members) {
@@ -161,9 +188,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     return ordered.take(maxFamilyCallQueueSize).toList();
   }
 
-  /// Rings everyone's phone at once. The first person to answer gets the call
-  /// and the other phones stop. Returns once a phone is being rung, and throws
-  /// if nobody can be called.
+  /// Calls the family one after another, whether or not anyone answers, until
+  /// the list ends or the caller stops. Returns once the first phone is being
+  /// rung, and throws if nobody can be called.
   Future<void> startFamilyCall(CallType type) async {
     final group = ref.read(selectedGroupProvider);
     final user = ref.read(authStateProvider).valueOrNull;
@@ -173,81 +200,105 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final ordered = _orderMembers(members);
     if (ordered.isEmpty) return;
 
-    final queueSessionId = _uuid.v4();
+    _rangSomeone = false;
     state = CallQueueState(
       members: ordered,
-      queueSessionId: queueSessionId,
-      statuses: {for (final m in ordered) m.uid: CallQueueMemberStatus.calling},
+      queueSessionId: _uuid.v4(),
+      statuses: {for (final m in ordered) m.uid: CallQueueMemberStatus.waiting},
       isActive: true,
       callType: type,
       groupId: group.id,
     );
-    _ringTimer?.cancel();
-    _ringTimer = Timer(
-      const Duration(milliseconds: callRingTimeoutMs),
-      () => _finish(CallQueueMemberStatus.noAnswer),
-    );
-
-    final someoneRings = Completer<void>();
-    var failures = 0;
-    for (final (index, member) in ordered.indexed) {
-      final session = CallSessionModel(
-        id: _uuid.v4(),
-        queueSessionId: queueSessionId,
-        groupId: group.id,
-        callerUid: user.uid,
-        callerName: user.displayName ?? 'Caller',
-        receiverUid: member.uid,
-        receiverName: member.displayName,
-        receiverUids: [member.uid],
-        type: type,
-        status: CallSessionStatus.ringing,
-        startedAt: DateTime.now().millisecondsSinceEpoch,
-        sequentialFamilyCall: true,
-        queuePosition: index + 1,
-        queueSize: ordered.length,
-      );
-      unawaited(_ringInFamily(session, member.uid).then((_) {
-        if (!someoneRings.isCompleted) someoneRings.complete();
-      }, onError: (Object e, StackTrace stack) {
-        // One person who can't be called must not stop the rest from ringing.
-        // ignore: avoid_print
-        print('[FamilyCall] could not call person ${index + 1}: $e');
-        if (++failures < ordered.length) {
-          if (_rings(queueSessionId)) _personDone(member.uid);
-          return;
-        }
-        if (_rings(queueSessionId)) reset();
-        if (!someoneRings.isCompleted) someoneRings.completeError(e, stack);
-      }));
-    }
-    await someoneRings.future;
+    await _callPerson(0);
   }
 
-  /// Whether this family call is still ringing phones.
-  bool _rings(String? queueSessionId) =>
-      mounted &&
-      state.isActive &&
-      state.currentCallId == null &&
-      state.queueSessionId == queueSessionId;
+  /// The caller picked someone from the list, out of turn or again.
+  Future<void> callNow(FamilyMemberModel member) async {
+    final index = state.members.indexWhere((m) => m.uid == member.uid);
+    if (index < 0 || !state.isActive || state.currentCallId != null) return;
+    if (state.statuses[member.uid] == CallQueueMemberStatus.calling) return;
+    await _callPerson(index);
+  }
 
-  Future<void> _ringInFamily(CallSessionModel session, String memberUid) async {
-    await _createCall(session);
-    if (!_rings(session.queueSessionId)) {
-      // Someone answered, or the caller stopped, while this was being set up.
-      await _close(session.id, 'skipped');
+  /// Leaves the person being called, or ends the pause.
+  Future<void> callNext() => _moveOn(CallQueueMemberStatus.skipped);
+
+  Future<void> _moveOn(CallQueueMemberStatus result) async {
+    if (!state.isActive || state.currentCallId != null) return;
+    final next = state.nextIndex ?? state.nextWaiting;
+    next == null ? _finish(result) : await _callPerson(next, left: result);
+  }
+
+  Future<void> _callPerson(
+    int index, {
+    CallQueueMemberStatus left = CallQueueMemberStatus.skipped,
+  }) async {
+    final user = ref.read(authStateProvider).valueOrNull;
+    if (user == null) return _finish(left);
+    final turn = ++_turn;
+    _timer?.cancel();
+    _stopRinging(left);
+    final member = state.members[index];
+    state = state.copyWith(
+      currentIndex: index,
+      nextIndex: () => null,
+      statuses: {..._withCalling(left), member.uid: CallQueueMemberStatus.calling},
+    );
+    final session = CallSessionModel(
+      id: _uuid.v4(),
+      queueSessionId: state.queueSessionId,
+      groupId: state.groupId,
+      callerUid: user.uid,
+      callerName: user.displayName ?? 'Caller',
+      receiverUid: member.uid,
+      receiverName: member.displayName,
+      receiverUids: [member.uid],
+      type: state.callType,
+      status: CallSessionStatus.ringing,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+      sequentialFamilyCall: true,
+      queuePosition: index + 1,
+      queueSize: state.members.length,
+    );
+
+    final creating = _createCall(session);
+    try {
+      await creating.timeout(familyCallSetupTimeout);
+    } catch (e) {
+      // One person who can't be called must not stop the rest from ringing.
+      // ignore: avoid_print
+      print('[FamilyCall] could not call person ${index + 1}: $e');
+      if (e is TimeoutException) {
+        // It may still reach their phone once the network is back.
+        unawaited(creating.then((_) => _close(session.id, 'skipped'), onError: (_) {}));
+      }
+      if (turn != _turn || !mounted) return;
+      if (state.nextWaiting == null && !_rangSomeone) {
+        reset();
+        rethrow;
+      }
+      return _moveOn(CallQueueMemberStatus.skipped);
+    }
+    if (turn != _turn || !mounted) {
+      // The caller picked someone else, or stopped, while this was being set up.
+      unawaited(_close(session.id, 'skipped'));
       return;
     }
-    _ringing[session.id] = memberUid;
-    _watching[session.id] =
-        ref.read(firestoreServiceProvider).watchCallSession(session.id).listen(
+
+    _rangSomeone = true;
+    _ringingCallId = session.id;
+    _timer = Timer(
+      const Duration(seconds: familyCallRingTimeoutSeconds),
+      () => _moveOn(CallQueueMemberStatus.noAnswer),
+    );
+    _watching = ref.read(firestoreServiceProvider).watchCallSession(session.id).listen(
       (latest) {
-        if (latest == null || !_ringing.containsKey(session.id)) return;
+        if (latest == null || turn != _turn || _ringingCallId != session.id) return;
         if (latest.status == CallSessionStatus.active) {
-          _answered(session.id);
+          _answered(session.id, member.uid);
         } else if (latest.status.isOver) {
-          _forget(session.id);
-          _personDone(memberUid);
+          _forgetRinging();
+          unawaited(_moveOn(CallQueueMemberStatus.skipped));
         }
       },
       // ignore: avoid_print
@@ -333,42 +384,37 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await _ring(session);
   }
 
-  void _answered(String callId) {
-    final uid = _ringing[callId];
-    if (uid == null) return;
-    _ringTimer?.cancel();
-    _forget(callId);
+  void _answered(String callId, String uid) {
+    _timer?.cancel();
+    _forgetRinging();
     state = state.copyWith(
-      currentIndex: state.members.indexWhere((m) => m.uid == uid),
-      currentCallId: callId,
-      statuses: {
-        ..._withCalling(CallQueueMemberStatus.skipped),
-        uid: CallQueueMemberStatus.answered,
-      },
+      currentCallId: () => callId,
+      statuses: {...state.statuses, uid: CallQueueMemberStatus.answered},
     );
-    _closeAll('skipped');
   }
 
-  /// This person declined or couldn't be called; the others keep ringing.
-  void _personDone(String uid) {
-    state = state.copyWith(
-      statuses: {...state.statuses, uid: CallQueueMemberStatus.skipped},
-    );
-    if (!state.statuses.containsValue(CallQueueMemberStatus.calling)) {
-      _finish(CallQueueMemberStatus.skipped);
-    }
+  /// The answered call has finished. The next person is called after a pause,
+  /// so the caller can pick someone else or stop.
+  void callFinished(String callId) {
+    if (!state.isActive || state.currentCallId != callId) return;
+    final next = state.nextWaiting;
+    state = state.copyWith(currentCallId: () => null, nextIndex: () => next);
+    if (next == null) return _finish(CallQueueMemberStatus.skipped);
+    _timer?.cancel();
+    _timer = Timer(familyCallPause, callNext);
   }
 
-  /// Stops every phone that still rings.
   void _finish(CallQueueMemberStatus unanswered) {
-    _ringTimer?.cancel();
+    _turn++;
+    _timer?.cancel();
     if (!state.isActive) return;
+    _stopRinging(unanswered);
     state = state.copyWith(
       statuses: _withCalling(unanswered),
+      nextIndex: () => null,
       isActive: false,
       isComplete: true,
     );
-    _closeAll(unanswered == CallQueueMemberStatus.noAnswer ? 'no_answer' : 'skipped');
   }
 
   Map<String, CallQueueMemberStatus> _withCalling(CallQueueMemberStatus status) => {
@@ -376,16 +422,20 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
           key: value == CallQueueMemberStatus.calling ? status : value,
       };
 
-  void _closeAll(String status) {
-    for (final callId in _ringing.keys.toList()) {
-      _forget(callId);
-      unawaited(_close(callId, status));
-    }
+  void _stopRinging(CallQueueMemberStatus result) {
+    final callId = _ringingCallId;
+    if (callId == null) return;
+    _forgetRinging();
+    unawaited(_close(
+      callId,
+      result == CallQueueMemberStatus.noAnswer ? 'no_answer' : 'skipped',
+    ));
   }
 
-  void _forget(String callId) {
-    _ringing.remove(callId);
-    unawaited(_watching.remove(callId)?.cancel());
+  void _forgetRinging() {
+    _ringingCallId = null;
+    unawaited(_watching?.cancel());
+    _watching = null;
   }
 
   Future<void> _close(String callId, String status) async {
@@ -401,25 +451,17 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await ref.read(webRtcServiceProvider).removeSignals(callId);
   }
 
-  /// Someone answered and that call has finished.
-  void finishAfterAnswer() {
-    if (state.isActive) state = state.copyWith(isActive: false, isComplete: true);
-  }
-
   void stopCalling() => _finish(CallQueueMemberStatus.skipped);
 
   void reset() {
-    _ringTimer?.cancel();
-    _closeAll('skipped');
+    _finish(CallQueueMemberStatus.skipped);
     state = const CallQueueState();
   }
 
   @override
   void dispose() {
-    _ringTimer?.cancel();
-    for (final sub in _watching.values) {
-      unawaited(sub.cancel());
-    }
+    _timer?.cancel();
+    unawaited(_watching?.cancel());
     super.dispose();
   }
 }
