@@ -124,17 +124,37 @@
   "helpsUsProtectChildrenOnFamilyline": "Helps us protect children on FamilyLine",
   "createAccount": "Create account",
   "alreadyHaveAnAccountSignIn": "Already have an account? Sign in",
-  "personOf": "Person {position} of {total}",
-  "@personOf": {
-    "placeholders": {
-      "position": {},
-      "total": {}
-    }
-  },
   "stopCalling": "Stop calling",
   "ringing": "Ringing…",
-  "nextPerson": "Next person",
+  "familyCall": "Family call",
+  "leftTheCall": "Left",
+  "hearsOnlyYou": "Hears only you",
+  "cantConnect": "Can’t connect",
+  "videoWorksForUpTo": "Video works with up to {count} people on the call.",
+  "@videoWorksForUpTo": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "callIsFull": "The call is full. Up to {count} people can talk at once.",
+  "@callIsFull": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "endCallWith": "End the call with {name}",
+  "@endCallWith": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "waiting": "Waiting",
+  "sPhoneIsBeingCalled": "Calling {name}…",
+  "@sPhoneIsBeingCalled": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "answered": "Answered",
   "skipped": "Skipped",
   "noAnswer": "No answer",
@@ -438,6 +458,51 @@
   "ring": "Ring",
   "seeWhoRangRecently": "See who rang recently",
   "whoRangRecently": "Who rang recently",
+  "isComing": "{name} is coming and will join or call you in a moment",
+  "@isComing": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "willComeLater": "{name} isn’t available now and will get back to you later",
+  "@willComeLater": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "saidLater": "{name} said later",
+  "@saidLater": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "comingMessage": "I can’t right now, but I’ll join you or call you in a moment.",
+  "laterMessage": "I’m not available now. I’ll get back to you later.",
+  "coming": "Coming",
+  "cantTalkSendAQuickReply": "Can’t talk? Send a quick reply:",
+  "comingMeans": "You’ll join or call back in a moment",
+  "laterMeans": "You’ll get back to them later",
+  "replyTo": "Reply to {name}",
+  "@replyTo": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "replyFrom": "Reply from {name}",
+  "@replyFrom": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "tapToSendAQuickReply": "Tap to send “Coming” or “Later”.",
+  "doorbellComingMeans": "“Coming”: you’ll join or call in a moment",
+  "doorbellLaterMeans": "“Later”: you’re not available now",
+  "answerAlsoSentAsMessage": "{name} also gets your answer as a message.",
+  "@answerAlsoSentAsMessage": {
+    "placeholders": {
+      "name": {}
+    }
+  },
   "answeredBy": "Answered by {name}",
   "@answeredBy": {
     "placeholders": {
@@ -447,7 +512,7 @@
   "cancelled": "Cancelled",
   "rangTheDoorbell": "Rang the doorbell",
   "callEveryone": "Call everyone",
-  "ringsEachPersonInTurnUntil": "Rings each person in turn until someone answers.",
+  "callsEachPersonInTurn": "Calls each person in turn. Everyone who answers joins the same call.",
   "joinOnFamilyline1GetThe": "Join {family} on FamilyLine.\n1. Get the app: {link}\n2. Open it, tap “I have a code” and type {code}",
   "@joinOnFamilyline1GetThe": {
     "placeholders": {
@@ -575,7 +640,6 @@
   },
   "later": "Later",
   "answering": "Answering…",
-  "imComing": "I'm coming",
   "deleteThisAlbum": "Delete this album?",
   "andAllItsPhotosAndVideos": "“{album}” and all its photos and videos will be gone for everyone. You can’t undo this.",
   "@andAllItsPhotosAndVideos": {
@@ -965,6 +1029,19 @@
       "name": {}
     }
   },
+  "phoneNotReadyToRing": "{name}’s phone isn’t set up to ring yet. Ask them to update FamilyLine, open it and allow notifications.",
+  "@phoneNotReadyToRing": {
+    "placeholders": {
+      "name": {}
+    }
+  },
+  "ringSignalNotSent": "We couldn’t make {name}’s phone ring. Please try again. (Code: {code})",
+  "@ringSignalNotSent": {
+    "placeholders": {
+      "name": {},
+      "code": {}
+    }
+  },
   "callEnded": "Call ended",
   "pleaseTryAgain": "Please try again.",
   "connecting": "Connecting…",
@@ -1153,7 +1230,7 @@
   "tourCodeTitle": "One code brings everyone in",
   "tourCodeText": "Start your family and send them your code. If someone sent you a code, type it to join.",
   "tourCallsTitle": "See them and hear them, for free",
-  "tourCallsText": "Make voice and video calls. Tap {callEveryone} and we’ll ring your family one by one until someone answers.",
+  "tourCallsText": "Make voice and video calls. Tap {callEveryone} and we’ll call your family one after another into the same call.",
   "@tourCallsText": {
     "placeholders": {
       "callEveryone": {}

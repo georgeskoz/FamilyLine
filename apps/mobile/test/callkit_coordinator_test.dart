@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:familyline/core/constants.dart';
 import 'package:familyline/models/call_session_model.dart';
 import 'package:familyline/services/callkit_bridge.dart';
 import 'package:familyline/services/callkit_coordinator.dart';
@@ -42,6 +43,18 @@ class _FakeFirestore implements FirestoreService {
   }) async =>
       tokens[token] = uid;
 
+  final messages = <String>[];
+
+  @override
+  Future<void> sendQuickReply({
+    required String uid,
+    required String toUid,
+    required String toName,
+    required String groupId,
+    required String message,
+  }) async =>
+      messages.add('$uid to $toUid: $message');
+
   @override
   Future<void> deleteVoipToken(String token) async => tokens.remove(token);
 
@@ -65,6 +78,10 @@ class _FakeWebRtc implements WebRtcService {
 
   @override
   Future<void> endCall(String callId) async => log.add('end $callId');
+
+  @override
+  Future<void> saveReply(String callId, String reply) async =>
+      log.add('reply $callId $reply');
 
   @override
   Future<void> toggleMute(bool muted) async => log.add('mute $muted');
@@ -125,7 +142,7 @@ void main() {
       return call.method == 'report' ? 'ringing' : null;
     });
     coordinator = CallKitCoordinator(
-      bridge: CallKitBridge(supported: true),
+      bridge: CallKitBridge(supported: true, offersReplyAfterwards: true),
       firestore: firestore,
       webrtc: webrtc,
       uidChanges: uids.stream,
@@ -220,6 +237,25 @@ void main() {
     await send('end');
     expect(statuses(), ['ended']);
     expect(webrtc.log, isEmpty);
+    // The iPhone's call screen has no room for the quick replies.
+    expect(native, ['offerReply c1']);
+  });
+
+  test('a quick reply declines the call and tells the caller why', () async {
+    await startSignedIn();
+    await send('incoming');
+    await send('reply', {'reply': 'later'});
+    expect(webrtc.log, ['reply c1 later']);
+    expect(statuses(), ['ended']);
+    expect(firestore.messages, ['bob to ann: $laterMessage']);
+  });
+
+  test('a quick reply after declining only sends the message', () async {
+    firestore.latest = _call(CallSessionStatus.ended);
+    await startSignedIn();
+    await send('reply', {'reply': 'coming'});
+    expect(statuses(), isEmpty);
+    expect(firestore.messages, ['bob to ann: $comingMessage']);
   });
 
   test('stops ringing when the caller gives up', () async {

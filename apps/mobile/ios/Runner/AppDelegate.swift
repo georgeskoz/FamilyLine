@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate {
@@ -34,6 +35,36 @@ import UIKit
       }
     }
     CallKitManager.shared.start()
+    // Without this, iOS shows and sounds no notification while the app is open.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    willPresent notification: UNNotification,
+    withCompletionHandler completionHandler:
+      @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if CallKitManager.shared.isReplyOffer(notification) {
+      completionHandler([.banner, .list])
+    } else {
+      super.userNotificationCenter(
+        center, willPresent: notification, withCompletionHandler: completionHandler)
+    }
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if CallKitManager.shared.isReplyOffer(response.notification) {
+      CallKitManager.shared.handleReply(response)
+      completionHandler()
+    } else {
+      super.userNotificationCenter(
+        center, didReceive: response, withCompletionHandler: completionHandler)
+    }
   }
 }

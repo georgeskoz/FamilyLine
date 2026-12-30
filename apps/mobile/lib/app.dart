@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'core/friendly_errors.dart';
 import 'core/router.dart';
 import 'core/theme.dart';
 import 'l10n/l10n.dart';
@@ -21,6 +22,7 @@ import 'services/firestore_service.dart';
 import 'services/incoming_call_ringer.dart';
 import 'services/notification_service.dart';
 import 'services/phone_directory.dart';
+import 'services/quick_reply.dart';
 import 'widgets/account_paused_screen.dart';
 import 'widgets/keyboard_closer.dart';
 
@@ -37,6 +39,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
   ProviderSubscription<String>? _languageSub;
   ProviderSubscription<AsyncValue<Object?>>? _authSub;
   ProviderSubscription<DoorbellEventModel?>? _doorbellSub;
+  ProviderSubscription<DoorbellEventModel?>? _myDoorbellSub;
   ProviderSubscription<AsyncValue<List<CallSessionModel>>>? _incomingCallSub;
   String? _presentedIncomingCallId;
   String? _callToShow;
@@ -51,7 +54,8 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
       if (!mounted) return;
       ref.read(notificationServiceProvider).init();
       final callKit = ref.read(callKitCoordinatorProvider)
-        ..onShowCall = _showAnsweredCall;
+        ..onShowCall = _showAnsweredCall
+        ..onAskReply = _askReply;
       unawaited(callKit.start());
       _authSub = ref.listenManual(
         authStateProvider,
@@ -72,6 +76,7 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
         },
         fireImmediately: true,
       );
+      _myDoorbellSub = ref.listenManual(myDoorbellProvider, _showDoorbellAnswer);
       _incomingCallSub = ref.listenManual(
         incomingCallsProvider,
         (previous, next) {
@@ -135,6 +140,53 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     ref.read(routerProvider).go('/call/$callId?role=callee');
   }
 
+  /// Opened from the notification that follows a declined call on an iPhone.
+  Future<void> _askReply(String callId) async {
+    await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+    final context =
+        ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+    if (context == null || !context.mounted) return;
+    final reply = await showModalBottomSheet<QuickReply>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.cantTalkSendAQuickReply,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            ListTile(
+              leading: const Icon(Icons.directions_run),
+              title: Text(l10n.coming),
+              subtitle: Text(l10n.comingMeans),
+              onTap: () => Navigator.pop(context, QuickReply.coming),
+            ),
+            ListTile(
+              leading: const Icon(Icons.schedule),
+              title: Text(l10n.later),
+              subtitle: Text(l10n.laterMeans),
+              onTap: () => Navigator.pop(context, QuickReply.later),
+            ),
+            const SizedBox(height: 16),
+          ],
+        ),
+      ),
+    );
+    if (reply == null || !mounted) return;
+    try {
+      await ref.read(callKitCoordinatorProvider).sendReply(callId, reply);
+    } catch (e) {
+      // ignore: avoid_print
+      print('[QuickReply] not sent: $e');
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    }
+  }
+
   /// A locked phone cannot ask for the microphone, so ask before the first call
   /// that is answered there. Android also rings only if notifications are on.
   Future<void> _prepareToAnswerCalls() async {
@@ -158,8 +210,28 @@ class _FamilyLineAppState extends ConsumerState<FamilyLineApp>
     _authSub?.close();
     _listingSub?.close();
     _doorbellSub?.close();
+    _myDoorbellSub?.close();
     _incomingCallSub?.close();
     super.dispose();
+  }
+
+  /// Home shows the answer too, but the person who rang may be elsewhere.
+  void _showDoorbellAnswer(DoorbellEventModel? previous, DoorbellEventModel? next) {
+    if (next == null || next.id != previous?.id) return;
+    final answer = _doorbellAnswer(next);
+    if (answer == null || answer == _doorbellAnswer(previous!)) return;
+    final context =
+        ref.read(routerProvider).routerDelegate.navigatorKey.currentContext;
+    if (context == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(answer)));
+  }
+
+  String? _doorbellAnswer(DoorbellEventModel event) {
+    if (event.comingName case final name?) return l10n.isComing(name);
+    if (event.laterName case final name?) return l10n.willComeLater(name);
+    return null;
   }
 
   Future<void> _alertIncomingCall(CallSessionModel call) async {

@@ -27,7 +27,7 @@ class FamilyCallButton extends ConsumerWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              l10n.ringsEachPersonInTurnUntil,
+              l10n.callsEachPersonInTurn,
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),

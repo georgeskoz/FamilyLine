@@ -31,6 +31,20 @@ class DoorbellEventModel {
     return status == DoorbellStatus.ringing && nowMs - createdAt <= timeoutMs;
   }
 
+  /// The relative who is on the way to the door.
+  String? get comingName =>
+      status == DoorbellStatus.acknowledged ? _answererName : null;
+
+  /// The relative who will come later. The bell goes on ringing for the others,
+  /// so the status stays `ringing` until someone comes or time runs out.
+  String? get laterName =>
+      status == DoorbellStatus.ringing || status == DoorbellStatus.expired
+          ? _answererName
+          : null;
+
+  String? get _answererName =>
+      acknowledgedByName?.trim().isNotEmpty == true ? acknowledgedByName : null;
+
   factory DoorbellEventModel.fromFirestore(
     Map<String, dynamic> data,
     String id,

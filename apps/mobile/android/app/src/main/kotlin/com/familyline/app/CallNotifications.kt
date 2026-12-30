@@ -6,8 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -17,7 +15,9 @@ object CallNotifications {
     const val RINGING_ID = 4201
     const val ONGOING_ID = 4202
 
-    private const val RINGING_CHANNEL = "incoming_calls"
+    // Android never changes a channel's sound, so the silent one needs its own name.
+    private const val RINGING_CHANNEL = "incoming_calls_2"
+    private const val OLD_RINGING_CHANNEL = "incoming_calls"
     private const val ONGOING_CHANNEL = "ongoing_calls"
 
     fun canRing(context: Context): Boolean {
@@ -35,13 +35,7 @@ object CallNotifications {
             RINGING_CHANNEL, words.getString(R.string.incoming_calls), NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = words.getString(R.string.incoming_calls_description)
-            setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
+            setSound(null, null) // Ringtone plays it.
             enableVibration(true)
             vibrationPattern = VIBRATION
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -51,8 +45,9 @@ object CallNotifications {
             words.getString(R.string.call_in_progress),
             NotificationManager.IMPORTANCE_LOW,
         )
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannels(listOf(ringing, ongoing))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannels(listOf(ringing, ongoing))
+        manager.deleteNotificationChannel(OLD_RINGING_CHANNEL)
     }
 
     fun ringing(context: Context, call: CallManager.Call): Notification {
@@ -83,13 +78,12 @@ object CallNotifications {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // Used before Android 8, which has no channels.
-            .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
             .setVibrate(VIBRATION)
             .setContentIntent(screen)
             .setFullScreenIntent(screen, true)
             .setOngoing(true)
             .build()
-            // Keep ringing until it is answered, declined or taken away.
+            // Keep vibrating until it is answered, declined or taken away.
             .apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 

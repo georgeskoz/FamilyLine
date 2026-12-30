@@ -10,7 +10,9 @@ import '../core/constants.dart';
 /// even if their app is closed. Never throws: an open app rings by itself.
 ///
 /// Tries again if the network fails, as the server rings only once per call.
-Future<void> ringPhones(
+/// Resolves to what the server did, such as `sent` or `no-phone`, or null if it
+/// never answered.
+Future<String?> ringPhones(
   String callId, {
   Future<String?> Function() getToken = _signedInToken,
   http.Client? client,
@@ -19,7 +21,7 @@ Future<void> ringPhones(
   final http.Client connection = client ?? http.Client();
   try {
     final token = await getToken();
-    if (token == null) return;
+    if (token == null) return null;
     for (var attempt = 1; attempt <= 3; attempt++) {
       try {
         final response = await connection
@@ -33,7 +35,9 @@ Future<void> ringPhones(
             )
             .timeout(const Duration(seconds: 10));
         debugPrint('[Ring] ${response.statusCode} ${response.body}');
-        if (response.statusCode != 500 && response.statusCode != 502) return;
+        if (response.statusCode != 500 && response.statusCode != 502) {
+          return _outcomeOf(response.body) ?? 'http-${response.statusCode}';
+        }
       } catch (e) {
         debugPrint('[Ring] attempt $attempt failed: $e');
       }
@@ -43,6 +47,15 @@ Future<void> ringPhones(
     debugPrint('[Ring] could not ring closed phones: $e');
   } finally {
     if (client == null) connection.close();
+  }
+  return null;
+}
+
+String? _outcomeOf(String body) {
+  try {
+    return (jsonDecode(body) as Map)['outcome'] as String?;
+  } catch (_) {
+    return null;
   }
 }
 

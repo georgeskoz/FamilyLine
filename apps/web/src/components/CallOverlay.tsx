@@ -2,9 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { PhoneOff, Mic, MicOff, SwitchCamera, Video, VideoOff } from 'lucide-react';
-import { UseWebRTCReturn } from '@familyline/shared';
+import { FamilyMember, MAX_ON_VIDEO_CALL, UseWebRTCReturn } from '@familyline/shared';
 import { Avatar } from '@/components/Avatar';
 import { CallControl } from '@/components/CallControl';
+import {
+  CallPersonRow,
+  PERSON_LABELS,
+  PersonSound,
+  VideoGrid,
+  videosOf,
+} from '@/components/GroupCallView';
 import { playRingback } from '@/lib/phoneTones';
 
 interface CallOverlayProps {
@@ -12,6 +19,9 @@ interface CallOverlayProps {
   participantName: string;
   participantPhotoURL?: string;
   familyCallBanner?: string;
+  /** Their numbers and photos, for a family call. */
+  family?: FamilyMember[];
+  callerUid?: string;
   isCallee?: boolean;
   onEndCall: () => void;
 }
@@ -21,10 +31,12 @@ export function CallOverlay({
   participantName,
   participantPhotoURL,
   familyCallBanner,
+  family = [],
+  callerUid,
   isCallee = false,
   onEndCall,
 }: CallOverlayProps) {
-  const { localStream, remoteStream, callStatus, error, cameraOn, peerCameraOn } = call;
+  const { localStream, remoteStream, callStatus, error, cameraOn, peerCameraOn, people } = call;
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
@@ -32,7 +44,8 @@ export function CallOverlay({
   const [cameraError, setCameraError] = useState('');
 
   const active = callStatus === 'active';
-  const showRemoteVideo = active && peerCameraOn && remoteStream !== null;
+  const isGroup = active && people.length > 0;
+  const showRemoteVideo = active && !isGroup && peerCameraOn && remoteStream !== null;
 
   useEffect(() => {
     if (localVideoRef.current) localVideoRef.current.srcObject = localStream;
@@ -58,6 +71,11 @@ export function CallOverlay({
   };
 
   const toggleVideo = async () => {
+    // The caller and this person come on top of the others.
+    if (!cameraOn && people.length + 2 > MAX_ON_VIDEO_CALL) {
+      setCameraError(`Video works with up to ${MAX_ON_VIDEO_CALL} people on the call.`);
+      return;
+    }
     setCameraError('');
     try {
       await call.setCameraOn(!cameraOn);
@@ -77,6 +95,11 @@ export function CallOverlay({
     }
   };
 
+  const contactOf = (uid?: string) => {
+    const member = family.find((m) => m.uid === uid);
+    return { phone: member?.phone, photoURL: member?.photoURL };
+  };
+
   const failed = callStatus === 'ended' && Boolean(error);
   const statusLabel = failed
     ? error
@@ -89,7 +112,7 @@ export function CallOverlay({
         : 'Call ended';
 
   let hint = cameraError;
-  if (!hint && active) {
+  if (!hint && active && !isGroup) {
     if (!call.canSwitchVideo) {
       hint = `${participantName} needs the newest version of FamilyLine to use video in this call.`;
     } else if (peerCameraOn && !cameraOn) {
@@ -107,7 +130,7 @@ export function CallOverlay({
         </div>
       )}
       <div className="px-4 pt-8 text-center">
-        <p className="text-2xl font-bold text-white">{participantName}</p>
+        <p className="text-2xl font-bold text-white">{isGroup ? 'Family call' : participantName}</p>
         <p className="mx-auto mt-1 max-w-sm text-lg text-white/80" role="status">
           {statusLabel}
         </p>
@@ -116,6 +139,9 @@ export function CallOverlay({
       {/* Sound plays here whether or not there is a picture, so switching to
           video and back never interrupts it. */}
       <audio ref={remoteAudioRef} autoPlay />
+      {people.map((person) => (
+        <PersonSound key={person.uid} stream={person.stream} />
+      ))}
 
       <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-4 p-4">
         {showRemoteVideo ? (
@@ -126,6 +152,35 @@ export function CallOverlay({
             muted
             className="min-h-0 w-full flex-1 rounded-2xl object-cover"
           />
+        ) : isGroup ? (
+          <div className="flex min-h-0 w-full flex-1 flex-col">
+            <VideoGrid
+              videos={[
+                ...(cameraOn ? [{ name: 'You', stream: localStream }] : []),
+                ...(peerCameraOn ? [{ name: participantName, stream: remoteStream }] : []),
+                ...videosOf(people),
+              ]}
+            />
+            <ul className="mx-auto min-h-0 w-full max-w-md flex-[2] space-y-2 overflow-y-auto text-white">
+              <CallPersonRow
+                name={participantName}
+                {...contactOf(callerUid)}
+                status={PERSON_LABELS.connected}
+                isConnected
+                isOnCall
+              />
+              {people.map((person) => (
+                <CallPersonRow
+                  key={person.uid}
+                  name={person.name}
+                  {...contactOf(person.uid)}
+                  status={PERSON_LABELS[person.state]}
+                  isConnected={person.state === 'connected'}
+                  isOnCall
+                />
+              ))}
+            </ul>
+          </div>
         ) : (
           <Avatar
             name={participantName}
@@ -137,7 +192,7 @@ export function CallOverlay({
 
         {hint && <p className="max-w-sm text-center text-white/80">{hint}</p>}
 
-        {cameraOn && (
+        {cameraOn && !isGroup && (
           <video
             ref={localVideoRef}
             autoPlay

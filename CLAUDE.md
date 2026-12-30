@@ -41,6 +41,7 @@ All apps share a single Firebase project:
 |------|---------|
 | `firebaseConfig.ts` | Singleton Firebase app, exports `auth`, `db`, `rtdb`, `storage` |
 | `types.ts` | All Firestore document interfaces |
+| `groupCall.ts` | Connections between the people on a family call |
 | `useWebRTC.ts` | React hook: `startCall`, `answerCall`, `endCall`, streams, status |
 | `constants.ts` | Relationship labels, STUN servers, moment max duration |
 | `hooks/useAuth.ts` | Auth state listener wrapper |
@@ -80,6 +81,18 @@ Caller                          RTDB                           Receiver
 ## Switching between voice and video
 
 Signaling happens once per call, so every offer includes a video line even for a voice call. Turning a camera on or off only swaps the track on that line and writes `/calls/{id}/camera/{uid}`. A missing `camera` entry means an app from before this existed, which cannot show video in a voice call. Hanging up closes the screen first and cleans up behind it: waiting on Firestore or the camera left people stuck on a finished call.
+
+## Calling the whole family
+
+"Call everyone" goes down the list, and everyone who answers joins one conversation (Georges's choice). There is no media server: each phone connects to every other phone, so a call holds 8 people on voice and 4 on video (`maxOnVoiceCall` and `maxOnVideoCall`, also in the shared package). Each person still has their own `callSessions` document and `/calls/{id}/` with the caller, so ringing is the same as for any call and an older app can talk with the caller alone. The caller introduces people to each other at `/calls/{id}/people/{uid}`; the protocol is described in the app's `group_call.dart`, and the website's `groupCall.ts` must match it. The call ends for everyone when the caller hangs up.
+
+## Quick replies: "Coming" and "Later"
+
+For someone who can't type, for example while driving. "Coming" means "I can't right now, but I'll join or call you in a moment"; "Later" means "I'm not available now". The other person reads it at once and also gets it as a message, unless they share no family. `quick_reply.dart` in the app and `quickReply.ts` in the shared package must match, down to the exact message texts, which the app translates by comparing them.
+
+**Doorbell:** "Coming" sets the event to `acknowledged`, which stops the bell for everyone. "Later" only adds the name and leaves it `ringing`, so others can still answer and older apps carry on.
+
+**Calls:** a reply declines the call. It is written to `/calls/{id}/reply` just before the session ends, and the caller reads it there, because `callSessions` accepts no new fields. "Call everyone" shows it on the person's line and goes on to the next. Android's ringing screen has the two buttons. CallKit allows no extra buttons, so an iPhone shows a notification with them after declining; by then the caller only gets the message.
 
 ## Connecting on any network
 

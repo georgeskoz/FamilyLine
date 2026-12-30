@@ -4,10 +4,11 @@ import { useEffect, useState } from 'react';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { Bell } from 'lucide-react';
 import {
-  acknowledgeDoorbell,
+  answerDoorbell,
   DoorbellEvent,
   FamilyGroup,
   getDb,
+  sendQuickReply,
   useDoorbellEvents,
 } from '@familyline/shared';
 import { useAuthContext } from '@/components/AuthProvider';
@@ -44,6 +45,18 @@ export function IncomingDoorbell({ groups }: { groups: FamilyGroup[] }) {
   );
   if (!uid || !event) return null;
 
+  const answer = async (coming: boolean) => {
+    const name = userProfile?.displayName || 'Family member';
+    if (!(await answerDoorbell(event.id, uid, name, coming))) return;
+    // The answer already shows on the other side, so don't wait for this.
+    sendQuickReply({
+      me: { uid, name, photo: userProfile?.photoURL ?? '' },
+      to: { uid: event.ringerUid, name: event.ringerName },
+      groupId: event.groupId,
+      reply: coming ? 'coming' : 'later',
+    }).catch((err) => console.error('[doorbell] could not send the message:', err));
+  };
+
   return (
     <DoorbellAlert
       key={event.id}
@@ -51,8 +64,10 @@ export function IncomingDoorbell({ groups }: { groups: FamilyGroup[] }) {
       onLater={() => {
         putOff.add(event.id);
         refresh((n) => n + 1);
+        // It closes at once, even when the answer can't be sent.
+        answer(false).catch((err) => console.error('[doorbell] could not answer:', err));
       }}
-      onAnswer={() => acknowledgeDoorbell(event.id, uid, userProfile?.displayName ?? '')}
+      onAnswer={() => answer(true)}
     />
   );
 }
@@ -100,7 +115,12 @@ function DoorbellAlert({
             {error}
           </p>
         )}
-        <div className="mt-6 flex gap-3">
+        <p className="mt-5 text-navy">“Coming”: you’ll join or call in a moment</p>
+        <p className="mt-1 text-navy">“Later”: you’re not available now</p>
+        <p className="mt-2 text-sm text-navy/70">
+          {event.ringerName} also gets your answer as a message.
+        </p>
+        <div className="mt-5 flex gap-3">
           <button type="button" onClick={onLater} disabled={busy} className="btn-secondary flex-1">
             Later
           </button>
@@ -110,7 +130,7 @@ function DoorbellAlert({
             disabled={busy}
             className="btn-primary flex-1"
           >
-            {busy ? 'Answering…' : 'I’m coming'}
+            {busy ? 'Answering…' : 'Coming'}
           </button>
         </div>
       </div>

@@ -61,7 +61,16 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
   @override
   Widget build(BuildContext context) {
     final events = ref.watch(doorbellEventsProvider).valueOrNull ?? const [];
-    final myRing = ref.watch(myActiveDoorbellProvider);
+    final mine = ref.watch(myDoorbellProvider);
+    final myBell = mine?.groupId == ref.watch(selectedGroupProvider)?.id ? mine : null;
+    final myRing = myBell != null &&
+            myBell.isActiveAt(
+              DateTime.now().millisecondsSinceEpoch,
+              doorbellRingTimeoutMs,
+            )
+        ? myBell
+        : null;
+    final answer = _answer(myBell);
     final log = events.take(5).toList();
 
     return Card(
@@ -85,10 +94,13 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
                             ),
                       ),
                       Text(
-                        myRing != null
-                            ? l10n.waitingForSomeoneToAnswer
-                            : l10n.tellEveryoneYoureAtTheDoor,
-                        style: Theme.of(context).textTheme.bodyMedium,
+                        answer ??
+                            (myRing != null
+                                ? l10n.waitingForSomeoneToAnswer
+                                : l10n.tellEveryoneYoureAtTheDoor),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              fontWeight: answer == null ? null : FontWeight.w700,
+                            ),
                       ),
                     ],
                   ),
@@ -131,6 +143,12 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
         ),
       ),
     );
+  }
+
+  String? _answer(DoorbellEventModel? bell) {
+    if (bell?.comingName case final name?) return l10n.isComing(name);
+    if (bell?.laterName case final name?) return l10n.willComeLater(name);
+    return null;
   }
 
   void _showRecent(BuildContext context, List<DoorbellEventModel> log) {
@@ -244,7 +262,8 @@ class _DoorbellLogTile extends StatelessWidget {
       case DoorbellStatus.dismissed:
         return l10n.cancelled;
       case DoorbellStatus.expired:
-        return l10n.noAnswer;
+        final name = event.laterName;
+        return name != null ? l10n.saidLater(name) : l10n.noAnswer;
       case DoorbellStatus.ringing:
         return l10n.rangTheDoorbell;
     }

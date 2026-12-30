@@ -683,7 +683,7 @@ class _MessageBody extends StatelessWidget {
     switch (message.type) {
       case ChatMessageType.text:
         return Text(
-          message.text,
+          savedMessageText(message.text),
           style: TextStyle(color: textColor, fontSize: 16, height: 1.3),
         );
       case ChatMessageType.voice:

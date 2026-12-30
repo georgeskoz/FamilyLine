@@ -519,6 +519,14 @@ describe('shared family content', () => {
       getDocs(query(collection(db('ann'), 'announcements'), where('groupId', 'in', ['A'])))
     );
   });
+  test('relatives can answer the doorbell "later" and then "coming"', async () => {
+    const answer = { acknowledgedByUid: 'bob', acknowledgedByName: 'Bob', acknowledgedAt: NOW };
+    await assertSucceeds(updateDoc(at('bob', 'doorbellEvents/d'), answer));
+    await assertSucceeds(
+      updateDoc(at('bob', 'doorbellEvents/d'), { ...answer, status: 'acknowledged' })
+    );
+    await assertFails(updateDoc(at('eve', 'doorbellEvents/d'), answer));
+  });
   test('public news is for adults on FamilyLine, family news stays in the family', async () => {
     const news = (extra) => ({
       groupId: 'A',
@@ -646,9 +654,9 @@ describe('private chat', () => {
 });
 
 describe('calls', () => {
-  const ring = (uid, receiverUid) =>
+  const ring = (uid, receiverUid, groupId = 'A') =>
     addDoc(collection(db(uid), 'callSessions'), {
-      groupId: 'A',
+      groupId,
       callerUid: uid,
       receiverUid,
       receiverUids: [receiverUid],
@@ -661,6 +669,33 @@ describe('calls', () => {
     await assertSucceeds(updateDoc(at('bob', 'callSessions/c'), { status: 'active' }));
     await assertFails(updateDoc(at('connie', 'callSessions/c'), { status: 'ended' }));
     await assertFails(updateDoc(at('bob', 'callSessions/c'), { callerUid: 'bob' }));
+  });
+  test('someone in two families gets the calls and the bell of both', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      updateDoc(doc(ctx.firestore(), 'familyGroups/B'), { memberUids: ['cat', 'bob'] })
+    );
+    await assertSucceeds(ring('ann', 'bob'));
+    await assertSucceeds(ring('cat', 'bob', 'B'));
+    const f = db('bob');
+    const calls = query(collection(f, 'callSessions'), where('receiverUid', '==', 'bob'));
+    assert.equal((await assertSucceeds(getDocs(calls))).size, 3);
+    for (const [uid, groupId] of [
+      ['ann', 'A'],
+      ['cat', 'B'],
+    ]) {
+      await assertSucceeds(
+        addDoc(collection(db(uid), 'doorbellEvents'), {
+          groupId,
+          ringerUid: uid,
+          ringerName: uid,
+          createdAt: Date.now(),
+          status: 'ringing',
+        })
+      );
+      const bell = query(collection(f, 'doorbellEvents'), where('groupId', '==', groupId));
+      assert.ok((await assertSucceeds(getDocs(bell))).size > 0);
+    }
+    await assertFails(ring('ann', 'cat'));
   });
   describe('to someone outside the family', () => {
     const ANN = '+15145550142';
@@ -761,6 +796,26 @@ describe('calls', () => {
     await assertFails(get(r('eve', 'calls')));
     await assertSucceeds(remove(r('bob', 'calls/1')));
     await assertSucceeds(get(r('ann', 'calls/1/answer')));
+  });
+  test('people on a family call reach each other, and nobody else does', async () => {
+    const r = (uid, path) => dbRef(as(uid).database(), path);
+    // Ann calls Bob and Cat, and introduces them to each other.
+    await assertSucceeds(set(r('ann', 'calls/b/participants'), { ann: true, bob: true }));
+    await assertSucceeds(set(r('ann', 'calls/c/participants'), { ann: true, cat: true }));
+    await assertSucceeds(set(r('bob', 'calls/b/group/bob'), true));
+    const introduce = (call, about, starts) =>
+      set(r('ann', `calls/${call}/people/${about}`), { name: about, call: 'bc', starts });
+    await assertSucceeds(introduce('b', 'cat', true));
+    await assertSucceeds(introduce('c', 'bob', false));
+    await assertSucceeds(get(r('bob', 'calls/b/people')));
+    await assertFails(get(r('cat', 'calls/b/people')));
+    await assertFails(set(r('eve', 'calls/b/people/eve'), { name: 'eve', call: 'x' }));
+    // Cat waits at a place that Bob is still to make.
+    await assertSucceeds(get(r('cat', 'calls/bc/offer')));
+    await assertSucceeds(set(r('bob', 'calls/bc/participants'), { bob: true, cat: true }));
+    await assertSucceeds(set(r('bob', 'calls/bc/offer'), 'offer'));
+    await assertSucceeds(set(r('cat', 'calls/bc/answer'), 'answer'));
+    await assertFails(get(r('eve', 'calls/bc/offer')));
   });
 });
 

@@ -8,6 +8,7 @@ import 'package:familyline/services/firestore_service.dart';
 import 'package:familyline/services/incoming_call_ringer.dart';
 import 'package:familyline/services/media_diagnostics.dart';
 import 'package:familyline/services/ringback_player.dart';
+import 'package:familyline/services/group_call.dart';
 import 'package:familyline/services/webrtc_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -45,6 +46,8 @@ class _StalledWebRtc implements WebRtcService {
   final muted = ValueNotifier(false);
   @override
   final video = ValueNotifier(const CallVideoState());
+  @override
+  final people = ValueNotifier<List<CallPerson>>(const []);
   @override
   MediaFlowSnapshot get mediaFlow => MediaFlowSnapshot.empty;
   @override

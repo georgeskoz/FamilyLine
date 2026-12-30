@@ -2,6 +2,9 @@
 <resources>
     <string name="answer">Answer</string>
     <string name="decline">Decline</string>
+    <string name="coming">Coming</string>
+    <string name="later">Later</string>
+    <string name="quick_reply_hint">Can’t talk? Send a quick reply:</string>
     <string name="family_member">Family member</string>
     <string name="someone">Someone</string>
     <string name="not_in_your_family">%1$s (not in your family)</string>

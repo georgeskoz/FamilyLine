@@ -22,11 +22,18 @@ export function conversationIdFor(uidA: string, uidB: string): string {
   return [uidA, uidB].sort().join('__');
 }
 
+export const FAMILY_CALL_RING_TIMEOUT_SECONDS = 30;
+/**
+ * How many people can be on a family call, with the caller. Each device sends
+ * its sound and picture to every other one, so more would be too much for
+ * mobile data. The same as in the app.
+ */
+export const MAX_ON_VOICE_CALL = 8;
+export const MAX_ON_VIDEO_CALL = 4;
 /** Max members in a sequential "Call Entire Family" session. */
 export const MAX_FAMILY_CALL_QUEUE_SIZE = 15;
 
 /** Ring timeout before auto-skipping to the next family member. */
-export const FAMILY_CALL_RING_TIMEOUT_SECONDS = 30;
 
 export const RELATIONSHIP_LABELS: Record<Relationship, string> = {
   admin: 'Group Admin',

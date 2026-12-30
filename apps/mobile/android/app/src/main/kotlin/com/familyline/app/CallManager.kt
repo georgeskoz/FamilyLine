@@ -186,6 +186,7 @@ object CallManager {
         }
         ringing = named
         RingingService.start(context, named)
+        Ringtone.start(context)
         if (mainActivity?.hasWindowFocus() == true) {
             // Android shows only a banner over an app that is in use.
             context.startActivity(IncomingCallActivity.intent(context, named))
@@ -210,10 +211,17 @@ object CallManager {
         send(mapOf("type" to "answer", "callId" to callId))
     }
 
-    fun decline(context: Context, callId: String) {
+    /** With a [reply], "coming" or "later", Dart also tells the caller why. */
+    fun decline(context: Context, callId: String, reply: String? = null) {
         if (ringing?.id != callId) return
         finish(context, callId)
-        send(mapOf("type" to "end", "callId" to callId))
+        send(
+            if (reply == null) {
+                mapOf("type" to "end", "callId" to callId)
+            } else {
+                mapOf("type" to "reply", "callId" to callId, "reply" to reply)
+            },
+        )
     }
 
     private fun finish(context: Context, callId: String) {
@@ -227,6 +235,7 @@ object CallManager {
 
     private fun stopRinging(context: Context) {
         ringing = null
+        Ringtone.stop()
         RingingService.stop(context)
         ringingActivity?.finish()
     }

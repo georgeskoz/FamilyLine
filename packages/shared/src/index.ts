@@ -11,7 +11,12 @@ export {
 export { getMissingFirebaseEnvKeys, FIREBASE_PUBLIC_ENV_KEYS } from './firebaseEnv';
 export * from './types';
 export * from './constants';
-export { useWebRTC, registerCallParticipants, updateCallStatus } from './useWebRTC';
+export {
+  describeMediaError,
+  useWebRTC,
+  registerCallParticipants,
+  updateCallStatus,
+} from './useWebRTC';
 export type { UseWebRTCOptions, UseWebRTCReturn } from './useWebRTC';
 export {
   decodeCallSignal,
@@ -39,6 +44,7 @@ export {
   rejectMinorJoinRequest,
 } from './minorJoin';
 export { updateCallSession, endCallSession, CALL_RING_TIMEOUT_MS } from './callSession';
+export type { CallPerson, CallPersonState } from './groupCall';
 export { ringPhones } from './ringPhones';
 export { useIncomingConnectRequests } from './hooks/useConnectRequests';
 export { useCallQueue, orderMembersForQueue, listFamilyCallCandidates } from './hooks/useCallQueue';
@@ -71,7 +77,16 @@ export {
 } from './familyGroupActions';
 export { blockPerson, unblockPerson, sendReport, REPORT_REASON_LABELS } from './safety';
 export type { ReportTarget } from './safety';
-export { ringDoorbell, acknowledgeDoorbell, cancelDoorbell, isDoorbellRinging } from './doorbell';
+export {
+  DOORBELL_ANSWER_SHOWN_MS,
+  ringDoorbell,
+  answerDoorbell,
+  cancelDoorbell,
+  doorbellAnswer,
+  isDoorbellRinging,
+} from './doorbell';
+export { quickReplyFrom, readCallReply, saveCallReply, sendQuickReply } from './quickReply';
+export type { QuickReply } from './quickReply';
 export { useDoorbellEvents } from './hooks/useDoorbell';
 export { deleteAccount, hasPassword } from './deleteAccount';
 export { ensureUserProfile } from './ensureUserProfile';
