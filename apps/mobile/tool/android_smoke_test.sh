@@ -40,6 +40,7 @@ if [ -z "${failed:-}" ]; then
     --es type voice --es startedAt "$(date +%s)000"
   if within 15 sounds; then
     echo "The ringtone plays"
+    sleep 3 # The sound starts before the ringing screen is drawn.
     adb exec-out screencap -p > smoke/2-ringing.png
     # Nobody is signed in, so the app gives the call up by itself.
     within 60 silent && echo "The ringtone stopped" || failed="The ringtone never stopped"
