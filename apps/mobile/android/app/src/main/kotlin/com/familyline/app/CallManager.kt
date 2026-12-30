@@ -186,6 +186,7 @@ object CallManager {
         }
         ringing = named
         RingingService.start(context, named)
+        Ringtone.start(context)
         if (mainActivity?.hasWindowFocus() == true) {
             // Android shows only a banner over an app that is in use.
             context.startActivity(IncomingCallActivity.intent(context, named))
@@ -227,6 +228,7 @@ object CallManager {
 
     private fun stopRinging(context: Context) {
         ringing = null
+        Ringtone.stop()
         RingingService.stop(context)
         ringingActivity?.finish()
     }

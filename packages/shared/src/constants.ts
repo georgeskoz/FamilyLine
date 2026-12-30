@@ -26,7 +26,6 @@ export function conversationIdFor(uidA: string, uidB: string): string {
 export const MAX_FAMILY_CALL_QUEUE_SIZE = 15;
 
 /** Ring timeout before auto-skipping to the next family member. */
-export const FAMILY_CALL_RING_TIMEOUT_SECONDS = 30;
 
 export const RELATIONSHIP_LABELS: Record<Relationship, string> = {
   admin: 'Group Admin',

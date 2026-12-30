@@ -1199,8 +1199,12 @@ class WebRtcService {
       _statusController.add(WebRtcCallStatus.ended);
       await _cleanupLocalMedia();
     }
-    await _release('RTDB cleanup', _rtdb.ref(_callPath(callId)).remove);
+    await removeSignals(callId);
   }
+
+  /// Clears up after a call that never connected here.
+  Future<void> removeSignals(String callId) =>
+      _release('RTDB cleanup', _rtdb.ref(_callPath(callId)).remove);
 
   void dispose() {
     unawaited(_cleanupLocalMedia());

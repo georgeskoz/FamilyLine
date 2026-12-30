@@ -19,7 +19,6 @@ import '../services/ring_phones.dart';
 import '../services/webrtc_service.dart';
 
 enum CallQueueMemberStatus {
-  waiting,
   calling,
   answered,
   skipped,
@@ -36,19 +35,20 @@ class CallQueueState {
     this.isActive = false,
     this.isComplete = false,
     this.callType = CallType.voice,
-    this.ringSecondsLeft = familyCallRingTimeoutSeconds,
     this.groupId = '',
   });
 
   final List<FamilyMemberModel> members;
+  /// Who answered, once [currentCallId] is set.
   final int currentIndex;
+
+  /// The answered call. While phones are still ringing this is null.
   final String? currentCallId;
   final String? queueSessionId;
   final Map<String, CallQueueMemberStatus> statuses;
   final bool isActive;
   final bool isComplete;
   final CallType callType;
-  final int ringSecondsLeft;
   final String groupId;
 
   FamilyMemberModel? get currentMember =>
@@ -72,7 +72,6 @@ class CallQueueState {
     bool? isActive,
     bool? isComplete,
     CallType? callType,
-    int? ringSecondsLeft,
     String? groupId,
   }) {
     return CallQueueState(
@@ -84,7 +83,6 @@ class CallQueueState {
       isActive: isActive ?? this.isActive,
       isComplete: isComplete ?? this.isComplete,
       callType: callType ?? this.callType,
-      ringSecondsLeft: ringSecondsLeft ?? this.ringSecondsLeft,
       groupId: groupId ?? this.groupId,
     );
   }
@@ -126,11 +124,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
   final Ref ref;
   Timer? _ringTimer;
 
-  /// The last call this queue closed, so that seeing it end doesn't skip twice.
-  String? _closedCallId;
-
-  /// Whether this family call has reached anyone's phone.
-  bool _rangSomeone = false;
+  /// The family call's phones that are ringing: call id to person.
+  final _ringing = <String, String>{};
+  final _watching = <String, StreamSubscription<CallSessionModel?>>{};
   final _uuid = const Uuid();
 
   List<FamilyMemberModel> _orderMembers(List<FamilyMemberModel> members) {
@@ -165,6 +161,9 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     return ordered.take(maxFamilyCallQueueSize).toList();
   }
 
+  /// Rings everyone's phone at once. The first person to answer gets the call
+  /// and the other phones stop. Returns once a phone is being rung, and throws
+  /// if nobody can be called.
   Future<void> startFamilyCall(CallType type) async {
     final group = ref.read(selectedGroupProvider);
     final user = ref.read(authStateProvider).valueOrNull;
@@ -174,22 +173,87 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final ordered = _orderMembers(members);
     if (ordered.isEmpty) return;
 
-    _rangSomeone = false;
     final queueSessionId = _uuid.v4();
-    final statuses = {
-      for (final m in ordered) m.uid: CallQueueMemberStatus.waiting,
-    };
-
     state = CallQueueState(
       members: ordered,
       queueSessionId: queueSessionId,
-      statuses: statuses,
+      statuses: {for (final m in ordered) m.uid: CallQueueMemberStatus.calling},
       isActive: true,
       callType: type,
       groupId: group.id,
     );
+    _ringTimer?.cancel();
+    _ringTimer = Timer(
+      const Duration(milliseconds: callRingTimeoutMs),
+      () => _finish(CallQueueMemberStatus.noAnswer),
+    );
 
-    await _callMemberAt(0, user.uid, user.displayName ?? 'Caller');
+    final someoneRings = Completer<void>();
+    var failures = 0;
+    for (final (index, member) in ordered.indexed) {
+      final session = CallSessionModel(
+        id: _uuid.v4(),
+        queueSessionId: queueSessionId,
+        groupId: group.id,
+        callerUid: user.uid,
+        callerName: user.displayName ?? 'Caller',
+        receiverUid: member.uid,
+        receiverName: member.displayName,
+        receiverUids: [member.uid],
+        type: type,
+        status: CallSessionStatus.ringing,
+        startedAt: DateTime.now().millisecondsSinceEpoch,
+        sequentialFamilyCall: true,
+        queuePosition: index + 1,
+        queueSize: ordered.length,
+      );
+      unawaited(_ringInFamily(session, member.uid).then((_) {
+        if (!someoneRings.isCompleted) someoneRings.complete();
+      }, onError: (Object e, StackTrace stack) {
+        // One person who can't be called must not stop the rest from ringing.
+        // ignore: avoid_print
+        print('[FamilyCall] could not call person ${index + 1}: $e');
+        if (++failures < ordered.length) {
+          if (_rings(queueSessionId)) _personDone(member.uid);
+          return;
+        }
+        if (_rings(queueSessionId)) reset();
+        if (!someoneRings.isCompleted) someoneRings.completeError(e, stack);
+      }));
+    }
+    await someoneRings.future;
+  }
+
+  /// Whether this family call is still ringing phones.
+  bool _rings(String? queueSessionId) =>
+      mounted &&
+      state.isActive &&
+      state.currentCallId == null &&
+      state.queueSessionId == queueSessionId;
+
+  Future<void> _ringInFamily(CallSessionModel session, String memberUid) async {
+    await _createCall(session);
+    if (!_rings(session.queueSessionId)) {
+      // Someone answered, or the caller stopped, while this was being set up.
+      await _close(session.id, 'skipped');
+      return;
+    }
+    _ringing[session.id] = memberUid;
+    _watching[session.id] =
+        ref.read(firestoreServiceProvider).watchCallSession(session.id).listen(
+      (latest) {
+        if (latest == null || !_ringing.containsKey(session.id)) return;
+        if (latest.status == CallSessionStatus.active) {
+          _answered(session.id);
+        } else if (latest.status.isOver) {
+          _forget(session.id);
+          _personDone(memberUid);
+        }
+      },
+      // ignore: avoid_print
+      onError: (Object e) => print('[FamilyCall] listener error: $e'),
+    );
+    unawaited(ringPhones(session.id));
   }
 
   /// Calls someone outside the family by the number they were found with.
@@ -227,10 +291,7 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
   /// and after the "Calling…" UI is visible, so native failures never crash
   /// before the user sees an error dialog.
   Future<void> _ring(CallSessionModel session) async {
-    await ref
-        .read(webRtcServiceProvider)
-        .registerParticipants(session.id, [session.callerUid, ...session.receiverUids]);
-    await ref.read(firestoreServiceProvider).createCallSession(session);
+    await _createCall(session);
     unawaited(ringPhones(session.id).then((outcome) {
       if (mounted) {
         ref.read(ringOutcomeProvider.notifier).state =
@@ -238,6 +299,13 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
       }
     }));
     ref.read(activeCallProvider.notifier).state = session;
+  }
+
+  Future<void> _createCall(CallSessionModel session) async {
+    await ref
+        .read(webRtcServiceProvider)
+        .registerParticipants(session.id, [session.callerUid, ...session.receiverUids]);
+    await ref.read(firestoreServiceProvider).createCallSession(session);
   }
 
   Future<void> startDirectCall({
@@ -265,155 +333,93 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     await _ring(session);
   }
 
-  Future<void> _callMemberAt(
-    int index,
-    String callerUid,
-    String callerName,
-  ) async {
-    if (index >= state.members.length) {
-      state = state.copyWith(isActive: false, isComplete: true);
-      return;
-    }
-
-    final member = state.members[index];
-    final callId = _uuid.v4();
-    final statuses = Map<String, CallQueueMemberStatus>.from(state.statuses);
-    statuses[member.uid] = CallQueueMemberStatus.calling;
-
+  void _answered(String callId) {
+    final uid = _ringing[callId];
+    if (uid == null) return;
+    _ringTimer?.cancel();
+    _forget(callId);
     state = state.copyWith(
-      currentIndex: index,
+      currentIndex: state.members.indexWhere((m) => m.uid == uid),
       currentCallId: callId,
-      statuses: statuses,
-      ringSecondsLeft: familyCallRingTimeoutSeconds,
+      statuses: {
+        ..._withCalling(CallQueueMemberStatus.skipped),
+        uid: CallQueueMemberStatus.answered,
+      },
     );
+    _closeAll('skipped');
+  }
 
-    final session = CallSessionModel(
-      id: callId,
-      queueSessionId: state.queueSessionId,
-      groupId: state.groupId,
-      callerUid: callerUid,
-      callerName: callerName,
-      receiverUid: member.uid,
-      receiverName: member.displayName,
-      receiverUids: [member.uid],
-      type: state.callType,
-      status: CallSessionStatus.ringing,
-      startedAt: DateTime.now().millisecondsSinceEpoch,
-      sequentialFamilyCall: true,
-      queuePosition: index + 1,
-      queueSize: state.members.length,
+  /// This person declined or couldn't be called; the others keep ringing.
+  void _personDone(String uid) {
+    state = state.copyWith(
+      statuses: {...state.statuses, uid: CallQueueMemberStatus.skipped},
     );
-
-    try {
-      await _ring(session);
-      _rangSomeone = true;
-    } catch (e) {
-      // One person who can't be called must not stop the rest from ringing.
-      // ignore: avoid_print
-      print('[FamilyCall] could not call person ${index + 1}: $e');
-      if (state.currentCallId != callId || !state.isActive) return;
-      state = state.copyWith(
-        statuses: {...state.statuses, member.uid: CallQueueMemberStatus.skipped},
-      );
-      if (index + 1 == state.members.length && !_rangSomeone) {
-        state = const CallQueueState();
-        rethrow;
-      }
-      return _callMemberAt(index + 1, callerUid, callerName);
+    if (!state.statuses.containsValue(CallQueueMemberStatus.calling)) {
+      _finish(CallQueueMemberStatus.skipped);
     }
-
-    // WebRTC is started by CallScreen after permissions + Calling UI.
-    // Queue screen can still navigate the user into /call/:id when needed.
-    _startRingTimer(callId, member.uid);
   }
 
-  void _startRingTimer(String callId, String memberUid) {
+  /// Stops every phone that still rings.
+  void _finish(CallQueueMemberStatus unanswered) {
     _ringTimer?.cancel();
-    _ringTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
-      final left = state.ringSecondsLeft - 1;
-      if (left <= 0) {
-        timer.cancel();
-        await skipCurrent(noAnswer: true);
-        return;
-      }
-      state = state.copyWith(ringSecondsLeft: left);
-    });
+    if (!state.isActive) return;
+    state = state.copyWith(
+      statuses: _withCalling(unanswered),
+      isActive: false,
+      isComplete: true,
+    );
+    _closeAll(unanswered == CallQueueMemberStatus.noAnswer ? 'no_answer' : 'skipped');
   }
 
-  Future<void> skipCurrent({bool noAnswer = false}) async {
-    final callId = state.currentCallId;
-    if (callId != null && callId == _closedCallId) return;
-    _closedCallId = callId;
-    _ringTimer?.cancel();
-    final member = state.currentMember;
-    if (callId != null) {
+  Map<String, CallQueueMemberStatus> _withCalling(CallQueueMemberStatus status) => {
+        for (final MapEntry(:key, :value) in state.statuses.entries)
+          key: value == CallQueueMemberStatus.calling ? status : value,
+      };
+
+  void _closeAll(String status) {
+    for (final callId in _ringing.keys.toList()) {
+      _forget(callId);
+      unawaited(_close(callId, status));
+    }
+  }
+
+  void _forget(String callId) {
+    _ringing.remove(callId);
+    unawaited(_watching.remove(callId)?.cancel());
+  }
+
+  Future<void> _close(String callId, String status) async {
+    try {
       await ref.read(firestoreServiceProvider).updateCallSession(callId, {
-        'status': noAnswer ? 'no_answer' : 'skipped',
+        'status': status,
         'endedAt': DateTime.now().millisecondsSinceEpoch,
       });
-      await ref.read(webRtcServiceProvider).endCall(callId);
+    } catch (e) {
+      // ignore: avoid_print
+      print('[FamilyCall] could not close $callId: $e');
     }
-
-    if (member != null) {
-      final statuses = Map<String, CallQueueMemberStatus>.from(state.statuses);
-      statuses[member.uid] = noAnswer
-          ? CallQueueMemberStatus.noAnswer
-          : CallQueueMemberStatus.skipped;
-      state = state.copyWith(statuses: statuses);
-    }
-
-    final user = ref.read(authStateProvider).valueOrNull;
-    if (user == null) return;
-    await _callMemberAt(state.currentIndex + 1, user.uid, user.displayName ?? '');
+    await ref.read(webRtcServiceProvider).removeSignals(callId);
   }
 
-  Future<void> markAnswered() async {
-    _ringTimer?.cancel();
-    final member = state.currentMember;
-    if (member != null) {
-      final statuses = Map<String, CallQueueMemberStatus>.from(state.statuses);
-      statuses[member.uid] = CallQueueMemberStatus.answered;
-      state = state.copyWith(statuses: statuses);
-    }
-  }
-
-  /// The person being rung declined, so ring the next one.
-  Future<void> onCallOver(String callId) async {
-    if (callId != state.currentCallId) return;
-    final member = state.currentMember;
-    if (member == null) return;
-    if (state.statuses[member.uid] != CallQueueMemberStatus.calling) return;
-    await skipCurrent();
-  }
-
-  /// Someone answered and that call has finished, so nobody else is rung.
+  /// Someone answered and that call has finished.
   void finishAfterAnswer() {
-    _ringTimer?.cancel();
     if (state.isActive) state = state.copyWith(isActive: false, isComplete: true);
   }
 
-  Future<void> endEntireQueue() async {
-    _ringTimer?.cancel();
-    final callId = state.currentCallId;
-    _closedCallId = callId;
-    if (callId != null) {
-      await ref.read(firestoreServiceProvider).updateCallSession(callId, {
-        'status': 'ended',
-        'endedAt': DateTime.now().millisecondsSinceEpoch,
-      });
-      await ref.read(webRtcServiceProvider).endCall(callId);
-    }
-    state = state.copyWith(isActive: false, isComplete: true);
-  }
+  void stopCalling() => _finish(CallQueueMemberStatus.skipped);
 
   void reset() {
     _ringTimer?.cancel();
+    _closeAll('skipped');
     state = const CallQueueState();
   }
 
   @override
   void dispose() {
     _ringTimer?.cancel();
+    for (final sub in _watching.values) {
+      unawaited(sub.cancel());
+    }
     super.dispose();
   }
 }

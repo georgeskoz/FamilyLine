@@ -19,7 +19,6 @@ const maxChatMessageLength = 2000;
 const maxChatVoiceSeconds = 120;
 const maxChatVideoSeconds = 60;
 const maxFamilyCallQueueSize = 15;
-const familyCallRingTimeoutSeconds = 30;
 const callRingTimeoutMs = 45000;
 const doorbellCooldownMs = 20000;
 const doorbellRingTimeoutMs = 45000;

@@ -3,6 +3,7 @@ package com.familyline.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.view.View
 import android.widget.TextView
@@ -22,6 +23,7 @@ class IncomingCallActivity : Activity() {
         }
         CallManager.ringingActivity = this
         CallManager.showOverLockScreen(this, true)
+        volumeControlStream = AudioManager.STREAM_RING
         setContentView(R.layout.incoming_call)
         findViewById<TextView>(R.id.caller).text = call.callerName
         findViewById<TextView>(R.id.kind).text = CallNotifications.describe(this, call)

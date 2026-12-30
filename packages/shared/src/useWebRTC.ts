@@ -35,7 +35,7 @@ export interface UseWebRTCReturn {
 const CALL_FAILED_MESSAGE = 'We couldn’t connect this call. Please try again.';
 
 /** Why a call could not start, for the person making it. */
-function describeMediaError(err: unknown, callType: CallType): string {
+export function describeMediaError(err: unknown, callType: CallType): string {
   console.error('[webrtc] call setup failed:', err);
   const name = err instanceof Error ? err.name : '';
   const devices = callType === 'video' ? 'microphone and camera' : 'microphone';
