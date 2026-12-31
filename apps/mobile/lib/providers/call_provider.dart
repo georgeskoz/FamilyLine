@@ -188,12 +188,12 @@ class CallQueueNotifier extends StateNotifier<CallQueueState> {
     final ordered = <FamilyMemberModel>[];
     final seen = <String>{};
 
-    for (final rel in relationshipOrder) {
+    for (final category in RelationshipCategory.values) {
       final chunk = others.where((m) {
         if (m.relationshipPending == true || seen.contains(m.uid)) return false;
         final role = m.resolveRole(group.adminUid);
-        if (rel == Relationship.admin) return role == FamilyGroupRole.admin;
-        return m.relationship == rel && role != FamilyGroupRole.admin;
+        if (category == RelationshipCategory.admin) return role == FamilyGroupRole.admin;
+        return m.relationship.category == category && role != FamilyGroupRole.admin;
       }).toList()
         ..sort((a, b) => a.displayName.compareTo(b.displayName));
       for (final m in chunk) {

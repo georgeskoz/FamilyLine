@@ -33,7 +33,7 @@ All apps share a single Firebase project:
 3. **WebRTC via simple-peer** — signaling over Firebase RTDB at `/calls/{callId}/`.
 4. **Call relay (TURN) from Cloudflare** — see "Connecting on any network". Without it, calls fall back to `stun:stun.l.google.com:19302`.
 5. **Role-based admin access** — Firestore `users.role === 'super_admin'` gates admin panel access.
-6. **Relationship categories** — `parent | sibling | uncle_aunt | cousin | niece_nephew | in_law` for grouped contact lists.
+6. **Relationships** — people choose a specific one (`mother_in_law`), and lists group them by category (`in_law`). The list is in `packages/shared/src/relationships.ts` and the app's `family_member_model.dart`; a test keeps them equal. The broad ones from before (`parent`, `sibling`…) stay valid but are no longer offered.
 
 ## Shared Package (`@familyline/shared`)
 

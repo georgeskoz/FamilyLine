@@ -6,14 +6,14 @@ import {
   FamilyMember,
   useFamilyMembers,
   assignMemberRelationship,
-  ASSIGNABLE_RELATIONSHIPS,
   Relationship,
+  relationshipName,
   removeFamilyMember,
 } from '@familyline/shared';
 import { Avatar } from '@/components/Avatar';
 import { SafetyMenu, useHiddenFromMe } from '@/components/Safety';
 import { friendlyError } from '@/lib/friendlyError';
-import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
+import { RelationshipOptions } from '@/components/RelationshipOptions';
 
 interface FamilyPeopleProps {
   group: FamilyGroup;
@@ -102,9 +102,7 @@ export function FamilyPeople({ group, uid, onDone }: FamilyPeopleProps) {
                 ? 'New'
                 : isAdmin
                   ? ''
-                  : RELATIONSHIP_CHOICE_LABELS[
-                      member.relationship as Exclude<Relationship, 'admin'>
-                    ];
+                  : relationshipName(member.relationship);
           return (
             <li key={member.id} className="py-2">
               <div className="flex items-center gap-3">
@@ -146,11 +144,7 @@ export function FamilyPeople({ group, uid, onDone }: FamilyPeopleProps) {
                   <option value="" disabled>
                     How are they related?
                   </option>
-                  {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
-                    <option key={rel} value={rel}>
-                      {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
-                    </option>
-                  ))}
+                  <RelationshipOptions current={member.relationship} />
                 </select>
               )}
             </li>

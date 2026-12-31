@@ -1,4 +1,5 @@
-import { User, Relationship } from './types';
+import { Relationship } from './relationships';
+import { User } from './types';
 
 export const DEFAULT_MINOR_AGE_THRESHOLD = 18;
 

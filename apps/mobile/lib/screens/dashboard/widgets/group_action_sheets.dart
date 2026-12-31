@@ -535,8 +535,8 @@ class _JoinGroupSheetState extends ConsumerState<_JoinGroupSheet> {
             DropdownButtonFormField<Relationship>(
               initialValue: _relationship,
               decoration: InputDecoration(labelText: l10n.imA),
-              items: relationshipOrder
-                  .where((r) => r != Relationship.admin)
+              isExpanded: true,
+              items: relationshipChoices()
                   .map(
                     (r) => DropdownMenuItem(
                       value: r,

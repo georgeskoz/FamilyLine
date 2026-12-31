@@ -1,8 +1,8 @@
 'use client';
 
-import { ASSIGNABLE_RELATIONSHIPS, Relationship } from '@familyline/shared';
+import { Relationship } from '@familyline/shared';
 import { X } from 'lucide-react';
-import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
+import { RelationshipOptions } from '@/components/RelationshipOptions';
 
 interface JoinGroupModalProps {
   open: boolean;
@@ -135,11 +135,7 @@ export function JoinGroupModal({
                 <option value="" disabled>
                   Choose one
                 </option>
-                {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
-                  <option key={rel} value={rel}>
-                    {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
-                  </option>
-                ))}
+                <RelationshipOptions />
               </select>
             </label>
             {error && (

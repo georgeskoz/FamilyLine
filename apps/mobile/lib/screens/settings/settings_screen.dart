@@ -361,8 +361,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               isExpanded: true,
               decoration: InputDecoration(labelText: l10n.inImA(selectedGroup.name)),
               items: [
-                for (final entry in relationshipChoiceLabels.entries)
-                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                for (final rel in relationshipChoices(currentMember?.relationship))
+                  DropdownMenuItem(value: rel, child: Text(relationshipChoiceLabels[rel]!)),
               ],
               onChanged: (rel) => _saveRelationship(selectedGroup.id, rel),
             ),

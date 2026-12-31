@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
-  ASSIGNABLE_RELATIONSHIPS,
   FamilyGroup,
   FamilyMember,
   Relationship,
@@ -20,7 +19,7 @@ import {
 import { Check, Copy, LogOut, UserPlus } from 'lucide-react';
 import { FamilyPeople } from '@/components/FamilyPeople';
 import { friendlyError } from '@/lib/friendlyError';
-import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
+import { RelationshipOptions } from '@/components/RelationshipOptions';
 
 interface MyGroupsSectionProps {
   groups: FamilyGroup[];
@@ -302,11 +301,7 @@ function GroupMembershipCard({
             <option value="" disabled>
               Choose one
             </option>
-            {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
-              <option key={rel} value={rel}>
-                {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
-              </option>
-            ))}
+            <RelationshipOptions current={member.relationship} />
           </select>
           {savingRelationship && (
             <p className="mt-1 text-xs text-navy/50">Saving...</p>

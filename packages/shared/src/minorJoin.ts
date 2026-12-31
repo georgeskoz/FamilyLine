@@ -11,7 +11,8 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import { getDb } from './firebaseConfig';
-import { MinorJoinRequest, Relationship, User } from './types';
+import { Relationship } from './relationships';
+import { MinorJoinRequest, User } from './types';
 import { familyMemberDocId } from './constants';
 import { DEFAULT_MINOR_AGE_THRESHOLD } from './minorProtection';
 import { normalizeInviteCode } from './inviteCodeIndex';

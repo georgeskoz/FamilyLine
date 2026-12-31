@@ -8,9 +8,9 @@ import {
   MAX_FAMILY_CALL_QUEUE_SIZE,
   MAX_ON_VIDEO_CALL,
   MAX_ON_VOICE_CALL,
-  RELATIONSHIP_ORDER,
   getFamilyMemberRole,
 } from '../constants';
+import { RELATIONSHIP_ORDER, relationshipCategory } from '../relationships';
 import { CallPerson, GroupCall } from '../groupCall';
 import { QuickReply, readCallReply } from '../quickReply';
 import { ringPhones } from '../ringPhones';
@@ -86,7 +86,7 @@ export function orderMembersForQueue(
         if (m.relationshipPending || seen.has(m.uid)) return false;
         const role = getFamilyMemberRole(m, groupAdminUid);
         if (rel === 'admin') return role === 'admin';
-        return m.relationship === rel && role !== 'admin';
+        return relationshipCategory(m.relationship) === rel && role !== 'admin';
       })
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
@@ -120,7 +120,7 @@ export function listFamilyCallCandidates(
         if (m.relationshipPending || seen.has(m.uid)) return false;
         const role = getFamilyMemberRole(m, groupAdminUid);
         if (rel === 'admin') return role === 'admin';
-        return m.relationship === rel && role !== 'admin';
+        return relationshipCategory(m.relationship) === rel && role !== 'admin';
       })
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
