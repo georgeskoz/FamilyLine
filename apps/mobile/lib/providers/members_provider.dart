@@ -33,6 +33,14 @@ final relativesProvider = Provider.autoDispose<List<FamilyMemberModel>>((ref) {
   ];
 });
 
+/// The picture of a relative in any of this person's families, or nothing.
+final relativePhotoProvider = Provider.autoDispose.family<String, String>((ref, uid) {
+  for (final member in ref.watch(relativesProvider)) {
+    if (member.uid == uid && (member.photoURL ?? '').isNotEmpty) return member.photoURL!;
+  }
+  return '';
+});
+
 typedef GroupedMembers = Map<String, List<FamilyMemberModel>>;
 
 final groupedMembersProvider = Provider<GroupedMembers>((ref) {

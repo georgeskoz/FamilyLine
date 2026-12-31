@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
+import '../../core/profile_image.dart';
 import '../../l10n/l10n.dart';
 import '../../widgets/date_of_birth_field.dart';
 import '../../widgets/language_choice.dart';
@@ -20,6 +21,7 @@ import '../../services/callkit_coordinator.dart';
 import '../../services/firestore_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/phone_directory.dart';
+import '../../services/profile_photo.dart';
 import '../../services/storage_service.dart';
 import 'family_people_screen.dart';
 
@@ -69,12 +71,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       if (picked == null || !mounted) return;
 
       setState(() => _saving = true);
-      final url = await ref.read(storageServiceProvider).uploadProfilePhoto(
-            user.uid,
-            File(picked.file.path),
-            extension: picked.extension,
-          );
-      await ref.read(firestoreServiceProvider).updateProfilePhoto(user.uid, url);
+      await saveProfilePhoto(
+        storage: ref.read(storageServiceProvider),
+        firestore: ref.read(firestoreServiceProvider),
+        uid: user.uid,
+        file: File(picked.file.path),
+        extension: picked.extension,
+      );
     } catch (err) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -269,13 +272,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   CircleAvatar(
                     radius: 44,
                     backgroundColor: AppColors.accent.withValues(alpha: 0.3),
-                    backgroundImage: hasPhoto ? NetworkImage(profile!.photoURL) : null,
-                    child: hasPhoto
-                        ? null
-                        : Text(
-                            initialsFromName(profile?.displayName ?? '?'),
-                            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-                          ),
+                    foregroundImage: profileImage(profile?.photoURL),
+                    child: Text(
+                      initialsFromName(profile?.displayName ?? '?'),
+                      style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+                    ),
                   ),
                   TextButton.icon(
                     onPressed: _saving ? null : _uploadPhoto,

@@ -115,9 +115,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   }
 
   String _peerDisplayPhoto(FamilyMemberModel? member) {
-    final fromQuery = widget.peerPhoto?.trim();
-    if (fromQuery != null && fromQuery.isNotEmpty) return fromQuery;
-    return member?.photoURL ?? '';
+    final current = member?.photoURL ?? '';
+    return current.isNotEmpty ? current : widget.peerPhoto?.trim() ?? '';
   }
 
   String? _resolveGroupId(String uid) {
@@ -293,7 +292,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final conversationId = _conversationIdFor(uid);
     final messagesAsync = ref.watch(chatMessagesProvider(conversationId));
     final peerName = _peerDisplayName(uid: uid, member: peerMember);
-    final peerPhoto = _peerDisplayPhoto(peerMember);
+    final relativePhoto = ref.watch(relativePhotoProvider(widget.peerUid));
+    final peerPhoto =
+        relativePhoto.isNotEmpty ? relativePhoto : _peerDisplayPhoto(peerMember);
     final isBlocked = ref.watch(blockedUidsProvider).contains(widget.peerUid);
     final canCall = peerMember != null && !isBlocked;
 

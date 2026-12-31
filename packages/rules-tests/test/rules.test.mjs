@@ -153,6 +153,19 @@ describe('accounts and roles', () => {
     await assertFails(getDoc(at('bad', 'moments/m')));
     await assertSucceeds(getDoc(at('bad', 'users/bad')));
   });
+  test('people save a small picture as text on their profile and family roster only', async () => {
+    const photoURL = `data:image/jpeg;base64,${'A'.repeat(80 * 1024)}`;
+    const save = (uid, whose) => {
+      const f = at(uid, 'users/x').firestore;
+      const batch = writeBatch(f);
+      batch.update(doc(f, `users/${whose}`), { photoURL });
+      batch.update(doc(f, `familyMembers/${whose}__A`), { photoURL });
+      return batch.commit();
+    };
+    await assertSucceeds(save('ann', 'ann'));
+    await assertFails(save('eve', 'ann'));
+  });
+
   test('people can sign up and edit their own profile', async () => {
     await assertSucceeds(setDoc(at('new', 'users/new'), { role: 'member', status: 'active' }));
     await assertSucceeds(updateDoc(at('ann', 'users/ann'), { displayName: 'Ann', phone: '1' }));

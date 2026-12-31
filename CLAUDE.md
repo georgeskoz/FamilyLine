@@ -106,6 +106,10 @@ Until the project is on Blaze, the website's server does the same job: whoever s
 
 On Android a push starts the one Flutter engine without a screen, and `MainActivity` later attaches to it. During any call `OngoingCallService` keeps the microphone on when the app is not on screen. Google Play asks for a declaration for full-screen notifications and for the phone-call and microphone services.
 
+## Profile pictures
+
+`photoURL` holds a web address, or a small JPEG as a `data:` address (80 KB at most) while online file storage doesn't exist or can't be reached. Saving tries Storage first (`profile_photo.dart`, `profilePhoto.ts`), so nothing changes when it is switched on. In the app, always show it with `profileImage()`. Never copy a `data:` picture into a chat, a link or the sign-in account: use `linkablePhoto()`, and read the picture from the family roster.
+
 ## Calling people outside the family
 
 Any adult can call any other adult on FamilyLine whose number they know, free and with no request to accept. `phone_directory.dart` lists each adult under the number in their profile (`users.directoryNumber` names the entry that counts) and looks up only the number being dialled or the one contact opened; never send the contact list. Such a call has `groupId: ''` and a `receiverNumber`, which `firestore.rules` checks along with blocking and age. People under 18 only call and get calls within their families. Numbers are typed in, not verified, so screens say a caller is "Not in your family" and show the name as one the person chose. The app never places phone-plan calls (Georges wants it to work like WhatsApp): a number that isn't on FamilyLine gets an invite, and a failed lookup says it couldn't check. The website rings for these calls but can't make them.

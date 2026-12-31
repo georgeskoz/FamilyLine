@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/profile_image.dart';
 import '../../../models/call_session_model.dart';
 import '../../../models/family_member_model.dart';
 import '../../../providers/call_provider.dart';
@@ -89,7 +90,7 @@ void openChatWith(BuildContext context, FamilyMemberModel member) {
     path: '/conversation/${member.uid}',
     queryParameters: {
       'name': member.displayName,
-      if ((member.photoURL ?? '').isNotEmpty) 'photo': member.photoURL!,
+      if (linkablePhoto(member.photoURL).isNotEmpty) 'photo': member.photoURL!,
       'groupId': member.groupId,
     },
   );

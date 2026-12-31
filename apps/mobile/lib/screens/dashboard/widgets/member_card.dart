@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants.dart';
+import '../../../core/profile_image.dart';
 import '../../../core/theme.dart';
 import '../../../l10n/l10n.dart';
 import '../../../models/family_member_model.dart';
@@ -121,15 +121,10 @@ class _Avatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final initials = initialsFromName(name);
-    if (photoUrl != null && photoUrl!.isNotEmpty) {
-      return CircleAvatar(
-        radius: 24,
-        backgroundImage: CachedNetworkImageProvider(photoUrl!),
-      );
-    }
     return CircleAvatar(
       radius: 24,
       backgroundColor: AppColors.accent.withValues(alpha: 0.3),
+      foregroundImage: profileImage(photoUrl),
       child: Text(initials, style: const TextStyle(fontWeight: FontWeight.bold)),
     );
   }

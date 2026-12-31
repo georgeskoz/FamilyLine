@@ -7,6 +7,7 @@ import {
   RELATIONSHIP_LABELS,
   RELATIONSHIP_ORDER,
   RelationshipCategory,
+  linkablePhoto,
   relationshipCategory,
   getFamilyMemberRole,
 } from '@familyline/shared';
@@ -28,7 +29,8 @@ const ACTION =
 
 function chatHref(member: FamilyMember, groupId?: string): string {
   const params = new URLSearchParams({ name: member.displayName });
-  if (member.photoURL) params.set('photo', member.photoURL);
+  const photo = linkablePhoto(member.photoURL);
+  if (photo) params.set('photo', photo);
   if (groupId) params.set('groupId', groupId);
   return `/chat/${member.uid}?${params.toString()}`;
 }

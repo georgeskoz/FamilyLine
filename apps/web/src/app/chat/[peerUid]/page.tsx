@@ -40,6 +40,7 @@ import {
   formatDuration,
   formatRelativeTime,
   getDb,
+  linkablePhoto,
   MAX_CHAT_MESSAGE_LENGTH,
   MAX_CHAT_VOICE_SECONDS,
   pickRecorderMimeType,
@@ -130,7 +131,7 @@ function ChatThreadInner() {
 
   const peerMember = members.find((m) => m.uid === peerUid);
   const peerName = peerNameParam || peerMember?.displayName || 'Family member';
-  const peerPhoto = peerPhotoParam || peerMember?.photoURL || '';
+  const peerPhoto = peerMember?.photoURL || peerPhotoParam;
 
   useEffect(() => {
     if (groupIdParam) {
@@ -253,7 +254,7 @@ function ChatThreadInner() {
 
     const now = Date.now();
     const senderName = userProfile?.displayName ?? 'You';
-    const senderPhoto = userProfile?.photoURL ?? '';
+    const senderPhoto = linkablePhoto(userProfile?.photoURL);
     await setDoc(convRef, {
       participantUids: [uid, peerUid].sort(),
       groupId,
@@ -263,7 +264,7 @@ function ChatThreadInner() {
       },
       participantPhotos: {
         [uid]: senderPhoto,
-        [peerUid]: peerPhoto,
+        [peerUid]: linkablePhoto(peerPhoto),
       },
       lastMessageText: '',
       lastSenderUid: uid,
@@ -320,7 +321,7 @@ function ChatThreadInner() {
 
       const preview = previewForType(input.type, trimmed);
       const senderName = userProfile?.displayName ?? 'You';
-      const senderPhoto = userProfile?.photoURL ?? '';
+      const senderPhoto = linkablePhoto(userProfile?.photoURL);
 
       const batch = writeBatch(getDb());
       batch.set(messageRef, payload);
@@ -328,7 +329,7 @@ function ChatThreadInner() {
         convRef,
         {
           participantNames: { [uid]: senderName, [peerUid]: peerName },
-          participantPhotos: { [uid]: senderPhoto, [peerUid]: peerPhoto },
+          participantPhotos: { [uid]: senderPhoto, [peerUid]: linkablePhoto(peerPhoto) },
           lastMessageText: preview,
           lastSenderUid: uid,
           lastMessageAt: now,

@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/constants.dart';
+import '../../../core/profile_image.dart';
 import '../../../core/theme.dart';
 import '../../../models/family_member_model.dart';
 
@@ -34,15 +34,18 @@ class MemberPhoto extends StatelessWidget {
         ),
       ),
     );
-    final url = member.photoURL ?? '';
-    if (url.isEmpty) return initials;
-    return CachedNetworkImage(
-      imageUrl: url,
+    final photo = profileImage(member.photoURL);
+    if (photo == null) return initials;
+    return Image(
+      image: photo,
+      width: double.infinity,
+      height: double.infinity,
       fit: BoxFit.cover,
       // Faces sit in the upper part of most pictures.
       alignment: const Alignment(0, -0.5),
-      placeholder: (_, __) => initials,
-      errorWidget: (_, __, ___) => initials,
+      gaplessPlayback: true,
+      frameBuilder: (_, child, frame, __) => frame == null ? initials : child,
+      errorBuilder: (_, __, ___) => initials,
     );
   }
 }

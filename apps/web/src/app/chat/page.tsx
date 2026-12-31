@@ -19,8 +19,10 @@ import {
   ChatMessage,
   formatRelativeTime,
   getDb,
+  linkablePhoto,
   useFamilyGroups,
   useFamilyMembers,
+  useRelativePhotos,
 } from '@familyline/shared';
 import { AppShell } from '@/components/AppShell';
 import { AuthGuard } from '@/components/AuthGuard';
@@ -49,7 +51,7 @@ function threadHref(
   groupId: string
 ) {
   const params = new URLSearchParams({ name });
-  if (photo) params.set('photo', photo);
+  if (linkablePhoto(photo)) params.set('photo', photo);
   if (groupId) params.set('groupId', groupId);
   return `/chat/${peerUid}?${params.toString()}`;
 }
@@ -61,6 +63,7 @@ export default function ChatInboxPage() {
   const { groups } = useFamilyGroups(uid || undefined, authReady);
   const [activeGroupId, setActiveGroupId] = useState('');
   const { members } = useFamilyMembers(activeGroupId || undefined);
+  const relativePhotos = useRelativePhotos(groups);
 
   const { isBlocked, isHidden } = useHiddenFromMe();
   const [allConversations, setConversations] = useState<Conversation[]>([]);
@@ -313,6 +316,7 @@ export default function ChatInboxPage() {
                 key={conversation.id}
                 conversation={conversation}
                 selfUid={uid}
+                currentPhoto={relativePhotos[peerUidOf(conversation, uid)]}
                 archived={false}
                 onArchive={() => setArchived(conversation.id, true)}
               />
@@ -339,6 +343,7 @@ export default function ChatInboxPage() {
                       key={`archived-${conversation.id}`}
                       conversation={conversation}
                       selfUid={uid}
+                      currentPhoto={relativePhotos[peerUidOf(conversation, uid)]}
                       archived
                       onArchive={() => setArchived(conversation.id, false)}
                       className="mt-2"
@@ -453,19 +458,22 @@ function messagePreview(message: Pick<ChatMessage, 'type' | 'text'>) {
 function ConversationRow({
   conversation,
   selfUid,
+  currentPhoto,
   archived,
   onArchive,
   className = '',
 }: {
   conversation: Conversation;
   selfUid: string;
+  /** Empty when they are in none of this person's families. */
+  currentPhoto?: string;
   archived: boolean;
   onArchive: () => void;
   className?: string;
 }) {
   const peer = peerUidOf(conversation, selfUid);
   const name = peerNameOf(conversation, selfUid);
-  const photo = peerPhotoOf(conversation, selfUid);
+  const photo = currentPhoto || peerPhotoOf(conversation, selfUid);
   const unread = conversation.unreadCounts?.[selfUid] ?? 0;
 
   return (
