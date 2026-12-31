@@ -505,7 +505,13 @@
   "waitingForSomeoneToAnswer": "Waiting for someone to answer…",
   "tellEveryoneYoureAtTheDoor": "Tell everyone you’re at the door",
   "stop": "Stop",
-  "ring": "Ring",
+  "ringDoorbell": "Ring doorbell",
+  "newMessagesCount": "{count, plural, =1{1 new message} other{{count} new messages}}",
+  "@newMessagesCount": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
   "seeWhoRangRecently": "See who rang recently",
   "whoRangRecently": "Who rang recently",
   "isComing": "{name} is coming and will join or call you in a moment",

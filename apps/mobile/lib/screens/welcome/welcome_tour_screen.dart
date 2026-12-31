@@ -67,7 +67,7 @@ class _WelcomeTourScreenState extends ConsumerState<WelcomeTourScreen> {
       (l10n.tourCallsTitle, l10n.tourCallsText(l10n.callEveryone)),
       (l10n.tourMessagesTitle, l10n.tourMessagesText),
       (l10n.tourMomentsTitle, l10n.tourMomentsText),
-      (l10n.tourDoorbellTitle, l10n.tourDoorbellText(l10n.ring)),
+      (l10n.tourDoorbellTitle, l10n.tourDoorbellText(l10n.ringDoorbell)),
       (l10n.tourPrivacyTitle, l10n.tourPrivacyText),
     ];
     final screen = MediaQuery.sizeOf(context);

@@ -3,9 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/constants.dart';
 import '../../../core/friendly_errors.dart';
+import '../../../core/router.dart';
 import '../../../core/theme.dart';
 import '../../../l10n/l10n.dart';
-import '../../../models/call_session_model.dart';
+import '../../../models/family_member_model.dart';
+import '../../../providers/chat_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../providers/members_provider.dart';
 import '../../../services/auth_service.dart';
@@ -13,9 +15,8 @@ import 'connect_requests_inbox.dart';
 import 'doorbell_button.dart';
 import 'family_call_button.dart';
 import 'group_action_sheets.dart';
-import 'group_switcher.dart';
-import 'member_actions.dart';
-import 'member_card.dart';
+import 'home_header.dart';
+import 'member_tile.dart';
 
 class ContactList extends ConsumerWidget {
   const ContactList({super.key});
@@ -27,12 +28,15 @@ class ContactList extends ConsumerWidget {
     final grouped = ref.watch(groupedMembersProvider);
     final selfUid = ref.watch(authStateProvider).valueOrNull?.uid;
     final selectedGroup = ref.watch(selectedGroupProvider);
+    final unread = ref.watch(unreadByPersonProvider);
 
     return groupsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (err, _) => ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          const FamilyLineLogo(size: 32),
+          const SizedBox(height: 24),
           Text(
             l10n.weCouldntLoadYourFamily,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -57,19 +61,24 @@ class ContactList extends ConsumerWidget {
         if (groups.isEmpty) return const _WelcomeSteps();
 
         final isAdmin = selectedGroup != null && selectedGroup.adminUid == selfUid;
-        final others = {
-          for (final entry in grouped.entries)
-            if (entry.value.any((m) => m.uid != selfUid))
-              entry.key: entry.value.where((m) => m.uid != selfUid).toList(),
-        };
+        // Closest relatives first, in the order the family call follows.
+        List<FamilyMemberModel> people({required bool pending}) => [
+              for (final entry in grouped.entries)
+                if ((entry.key == pendingAssignmentLabel) == pending)
+                  for (final member in entry.value)
+                    if (member.uid != selfUid) member,
+            ];
+        final related = people(pending: false);
+        final newcomers = people(pending: true);
+        final alone = related.isEmpty && newcomers.isEmpty;
 
         return ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            const GroupSwitcher(),
-            const SizedBox(height: 12),
+            HomeHeader(groups: groups, selected: selectedGroup),
+            const SizedBox(height: 16),
             const ConnectRequestsInbox(),
-            const DoorbellButton(),
+            DoorbellButton(beside: alone ? null : const FamilyCallButton()),
             const SizedBox(height: 8),
             if (membersAsync.hasError)
               Padding(
@@ -84,7 +93,7 @@ class ContactList extends ConsumerWidget {
                 padding: EdgeInsets.symmetric(vertical: 24),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (others.isEmpty)
+            else if (alone)
               _JustYou(
                 onInvite: selectedGroup == null
                     ? null
@@ -95,36 +104,25 @@ class ContactList extends ConsumerWidget {
                         ),
               )
             else ...[
-              for (final entry in others.entries) ...[
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8, top: 12),
-                  child: Text(
-                    entry.key,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                  ),
+              const SizedBox(height: 8),
+              MemberWall(members: related, unread: unread),
+              if (newcomers.isNotEmpty) ...[
+                Text(
+                  pendingAssignmentLabel,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
                 ),
-                if (entry.key == pendingAssignmentLabel)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      isAdmin
-                          ? l10n.chooseHowTheyreRelatedOnThe
-                          : l10n.yourFamilyAdminWillChooseHow,
-                      style: const TextStyle(color: AppColors.textSecondary),
-                    ),
-                  ),
-                for (final member in entry.value)
-                  MemberCard(
-                    member: member,
-                    onMessage: () => openChatWith(context, member),
-                    onVoiceCall: () => callMember(context, member, CallType.voice),
-                    onVideoCall: () => callMember(context, member, CallType.video),
-                  ),
+                const SizedBox(height: 4),
+                Text(
+                  isAdmin
+                      ? l10n.chooseHowTheyreRelatedOnThe
+                      : l10n.yourFamilyAdminWillChooseHow,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
+                const SizedBox(height: 12),
+                MemberWall(members: newcomers, unread: unread),
               ],
-              const SizedBox(height: 12),
-              const FamilyCallButton(),
             ],
             if (isAdmin) ...[
               const SizedBox(height: 12),
@@ -157,6 +155,8 @@ class _WelcomeSteps extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        const FamilyLineLogo(size: 32),
+        const SizedBox(height: 24),
         Text(
           l10n.welcomeLetsFindYourFamily,
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-import '../../core/router.dart';
 import '../../core/theme.dart';
 import 'widgets/contact_list.dart';
 
@@ -9,12 +9,13 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        title: const FamilyLineLogo(size: 32),
+    return const AnnotatedRegion<SystemUiOverlayStyle>(
+      // There is no app bar to keep the clock and battery dark.
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(bottom: false, child: ContactList()),
       ),
-      body: const ContactList(),
     );
   }
 }

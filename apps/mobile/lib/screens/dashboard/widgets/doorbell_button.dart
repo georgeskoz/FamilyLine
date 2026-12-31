@@ -11,15 +11,22 @@ import '../../../providers/doorbell_provider.dart';
 import '../../../providers/groups_provider.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/firestore_service.dart';
+import 'home_action_button.dart';
 
 class DoorbellButton extends ConsumerStatefulWidget {
-  const DoorbellButton({super.key});
+  const DoorbellButton({super.key, this.beside});
+
+  /// Another button to show next to the doorbell.
+  final Widget? beside;
 
   @override
   ConsumerState<DoorbellButton> createState() => _DoorbellButtonState();
 }
 
 class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
+  /// Darker than the brand navy, to be easy to read on coral.
+  static const _onAccent = Color(0xFF14283F);
+
   bool _ringing = false;
 
   Future<void> _ring() async {
@@ -73,75 +80,82 @@ class _DoorbellButtonState extends ConsumerState<DoorbellButton> {
     final answer = _answer(myBell);
     final log = events.take(5).toList();
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.doorbell, color: AppColors.accent, size: 28),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.doorbell,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
+    final status = answer ?? (myRing != null ? l10n.waitingForSomeoneToAnswer : null);
+    final beside = widget.beside;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: myRing != null
+                    ? HomeActionButton(
+                        icon: Icons.notifications_off,
+                        label: l10n.stop,
+                        background: AppColors.accent,
+                        foreground: _onAccent,
+                        onPressed: () => _cancel(myRing.id),
+                      )
+                    : HomeActionButton(
+                        icon: Icons.notifications,
+                        label: l10n.ringDoorbell,
+                        hint: l10n.tellEveryoneYoureAtTheDoor,
+                        background: AppColors.accent,
+                        foreground: _onAccent,
+                        busy: _ringing,
+                        onPressed: _ring,
                       ),
-                      Text(
-                        answer ??
-                            (myRing != null
-                                ? l10n.waitingForSomeoneToAnswer
-                                : l10n.tellEveryoneYoureAtTheDoor),
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontWeight: answer == null ? null : FontWeight.w700,
-                            ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (myRing != null)
-                  OutlinedButton(
-                    onPressed: () => _cancel(myRing.id),
-                    style: OutlinedButton.styleFrom(minimumSize: const Size(72, 48)),
-                    child: Text(l10n.stop),
-                  )
-                else
-                  ElevatedButton(
-                    onPressed: _ringing ? null : _ring,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.accent,
-                      foregroundColor: AppColors.primary,
-                      minimumSize: const Size(72, 48),
-                    ),
-                    child: _ringing
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(l10n.ring),
-                  ),
-              ],
-            ),
-            if (log.isNotEmpty)
-              TextButton(
-                onPressed: () => _showRecent(context, log),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                ),
-                child: Text(l10n.seeWhoRangRecently),
               ),
-          ],
+              if (beside != null) ...[
+                const SizedBox(width: 12),
+                Expanded(child: beside),
+              ],
+            ],
+          ),
         ),
-      ),
+        if (status != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const Icon(Icons.doorbell, color: AppColors.accent, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: answer == null ? null : FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        if (log.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: () => _showRecent(context, log),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
+              child: Text(l10n.seeWhoRangRecently),
+            ),
+          ),
+      ],
     );
   }
 

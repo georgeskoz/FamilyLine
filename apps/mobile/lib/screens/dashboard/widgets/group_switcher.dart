@@ -24,7 +24,7 @@ class GroupSwitcher extends ConsumerWidget {
         }
 
         return InkWell(
-          onTap: () => _showPicker(context, ref, groups, selected),
+          onTap: () => showFamilyPicker(context, ref, groups, selected),
           borderRadius: BorderRadius.circular(12),
           child: Card(
             child: Padding(
@@ -71,56 +71,57 @@ class GroupSwitcher extends ConsumerWidget {
       },
     );
   }
+}
 
-  void _showPicker(
-    BuildContext context,
-    WidgetRef ref,
-    List<FamilyGroupModel> groups,
-    FamilyGroupModel? selected,
-  ) {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                l10n.yourFamilies,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
-              ),
+/// Lists the person's families to choose from, and ways to start or join one.
+void showFamilyPicker(
+  BuildContext context,
+  WidgetRef ref,
+  List<FamilyGroupModel> groups,
+  FamilyGroupModel? selected,
+) {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Text(
+              l10n.yourFamilies,
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
             ),
-            for (final group in groups)
-              ListTile(
-                leading: const Icon(Icons.groups),
-                title: Text(group.name),
-                subtitle: Text(formatGroupRosterCount(group.memberUids)),
-                trailing: group.id == selected?.id ? const Icon(Icons.check) : null,
-                onTap: () {
-                  ref.read(selectedGroupIdProvider.notifier).state = group.id;
-                  Navigator.pop(ctx);
-                },
-              ),
+          ),
+          for (final group in groups)
             ListTile(
-              leading: const Icon(Icons.add),
-              title: Text(l10n.startAnotherFamily),
+              leading: const Icon(Icons.groups),
+              title: Text(group.name),
+              subtitle: Text(formatGroupRosterCount(group.memberUids)),
+              trailing: group.id == selected?.id ? const Icon(Icons.check) : null,
               onTap: () {
+                ref.read(selectedGroupIdProvider.notifier).state = group.id;
                 Navigator.pop(ctx);
-                showCreateGroupSheet(context, ref);
               },
             ),
-            ListTile(
-              leading: const Icon(Icons.login),
-              title: Text(l10n.joinAFamilyWithACode),
-              onTap: () {
-                Navigator.pop(ctx);
-                showJoinGroupSheet(context, ref);
-              },
-            ),
-          ],
-        ),
+          ListTile(
+            leading: const Icon(Icons.add),
+            title: Text(l10n.startAnotherFamily),
+            onTap: () {
+              Navigator.pop(ctx);
+              showCreateGroupSheet(context, ref);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.login),
+            title: Text(l10n.joinAFamilyWithACode),
+            onTap: () {
+              Navigator.pop(ctx);
+              showJoinGroupSheet(context, ref);
+            },
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
