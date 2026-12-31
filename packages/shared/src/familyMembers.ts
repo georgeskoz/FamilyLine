@@ -1,6 +1,6 @@
 import { collection, doc, getDocs, query, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { getDb } from './firebaseConfig';
-import { Relationship } from './types';
+import { Relationship } from './relationships';
 
 export async function assignMemberRelationship(
   memberId: string,

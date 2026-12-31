@@ -11,6 +11,7 @@ export {
 export { getMissingFirebaseEnvKeys, FIREBASE_PUBLIC_ENV_KEYS } from './firebaseEnv';
 export * from './types';
 export * from './constants';
+export * from './relationships';
 export {
   describeMediaError,
   useWebRTC,

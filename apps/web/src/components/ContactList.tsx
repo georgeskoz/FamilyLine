@@ -6,7 +6,8 @@ import {
   FamilyMember,
   RELATIONSHIP_LABELS,
   RELATIONSHIP_ORDER,
-  Relationship,
+  RelationshipCategory,
+  relationshipCategory,
   getFamilyMemberRole,
 } from '@familyline/shared';
 import { Avatar } from '@/components/Avatar';
@@ -83,7 +84,7 @@ export function PersonCard({
 
 function getMemberRelationshipSection(
   member: FamilyMember,
-  rel: Relationship,
+  rel: RelationshipCategory,
   groupAdminUid: string
 ): boolean {
   if (member.relationshipPending) return false;
@@ -91,7 +92,7 @@ function getMemberRelationshipSection(
   if (rel === 'admin') {
     return role === 'admin';
   }
-  return member.relationship === rel && role !== 'admin';
+  return relationshipCategory(member.relationship) === rel && role !== 'admin';
 }
 
 export function ContactList({
@@ -113,7 +114,7 @@ export function ContactList({
       }
       return acc;
     },
-    {} as Partial<Record<Relationship, FamilyMember[]>>
+    {} as Partial<Record<RelationshipCategory, FamilyMember[]>>
   );
 
   const hasContacts = pendingMembers.length > 0 || Object.keys(grouped).length > 0;

@@ -16,14 +16,13 @@ import {
   submitMinorJoinRequest,
   addUserToFamilyGroup,
   Relationship,
-  ASSIGNABLE_RELATIONSHIPS,
   findGroupByInviteCode,
   familyMemberDocId,
 } from '@familyline/shared';
 import { AuthPageLayout } from '@/components/AuthPageLayout';
 import { useAuthContext } from '@/components/AuthProvider';
 import { friendlyError } from '@/lib/friendlyError';
-import { RELATIONSHIP_CHOICE_LABELS } from '@/lib/relationships';
+import { RelationshipOptions } from '@/components/RelationshipOptions';
 
 function joinErrorMessage(err: unknown): string {
   const code = (err as { code?: string } | null)?.code ?? '';
@@ -305,11 +304,7 @@ export default function JoinPage() {
               <option value="" disabled>
                 Choose one
               </option>
-              {ASSIGNABLE_RELATIONSHIPS.map((rel) => (
-                <option key={rel} value={rel}>
-                  {RELATIONSHIP_CHOICE_LABELS[rel as Exclude<Relationship, 'admin'>]}
-                </option>
-              ))}
+              <RelationshipOptions />
             </select>
           </div>
 

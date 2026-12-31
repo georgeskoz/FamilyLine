@@ -266,7 +266,7 @@ class FirestoreService {
   ) {
     final docId = familyMemberDocId(uid, groupId);
     return _members.doc(docId).update({
-      'relationship': relationshipToString(relationship),
+      'relationship': relationship.key,
       'relationshipPending': false,
     });
   }
@@ -641,7 +641,7 @@ class FirestoreService {
       'displayName': user.displayName.isEmpty ? 'Me' : user.displayName,
       'phone': user.phone,
       'photoURL': user.photoURL,
-      'relationship': relationshipToString(relationship),
+      'relationship': relationship.key,
       'role': 'member',
       'relationshipPending': false,
       'joinedAt': now,
@@ -676,7 +676,7 @@ class FirestoreService {
       'dateOfBirth': user.dateOfBirth ?? '',
       'groupId': groupId,
       'groupName': groupName,
-      'relationship': relationshipToString(relationship),
+      'relationship': relationship.key,
       'requestedAt': DateTime.now().millisecondsSinceEpoch,
       'status': 'pending',
     });

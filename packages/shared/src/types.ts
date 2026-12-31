@@ -1,3 +1,5 @@
+import type { Relationship } from './relationships';
+
 export type UserRole = 'member' | 'admin' | 'super_admin';
 export type UserStatus = 'active' | 'suspended';
 
@@ -35,15 +37,6 @@ export interface FamilyGroup {
   archived?: boolean;
   connectedGroupIds?: string[];
 }
-
-export type Relationship =
-  | 'admin'
-  | 'parent'
-  | 'sibling'
-  | 'uncle_aunt'
-  | 'cousin'
-  | 'niece_nephew'
-  | 'in_law';
 
 export type FamilyGroupRole = 'admin' | 'member';
 

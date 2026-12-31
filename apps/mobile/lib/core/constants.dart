@@ -64,35 +64,81 @@ const termsVersion = '2026-12-29';
 const ringPhonesUrl = 'https://www.familylineapp.com/api/calls/ring';
 const deepLinkScheme = 'familyline';
 
-Map<Relationship, String> get relationshipLabels => {
-  Relationship.admin: l10n.groupAdmin,
-  Relationship.parent: l10n.parents,
-  Relationship.sibling: l10n.siblings,
-  Relationship.uncleAunt: l10n.unclesAunts,
-  Relationship.cousin: l10n.cousins,
-  Relationship.nieceNephew: l10n.niecesNephews,
-  Relationship.inLaw: l10n.inLaws,
+Map<RelationshipCategory, String> get relationshipLabels => {
+  RelationshipCategory.admin: l10n.groupAdmin,
+  RelationshipCategory.spouse: l10n.spousesAndPartners,
+  RelationshipCategory.parent: l10n.parents,
+  RelationshipCategory.child: l10n.children,
+  RelationshipCategory.sibling: l10n.siblings,
+  RelationshipCategory.grandparent: l10n.grandparents,
+  RelationshipCategory.grandchild: l10n.grandchildren,
+  RelationshipCategory.uncleAunt: l10n.unclesAunts,
+  RelationshipCategory.cousin: l10n.cousins,
+  RelationshipCategory.nieceNephew: l10n.niecesNephews,
+  RelationshipCategory.inLaw: l10n.inLaws,
+  RelationshipCategory.godfamily: l10n.godparentsAndGodchildren,
+  RelationshipCategory.other: l10n.otherFamilyAndFriends,
 };
 
 /// One person's relationship, for "I am a…" choices.
 Map<Relationship, String> get relationshipChoiceLabels => {
+  Relationship.husband: l10n.relHusband,
+  Relationship.wife: l10n.relWife,
+  Relationship.partner: l10n.relPartner,
+  Relationship.mother: l10n.relMother,
+  Relationship.father: l10n.relFather,
+  Relationship.stepmother: l10n.relStepmother,
+  Relationship.stepfather: l10n.relStepfather,
+  Relationship.guardian: l10n.relGuardian,
+  Relationship.daughter: l10n.relDaughter,
+  Relationship.son: l10n.relSon,
+  Relationship.stepdaughter: l10n.relStepdaughter,
+  Relationship.stepson: l10n.relStepson,
+  Relationship.sister: l10n.relSister,
+  Relationship.brother: l10n.relBrother,
+  Relationship.halfSister: l10n.relHalfSister,
+  Relationship.halfBrother: l10n.relHalfBrother,
+  Relationship.stepsister: l10n.relStepsister,
+  Relationship.stepbrother: l10n.relStepbrother,
+  Relationship.grandmother: l10n.relGrandmother,
+  Relationship.grandfather: l10n.relGrandfather,
+  Relationship.greatGrandmother: l10n.relGreatGrandmother,
+  Relationship.greatGrandfather: l10n.relGreatGrandfather,
+  Relationship.granddaughter: l10n.relGranddaughter,
+  Relationship.grandson: l10n.relGrandson,
+  Relationship.greatGranddaughter: l10n.relGreatGranddaughter,
+  Relationship.greatGrandson: l10n.relGreatGrandson,
+  Relationship.aunt: l10n.relAunt,
+  Relationship.uncle: l10n.relUncle,
+  Relationship.greatAunt: l10n.relGreatAunt,
+  Relationship.greatUncle: l10n.relGreatUncle,
+  Relationship.cousin: l10n.cousin,
+  Relationship.niece: l10n.relNiece,
+  Relationship.nephew: l10n.relNephew,
+  Relationship.motherInLaw: l10n.relMotherInLaw,
+  Relationship.fatherInLaw: l10n.relFatherInLaw,
+  Relationship.daughterInLaw: l10n.relDaughterInLaw,
+  Relationship.sonInLaw: l10n.relSonInLaw,
+  Relationship.sisterInLaw: l10n.relSisterInLaw,
+  Relationship.brotherInLaw: l10n.relBrotherInLaw,
+  Relationship.godmother: l10n.relGodmother,
+  Relationship.godfather: l10n.relGodfather,
+  Relationship.goddaughter: l10n.relGoddaughter,
+  Relationship.godson: l10n.relGodson,
+  Relationship.other: l10n.relOther,
+  Relationship.familyFriend: l10n.relFamilyFriend,
   Relationship.parent: l10n.parent,
   Relationship.sibling: l10n.brotherOrSister,
   Relationship.uncleAunt: l10n.uncleOrAunt,
-  Relationship.cousin: l10n.cousin,
   Relationship.nieceNephew: l10n.nieceOrNephew,
   Relationship.inLaw: l10n.inLaw,
 };
 
-const relationshipOrder = [
-  Relationship.admin,
-  Relationship.parent,
-  Relationship.sibling,
-  Relationship.uncleAunt,
-  Relationship.cousin,
-  Relationship.nieceNephew,
-  Relationship.inLaw,
-];
+/// The relationships to choose from, and [current] if it is an older one.
+List<Relationship> relationshipChoices([Relationship? current]) => [
+      for (final rel in Relationship.values)
+        if (rel != Relationship.admin && (rel.offered || rel == current)) rel,
+    ];
 
 /// Where someone who is invited gets the iPhone app. The page sends them to
 /// TestFlight or the App Store, so invites never need an app update.

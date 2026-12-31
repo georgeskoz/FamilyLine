@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants.dart';
-import '../l10n/l10n.dart';
 import '../models/family_member_model.dart';
 import '../providers/groups_provider.dart';
 import '../services/app_language.dart';
@@ -55,9 +54,9 @@ final groupedMembersProvider = Provider<GroupedMembers>((ref) {
     final role = member.resolveRole(group.adminUid);
     String key;
     if (role == FamilyGroupRole.admin) {
-      key = relationshipLabels[Relationship.admin]!;
+      key = relationshipLabels[RelationshipCategory.admin]!;
     } else {
-      key = relationshipLabels[member.relationship] ?? l10n.other;
+      key = relationshipLabels[member.relationship.category]!;
     }
     grouped.putIfAbsent(key, () => []).add(member);
   }
@@ -72,8 +71,7 @@ final groupedMembersProvider = Provider<GroupedMembers>((ref) {
   }
 
   final ordered = <String, List<FamilyMemberModel>>{};
-  for (final rel in relationshipOrder) {
-    final label = relationshipLabels[rel]!;
+  for (final label in relationshipLabels.values) {
     if (grouped.containsKey(label)) ordered[label] = grouped[label]!;
   }
   if (grouped.containsKey(pendingAssignmentLabel)) {

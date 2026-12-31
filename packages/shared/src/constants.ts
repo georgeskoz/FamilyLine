@@ -1,10 +1,4 @@
-import {
-  Relationship,
-  FamilyGroupRole,
-  FamilyMember,
-  Announcement,
-  AnnouncementCategory,
-} from './types';
+import { FamilyGroupRole, FamilyMember, Announcement, AnnouncementCategory } from './types';
 
 export const STUN_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
@@ -34,31 +28,6 @@ export const MAX_ON_VIDEO_CALL = 4;
 export const MAX_FAMILY_CALL_QUEUE_SIZE = 15;
 
 /** Ring timeout before auto-skipping to the next family member. */
-
-export const RELATIONSHIP_LABELS: Record<Relationship, string> = {
-  admin: 'Group Admin',
-  parent: 'Parents',
-  sibling: 'Siblings',
-  uncle_aunt: 'Uncles & Aunts',
-  cousin: 'Cousins',
-  niece_nephew: 'Nieces & Nephews',
-  in_law: 'In-Laws',
-};
-
-export const RELATIONSHIP_ORDER: Relationship[] = [
-  'admin',
-  'parent',
-  'sibling',
-  'uncle_aunt',
-  'cousin',
-  'niece_nephew',
-  'in_law',
-];
-
-/** Relationships a group admin can assign to members (excludes admin). */
-export const ASSIGNABLE_RELATIONSHIPS: Relationship[] = RELATIONSHIP_ORDER.filter(
-  (rel) => rel !== 'admin'
-);
 
 export function familyMemberDocId(uid: string, groupId: string): string {
   return `${uid}__${groupId}`;

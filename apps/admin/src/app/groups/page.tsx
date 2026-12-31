@@ -7,7 +7,7 @@ import {
   FamilyMember,
   getDb,
   getFamilyMemberRole,
-  RELATIONSHIP_LABELS,
+  relationshipName,
 } from '@familyline/shared';
 import { Search, Users } from 'lucide-react';
 import { AdminGuard } from '@/components/AdminGuard';
@@ -232,7 +232,7 @@ export default function GroupsPage() {
                           ? 'Family admin'
                           : member.relationshipPending
                             ? 'Relationship not chosen yet'
-                            : RELATIONSHIP_LABELS[member.relationship]}
+                            : relationshipName(member.relationship)}
                       </p>
                     </div>
                   </li>
