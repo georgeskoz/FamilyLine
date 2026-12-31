@@ -17,9 +17,9 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
 };
 
 export function Avatar({ name, photoURL, size = 'md', className = '' }: AvatarProps) {
-  const [imgError, setImgError] = useState(false);
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null);
   const initial = (name || 'U').charAt(0).toUpperCase();
-  const showImage = Boolean(photoURL) && !imgError;
+  const showImage = Boolean(photoURL) && failedPhoto !== photoURL;
 
   return (
     <div
@@ -32,7 +32,7 @@ export function Avatar({ name, photoURL, size = 'md', className = '' }: AvatarPr
           src={photoURL!}
           alt=""
           className="h-full w-full object-cover"
-          onError={() => setImgError(true)}
+          onError={() => setFailedPhoto(photoURL!)}
         />
       ) : (
         <span>{initial}</span>

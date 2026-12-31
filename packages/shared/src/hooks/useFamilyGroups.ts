@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   collection,
   query,
@@ -149,4 +149,34 @@ export function useFamilyMembers(groupId: string | undefined) {
   }, [groupId]);
 
   return { members, loading };
+}
+
+/** The current picture of everyone in these families, by uid. */
+export function useRelativePhotos(groups: Pick<FamilyGroup, 'id'>[]): Record<string, string> {
+  const [byGroup, setByGroup] = useState<Record<string, Record<string, string>>>({});
+  const groupIds = groups.map((group) => group.id).sort().join(',');
+
+  useEffect(() => {
+    setByGroup({});
+    const stops = groupIds
+      .split(',')
+      .filter(Boolean)
+      .map((groupId) =>
+        onSnapshot(
+          query(collection(getDb(), 'familyMembers'), where('groupId', '==', groupId)),
+          (snapshot) => {
+            const photos: Record<string, string> = {};
+            for (const member of snapshot.docs) {
+              const { uid, photoURL } = member.data();
+              if (uid && photoURL) photos[uid] = photoURL;
+            }
+            setByGroup((all) => ({ ...all, [groupId]: photos }));
+          },
+          (error) => console.error('[useRelativePhotos]', groupId, formatFirestoreError(error))
+        )
+      );
+    return () => stops.forEach((stop) => stop());
+  }, [groupIds]);
+
+  return useMemo(() => Object.assign({}, ...Object.values(byGroup)), [byGroup]);
 }

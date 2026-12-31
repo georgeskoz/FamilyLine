@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../core/friendly_errors.dart';
+import '../../core/profile_image.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/family_group_model.dart';
@@ -148,11 +149,10 @@ class _PersonAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = person.photoURL ?? '';
     return CircleAvatar(
       backgroundColor: AppColors.accent.withValues(alpha: 0.3),
-      backgroundImage: photo.isEmpty ? null : NetworkImage(photo),
-      child: photo.isEmpty ? Text(initialsFromName(person.displayName)) : null,
+      foregroundImage: profileImage(person.photoURL),
+      child: Text(initialsFromName(person.displayName)),
     );
   }
 }

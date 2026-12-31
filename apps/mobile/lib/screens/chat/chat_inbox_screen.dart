@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 import '../../core/friendly_errors.dart';
+import '../../core/profile_image.dart';
 import '../../core/theme.dart';
 import '../../l10n/l10n.dart';
 import '../../models/chat_message_model.dart';
@@ -227,7 +228,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
       path: '/conversation/$peerUid',
       queryParameters: {
         'name': peerName,
-        if (peerPhoto.isNotEmpty) 'photo': peerPhoto,
+        if (linkablePhoto(peerPhoto).isNotEmpty) 'photo': peerPhoto,
         if (selectedGroupId != null) 'groupId': selectedGroupId,
         if (messageId != null) 'messageId': messageId,
       },
@@ -373,10 +374,7 @@ class _ConversationTile extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 12, 0, 12),
           child: Row(
             children: [
-              ChatAvatar(
-                name: name,
-                photoUrl: conversation.otherPhoto(selfUid),
-              ),
+              _PeerAvatar(conversation: conversation, selfUid: selfUid),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -558,17 +556,14 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                   for (final c in _nameMatches)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: ChatAvatar(
-                        name: c.otherName(widget.selfUid),
-                        photoUrl: c.otherPhoto(widget.selfUid),
-                      ),
+                      leading: _PeerAvatar(conversation: c, selfUid: widget.selfUid),
                       title: Text(c.otherName(widget.selfUid)),
                       onTap: () {
                         final uri = Uri(
                           path: '/conversation/${c.otherUid(widget.selfUid)}',
                           queryParameters: {
                             'name': c.otherName(widget.selfUid),
-                            if (c.otherPhoto(widget.selfUid).isNotEmpty)
+                            if (linkablePhoto(c.otherPhoto(widget.selfUid)).isNotEmpty)
                               'photo': c.otherPhoto(widget.selfUid),
                             'groupId': c.groupId,
                           },
@@ -599,7 +594,7 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                           path: '/conversation/${c.otherUid(widget.selfUid)}',
                           queryParameters: {
                             'name': c.otherName(widget.selfUid),
-                            if (c.otherPhoto(widget.selfUid).isNotEmpty)
+                            if (linkablePhoto(c.otherPhoto(widget.selfUid)).isNotEmpty)
                               'photo': c.otherPhoto(widget.selfUid),
                             'groupId': c.groupId,
                             'messageId': hit.message.id,
@@ -624,6 +619,24 @@ class _ChatSearchScreenState extends ConsumerState<ChatSearchScreen> {
                   ),
               ],
             ),
+    );
+  }
+}
+
+/// The other person's current picture, or the one saved with the chat when
+/// they are no longer in one of this person's families.
+class _PeerAvatar extends ConsumerWidget {
+  const _PeerAvatar({required this.conversation, required this.selfUid});
+
+  final ConversationModel conversation;
+  final String selfUid;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(relativePhotoProvider(conversation.otherUid(selfUid)));
+    return ChatAvatar(
+      name: conversation.otherName(selfUid),
+      photoUrl: current.isNotEmpty ? current : conversation.otherPhoto(selfUid),
     );
   }
 }

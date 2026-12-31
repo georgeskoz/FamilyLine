@@ -28,7 +28,12 @@ export {
 } from './callSignaling';
 export type { IceCandidatePayload } from './callSignaling';
 export { useAuth } from './hooks/useAuth';
-export { useFamilyGroups, useFamilyMembers, formatFirestoreError } from './hooks/useFamilyGroups';
+export {
+  useFamilyGroups,
+  useFamilyMembers,
+  useRelativePhotos,
+  formatFirestoreError,
+} from './hooks/useFamilyGroups';
 export { useAlbums, useAlbumMedia } from './hooks/useGallery';
 export { useMinorJoinRequests } from './hooks/useMinorJoinRequests';
 export {
@@ -62,7 +67,7 @@ export {
 } from './connectFamilies';
 export { syncInviteCodeIndex, normalizeInviteCode } from './inviteCodeIndex';
 export { assignMemberRelationship } from './familyMembers';
-export { uploadProfilePhoto } from './profilePhoto';
+export { linkablePhoto, uploadProfilePhoto } from './profilePhoto';
 export {
   uploadMedia,
   describeMediaFile,

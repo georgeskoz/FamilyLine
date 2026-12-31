@@ -1,6 +1,7 @@
 import { get, ref, set } from 'firebase/database';
 import { collection, doc, getDoc, increment, setDoc, writeBatch } from 'firebase/firestore';
 import { conversationIdFor } from './constants';
+import { linkablePhoto } from './profilePhoto';
 import { getDb, getRtdb } from './firebaseConfig';
 
 /**
@@ -71,7 +72,7 @@ export async function sendQuickReply({
       participantUids: [me.uid, to.uid].sort(),
       groupId,
       participantNames: { [me.uid]: me.name, [to.uid]: to.name },
-      participantPhotos: { [me.uid]: me.photo, [to.uid]: '' },
+      participantPhotos: { [me.uid]: linkablePhoto(me.photo), [to.uid]: '' },
       lastMessageText: '',
       lastSenderUid: me.uid,
       lastMessageAt: 0,

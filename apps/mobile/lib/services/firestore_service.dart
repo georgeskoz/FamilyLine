@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/call_history.dart';
 import '../core/constants.dart';
 import '../core/content_filter.dart';
+import '../core/profile_image.dart';
 import '../l10n/l10n.dart';
 import '../models/call_session_model.dart';
 import '../models/connect_request_model.dart';
@@ -1032,6 +1033,10 @@ class FirestoreService {
     if (!await isGroupMember(recipientUid, groupId)) {
       throw Exception(l10n.youCanOnlyMessagePeopleIn);
     }
+
+    // A picture saved as text would make every chat list slow to load.
+    senderPhoto = linkablePhoto(senderPhoto);
+    recipientPhoto = recipientPhoto == null ? null : linkablePhoto(recipientPhoto);
 
     final conversationId = conversationIdFor(senderUid, recipientUid);
     final convRef = _conversations.doc(conversationId);
