@@ -27,6 +27,19 @@ final unreadChatCountProvider = Provider<int>((ref) {
       .fold<int>(0, (sum, c) => sum + c.unreadFor(uid));
 });
 
+/// New private messages from each person, by their uid.
+final unreadByPersonProvider = Provider<Map<String, int>>((ref) {
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  final conversations = ref.watch(conversationsProvider).valueOrNull ?? const [];
+  if (uid == null) return const {};
+  return {
+    for (final c in conversations)
+      if (c.participantUids.length == 2 && !c.isArchivedFor(uid) && c.unreadFor(uid) > 0)
+        c.participantUids.firstWhere((other) => other != uid, orElse: () => uid):
+            c.unreadFor(uid),
+  };
+});
+
 final chatMessagesProvider =
     StreamProvider.family<List<ChatMessageModel>, String>((ref, conversationId) {
   if (conversationId.isEmpty) return Stream.value(const []);

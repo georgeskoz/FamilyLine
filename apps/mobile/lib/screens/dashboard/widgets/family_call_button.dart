@@ -7,68 +7,32 @@ import '../../../l10n/l10n.dart';
 import '../../../models/call_session_model.dart';
 import '../../../providers/call_provider.dart';
 import '../../../services/call_permissions.dart';
+import 'home_action_button.dart';
+import 'member_actions.dart';
 
-class FamilyCallButton extends ConsumerWidget {
+class FamilyCallButton extends StatelessWidget {
   const FamilyCallButton({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.callEveryone,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.callsEachPersonInTurn,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _start(context, ref, CallType.voice),
-                    icon: const Icon(Icons.phone),
-                    label: Text(l10n.call),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.voiceCall,
-                      minimumSize: const Size(0, 48),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => _start(context, ref, CallType.video),
-                    icon: const Icon(Icons.videocam),
-                    label: Text(l10n.video),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.videoCall,
-                      minimumSize: const Size(0, 48),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+  Widget build(BuildContext context) {
+    return HomeActionButton(
+      icon: Icons.phone,
+      label: l10n.callEveryone,
+      background: AppColors.primary,
+      foreground: Colors.white,
+      onPressed: () => showSheetThenAct(
+        context,
+        (_) => _FamilyCallSheet(start: (screen, type) => _start(screen, type)),
       ),
     );
   }
 
   Future<void> _start(
     BuildContext context,
-    WidgetRef ref,
     CallType type,
   ) async {
+    // Home may have changed while the sheet was open, so not the button's own ref.
+    final container = ProviderScope.containerOf(context, listen: false);
     // ignore: avoid_print
     print('[FamilyCall] start type=${type.name}');
     try {
@@ -83,7 +47,7 @@ class FamilyCallButton extends ConsumerWidget {
         return;
       }
 
-      await ref.read(callQueueProvider.notifier).startFamilyCall(type);
+      await container.read(callQueueProvider.notifier).startFamilyCall(type);
       if (context.mounted) context.push('/call-queue');
     } catch (e, stack) {
       // ignore: avoid_print
@@ -94,5 +58,53 @@ class FamilyCallButton extends ConsumerWidget {
         showCallErrorDialog(context, e);
       }
     }
+  }
+}
+
+/// Asks for voice or video first, so one wrong tap never rings the whole family.
+class _FamilyCallSheet extends StatelessWidget {
+  const _FamilyCallSheet({required this.start});
+
+  final void Function(BuildContext screen, CallType type) start;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget choice(CallType type, IconData icon, String label, Color color) => Expanded(
+          child: ElevatedButton.icon(
+            onPressed: () =>
+                Navigator.pop<SheetAction>(context, (screen) => start(screen, type)),
+            icon: Icon(icon),
+            label: Text(label),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: color,
+              minimumSize: const Size(0, 56),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            ),
+          ),
+        );
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(24, 28, 24, 24 + MediaQuery.viewPaddingOf(context).bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.callEveryone,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          Text(l10n.callsEachPersonInTurn, style: const TextStyle(fontSize: 16)),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              choice(CallType.voice, Icons.phone, l10n.call, AppColors.voiceCallText),
+              const SizedBox(width: 12),
+              choice(CallType.video, Icons.videocam, l10n.video, AppColors.videoCall),
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

@@ -14,6 +14,8 @@ class AppColors {
   static const voiceCall = Color(0xFF22C55E);
   static const voiceCallText = Color(0xFF15803D);
   static const videoCall = Color(0xFF2563EB);
+  static const softBlue = Color(0xFFDFE7F2);
+  static const softGreen = Color(0xFFDCF3E3);
   static const announcementBorder = Color(0xFFC9A227);
   static const announcementFill = Color(0xFFFFF8EC);
 }
